@@ -82,7 +82,7 @@ export default async function Consolidation({ params, searchParams }: { params: 
                 <td className="text-center"><Signal on={r.swotSignal} /></td>
                 <td>
                   <PriorityBadge level={r.level} provisional={r.provisional} />
-                  <div className="text-xs text-slate-500 mt-1">{r.signals} signal{r.signals > 1 ? "s" : ""}</div>
+                  <div className="text-xs text-slate-500 mt-1">{r.signals} {r.signals > 1 ? "signaux" : "signal"}</div>
                   {r.arbitration && <div className="text-xs mt-1 text-gauloise">Arbitré (calcul : {PRIORITY_LABEL[r.computedLevel]}) : {r.arbitration.reason}</div>}
                   {isConsultant && !filtered && (
                     <details className="mt-1 text-xs">
