@@ -50,8 +50,8 @@ Test de bout en bout (navigateur, Playwright) sur une base fraîchement chargée
 ## Mise en ligne gratuite : Supabase + Vercel
 
 1. **Supabase** (base de données) : créer un projet, région Europe. Dans *Project Settings → Database → Connection string*, copier l'URI du *pooler* en mode transaction (port 6543, ajouter `?pgbouncer=true`) pour `DATABASE_URL`, et en mode session (port 5432) pour `DIRECT_URL`.
-2. Depuis un poste avec ces variables : `npx prisma db push` puis `npm run db:seed`.
-3. **Vercel** : *Add New → Project*, importer ce dépôt GitHub. Dans *Environment Variables*, ajouter `DATABASE_URL`, `DIRECT_URL` et `AUTH_SECRET` (chaîne aléatoire de 32 caractères ou plus). Déployer.
+2. **Vercel** : *Add New → Project*, importer ce dépôt GitHub. Dans *Environment Variables*, ajouter `DATABASE_URL`, `DIRECT_URL` et `AUTH_SECRET` (chaîne aléatoire de 32 caractères ou plus). Déployer.
+3. Au premier déploiement, le script `vercel-build` crée les tables et charge les données fictives si la base est vide. Les déploiements suivants ne touchent pas aux données.
 
 Chaque envoi sur la branche `main` redéploie automatiquement. Offre gratuite : le projet Supabase se met en veille après 7 jours sans visite ; l'offre Vercel Hobby est réservée à un usage non commercial.
 
