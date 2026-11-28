@@ -1,5 +1,5 @@
 [build]
-  command = "npm run vercel-build"
+  command = "npm run deploy-build"
   publish = ".next"
 
 [build.environment]
