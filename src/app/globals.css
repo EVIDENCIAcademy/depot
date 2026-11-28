@@ -1,0 +1,23 @@
+@import url("https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap");
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body { @apply bg-ciel-50 text-nuit font-sans; }
+h1, h2, h3 { @apply text-nuit; }
+a { @apply text-gauloise; }
+
+@layer components {
+  .card { @apply bg-white rounded-xl border border-ciel-100 shadow-sm p-5; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 font-semibold text-sm transition disabled:opacity-50; }
+  .btn-primary { @apply btn bg-gauloise text-white hover:bg-gauloise-600; }
+  .btn-secondary { @apply btn bg-white text-gauloise border border-gauloise hover:bg-gauloise-50; }
+  .btn-danger { @apply btn bg-white text-red-700 border border-red-300 hover:bg-red-50; }
+  .input { @apply w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-gauloise focus:outline-none focus:ring-2 focus:ring-ciel; }
+  .label { @apply block text-sm font-semibold text-nuit mb-1; }
+  .table { @apply w-full text-sm; }
+  .table th { @apply text-left font-bold text-nuit bg-ciel-100 px-3 py-2 align-bottom; }
+  .table td { @apply px-3 py-2 border-b border-ciel-100 align-top; }
+  .badge { @apply inline-block rounded-full px-2.5 py-0.5 text-xs font-bold whitespace-nowrap; }
+  .muted { @apply text-slate-500 text-sm; }
+}

@@ -1,0 +1,398 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  RH
+  PARTICIPANT
+  MANAGER
+  CONSULTANT
+  DIRECTION
+}
+
+enum CompetencyKind {
+  COMPETENCE
+  SITUATION
+}
+
+enum CampaignStatus {
+  BROUILLON
+  OUVERTE
+  CLOTUREE
+}
+
+enum FormStatus {
+  BROUILLON
+  SOUMIS
+}
+
+enum SwotCategory {
+  FORCE
+  FAIBLESSE
+  OPPORTUNITE
+  MENACE
+}
+
+enum Cause {
+  PEDAGOGIQUE
+  ORGANISATIONNELLE
+  MIXTE
+}
+
+enum MatrixLevel {
+  FAIBLE
+  MOYEN
+  FORT
+  NON_DOCUMENTE
+}
+
+enum MatrixPriority {
+  URGENT
+  IMPORTANT
+  A_SUIVRE
+}
+
+enum Horizon {
+  COURT
+  MOYEN
+  LONG
+}
+
+enum ResponseType {
+  FORMATION
+  ACCOMPAGNEMENT
+  ORGANISATION
+}
+
+enum PlanStatus {
+  BROUILLON
+  APPROUVE
+  REMPLACE
+}
+
+enum PlanItemType {
+  FORMATION
+  ORGANISATION
+}
+
+model Company {
+  id                        String         @id @default(cuid())
+  name                      String
+  sector                    String?
+  confidentialityThreshold  Int            @default(5)
+  createdAt                 DateTime       @default(now())
+  users                     User[]
+  services                  Service[]
+  referentials              Referential[]
+  campaigns                 Campaign[]
+  modules                   CatalogModule[]
+}
+
+model User {
+  id            String     @id @default(cuid())
+  email         String     @unique
+  name          String
+  passwordHash  String
+  role          Role
+  companyId     String?
+  company       Company?   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  serviceId     String?
+  service       Service?   @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  positionName  String?
+  selfAssessments SelfAssessment[]
+  swots         Swot[]
+  groupsReported WorkshopGroup[]
+  createdAt     DateTime   @default(now())
+}
+
+model Service {
+  id        String   @id @default(cuid())
+  name      String
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  users     User[]
+  swots     Swot[]
+}
+
+/// Référentiel de compétences sur mesure, propre à une entreprise
+model Referential {
+  id          String       @id @default(cuid())
+  companyId   String
+  company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name        String
+  version     Int          @default(1)
+  /// Libellés de l'échelle 0 à 5 (6 entrées)
+  scaleLabels Json
+  /// Figé dès qu'une campagne l'utilise
+  frozen      Boolean      @default(false)
+  parentId    String?
+  createdAt   DateTime     @default(now())
+  axes        Axis[]
+  competencies Competency[]
+  positions   Position[]
+  campaigns   Campaign[]
+}
+
+model Axis {
+  id            String       @id @default(cuid())
+  referentialId String
+  referential   Referential  @relation(fields: [referentialId], references: [id], onDelete: Cascade)
+  name          String
+  order         Int          @default(0)
+  competencies  Competency[]
+}
+
+model Competency {
+  id            String         @id @default(cuid())
+  referentialId String
+  referential   Referential    @relation(fields: [referentialId], references: [id], onDelete: Cascade)
+  axisId        String?
+  axis          Axis?          @relation(fields: [axisId], references: [id], onDelete: SetNull)
+  kind          CompetencyKind @default(COMPETENCE)
+  label         String
+  definition    String?
+  behaviors     String?
+  order         Int            @default(0)
+  targets       PositionTarget[]
+  selfAnswers   SelfAnswer[]
+  situationAnswers SituationAnswer[]
+  swotItems     SwotItem[]
+  matrixRows    MatrixRow[]
+  arbitrations  Arbitration[]
+  modules       CatalogModule[]
+  planItems     PlanItem[]
+}
+
+model Position {
+  id            String         @id @default(cuid())
+  referentialId String
+  referential   Referential    @relation(fields: [referentialId], references: [id], onDelete: Cascade)
+  name          String
+  targets       PositionTarget[]
+}
+
+model PositionTarget {
+  id           String     @id @default(cuid())
+  positionId   String
+  position     Position   @relation(fields: [positionId], references: [id], onDelete: Cascade)
+  competencyId String
+  competency   Competency @relation(fields: [competencyId], references: [id], onDelete: Cascade)
+  targetLevel  Int
+
+  @@unique([positionId, competencyId])
+}
+
+model Campaign {
+  id            String         @id @default(cuid())
+  companyId     String
+  company       Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  referentialId String
+  referential   Referential    @relation(fields: [referentialId], references: [id])
+  name          String
+  status        CampaignStatus @default(BROUILLON)
+  deadline      DateTime?
+  budget        Int?
+  /// Seuils de priorisation (écart, demande, matrice)
+  gapThreshold     Float       @default(1)
+  demandThreshold  Float       @default(0.5)
+  matrixThreshold  Float       @default(0.25)
+  createdAt     DateTime       @default(now())
+  selfAssessments SelfAssessment[]
+  swots         Swot[]
+  groups        WorkshopGroup[]
+  arbitrations  Arbitration[]
+  plans         TrainingPlan[]
+}
+
+model SelfAssessment {
+  id          String       @id @default(cuid())
+  campaignId  String
+  campaign    Campaign     @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status      FormStatus   @default(BROUILLON)
+  submittedAt DateTime?
+  updatedAt   DateTime     @updatedAt
+  answers     SelfAnswer[]
+  situations  SituationAnswer[]
+
+  @@unique([campaignId, userId])
+}
+
+model SelfAnswer {
+  id            String         @id @default(cuid())
+  assessmentId  String
+  assessment    SelfAssessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  competencyId  String
+  competency    Competency     @relation(fields: [competencyId], references: [id], onDelete: Cascade)
+  level         Int?
+  essential     Boolean?
+  trainingNeed  Boolean?
+  notConcerned  Boolean        @default(false)
+  comment       String?
+
+  @@unique([assessmentId, competencyId])
+}
+
+model SituationAnswer {
+  id            String         @id @default(cuid())
+  assessmentId  String
+  assessment    SelfAssessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  competencyId  String
+  competency    Competency     @relation(fields: [competencyId], references: [id], onDelete: Cascade)
+  frequent      Boolean        @default(false)
+  comfortable   Boolean        @default(false)
+  needsSupport  Boolean        @default(false)
+
+  @@unique([assessmentId, competencyId])
+}
+
+model Swot {
+  id          String      @id @default(cuid())
+  campaignId  String
+  campaign    Campaign    @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  serviceId   String
+  service     Service     @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  authorId    String
+  author      User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  status      FormStatus  @default(BROUILLON)
+  submittedAt DateTime?
+  priorityStrength   String?
+  priorityWeakness   String?
+  priorityExternal   String?
+  priorityActions    String?
+  items       SwotItem[]
+
+  @@unique([campaignId, serviceId])
+}
+
+model SwotItem {
+  id            String       @id @default(cuid())
+  swotId        String
+  swot          Swot         @relation(fields: [swotId], references: [id], onDelete: Cascade)
+  category      SwotCategory
+  order         Int          @default(0)
+  text          String
+  evidence      String?
+  toVerify      Boolean      @default(false)
+  /// Qualification proposée par le consultant
+  competencyId  String?
+  competency    Competency?  @relation(fields: [competencyId], references: [id], onDelete: SetNull)
+  cause         Cause?
+  confirmed     Boolean      @default(false)
+  orgOwner      String?
+  orgDeadline   DateTime?
+}
+
+model WorkshopGroup {
+  id          String      @id @default(cuid())
+  campaignId  String
+  campaign    Campaign    @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  name        String
+  reporterId  String?
+  reporter    User?       @relation(fields: [reporterId], references: [id], onDelete: SetNull)
+  status      FormStatus  @default(BROUILLON)
+  submittedAt DateTime?
+  rows        MatrixRow[]
+}
+
+model MatrixRow {
+  id           String          @id @default(cuid())
+  groupId      String
+  group        WorkshopGroup   @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  order        Int             @default(0)
+  competencyId String?
+  competency   Competency?     @relation(fields: [competencyId], references: [id], onDelete: SetNull)
+  /// Libellé d'origine, conservé après rapprochement
+  freeLabel    String?
+  behavior     String?
+  level        MatrixLevel?
+  priority     MatrixPriority?
+  horizon      Horizon?
+  topRank      Int?
+  response     ResponseType?
+}
+
+model Arbitration {
+  id           String     @id @default(cuid())
+  campaignId   String
+  campaign     Campaign   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  competencyId String
+  competency   Competency @relation(fields: [competencyId], references: [id], onDelete: Cascade)
+  /// Classement imposé : HAUTE, INTERMEDIAIRE, A_EXAMINER, VEILLE
+  forcedLevel  String
+  source       String
+  reason       String
+  author       String
+  createdAt    DateTime   @default(now())
+
+  @@unique([campaignId, competencyId])
+}
+
+model CatalogModule {
+  id             String      @id @default(cuid())
+  companyId      String
+  company        Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  competencyLabel String
+  competencyId   String?
+  competency     Competency? @relation(fields: [competencyId], references: [id], onDelete: SetNull)
+  title          String
+  level          String      @default("INITIATION")
+  objective      String
+  workshop       String?
+  durationDays   Float       @default(1)
+  capacity       Int         @default(12)
+  costPerGroup   Int?
+  transferCheck  String?
+}
+
+model TrainingPlan {
+  id           String      @id @default(cuid())
+  campaignId   String
+  campaign     Campaign    @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  version      Int
+  status       PlanStatus  @default(BROUILLON)
+  createdAt    DateTime    @default(now())
+  approvedAt   DateTime?
+  approvedBy   String?
+  revisionNote String?
+  items        PlanItem[]
+
+  @@unique([campaignId, version])
+}
+
+model PlanItem {
+  id            String       @id @default(cuid())
+  planId        String
+  plan          TrainingPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  type          PlanItemType
+  competencyId  String?
+  competency    Competency?  @relation(fields: [competencyId], references: [id], onDelete: SetNull)
+  priority      String
+  title         String
+  audience      String
+  level         String?
+  objective     String?
+  workshop      String?
+  transferCheck String?
+  durationDays  Float?
+  beneficiaries Int          @default(0)
+  capacity      Int?
+  groups        Int          @default(0)
+  costPerGroup  Int?
+  totalCost     Int?
+  toPrice       Boolean      @default(false)
+  toDesign      Boolean      @default(false)
+  period        String?
+  owner         String?
+  deadline      String?
+  /// Traçabilité : liste des sources (réponses, constats, arbitrages)
+  sources       Json
+  order         Int          @default(0)
+}
