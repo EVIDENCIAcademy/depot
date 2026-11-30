@@ -1,0 +1,75 @@
+name: Application macOS
+
+on:
+  push:
+    branches: [main]
+    paths: ["desktop/**", ".github/workflows/mac-app.yml"]
+  pull_request:
+    paths: ["desktop/**", ".github/workflows/mac-app.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mac-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dmg:
+    name: Construire le .dmg (Apple Silicon + Intel)
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+
+      - run: npm ci
+
+      - name: Compiler et empaqueter
+        run: npm run build:mac
+
+      - name: Renommer le .dmg
+        run: |
+          mkdir -p out
+          cp src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg out/EVIDENCIA-macOS.dmg
+          ls -lh out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EVIDENCIA-macOS
+          path: desktop/out/EVIDENCIA-macOS.dmg
+          if-no-files-found: error
+
+      - name: Publier sur la page Releases (lien de téléchargement stable)
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: mac-latest
+          name: EVIDENCIA pour macOS (dernière version)
+          prerelease: false
+          make_latest: true
+          files: desktop/out/EVIDENCIA-macOS.dmg
+          fail_on_unmatched_files: true
+          body: |
+            Application macOS EVIDENCIA (Apple Silicon et Intel, macOS 11 ou plus récent).
+            Construite depuis le commit ${{ github.sha }}.
+
+            Première ouverture : l'application n'est pas signée par un compte développeur Apple.
+            Glissez EVIDENCIA dans Applications, ouvrez-la une fois, puis allez dans
+            Réglages Système › Confidentialité et sécurité › « Ouvrir quand même ».
