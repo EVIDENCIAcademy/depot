@@ -68,3 +68,8 @@ Chaque envoi sur la branche `main` redéploie automatiquement. Offre gratuite : 
 Pas d'envoi d'e-mails d'invitation, pas de réinitialisation de mot de passe, pas de rédaction par IA. Les comptes de démonstration partagent un mot de passe connu : ne pas y saisir de données réelles.
 
 Police Nunito : SIL Open Font License (`assets/fonts`).
+
+## Application macOS
+
+Une version Mac (fenêtre native autour de la démo en ligne) se trouve dans `desktop/`.
+Téléchargement et installation : voir [`desktop/README.md`](desktop/README.md).
