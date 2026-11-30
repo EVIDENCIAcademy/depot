@@ -18,7 +18,9 @@ concurrency:
 jobs:
   dmg:
     name: Construire le .dmg (Apple Silicon + Intel)
-    runs-on: macos-latest
+    # Runner Intel : les runners macOS arm64 de GitHub manquent souvent de capacité.
+    # Le binaire reste universel (Apple Silicon + Intel).
+    runs-on: macos-15-intel
     defaults:
       run:
         working-directory: desktop
