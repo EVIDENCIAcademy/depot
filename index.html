@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Questionnaire d'évaluation · EVIDENCIA</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800&family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#072F61;--sky:#38B6FF;--gau:#7281A4;--bg:#F4F8FD}
+*{box-sizing:border-box}body{margin:0;font-family:Nunito,'Segoe UI',Arial,sans-serif;background:var(--bg);color:var(--navy)}
+.wrap{max-width:640px;margin:0 auto;padding:20px 16px 40px}
+header{background:var(--navy);border-radius:14px;padding:12px 14px;margin-top:6px}.lg{display:flex;justify-content:space-between;align-items:center;gap:12px}.lg img{height:44px;max-width:45vw;object-fit:contain}#v-logo{height:52px;background:#fff;border-radius:10px;padding:4px}header small{display:block;color:#BFD9F2;font-size:12px;margin-top:2px}
+.ban{background:#eef1f5;border-radius:18px;padding:12px 16px;text-align:center;margin:16px 0 8px;font-weight:800;font-size:18px;letter-spacing:.3px}
+h1{font-size:22px;text-align:center;margin:14px 0 4px}.meta{text-align:center;color:var(--gau);font-size:15px;margin:0 0 6px}
+.chaud{background:#E8F5FF;border-left:5px solid var(--sky);border-radius:12px;padding:12px 14px;margin:6px 0 14px;font-size:14px;line-height:1.45}.chaud b{display:block;font-size:15px;margin-bottom:2px}.loi{background:#fff;border:1px solid #dfe6f0;border-radius:12px;padding:10px 12px;font-size:11.5px;color:#5c6785;line-height:1.45;margin-top:14px}
+.intro{text-align:center;color:#5c6785;font-size:14px;margin:4px 0 16px}
+.card{background:#fff;border-radius:16px;padding:16px;margin:0 0 12px;box-shadow:0 1px 3px rgba(7,47,97,.08)}
+.q{font-weight:800;margin:0 0 10px}.scale{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.scale label{display:flex;flex-direction:column;align-items:center;gap:4px;border:2px solid #dfe6f0;border-radius:12px;padding:10px 2px;cursor:pointer;font-weight:800;font-size:18px;user-select:none}
+.scale label span{font-size:10.5px;font-weight:600;color:var(--gau);text-align:center;line-height:1.15}
+.scale input{position:absolute;opacity:0;pointer-events:none}.scale input:checked+label{border-color:var(--sky);background:#e8f6ff;color:var(--navy)}
+.scale input:focus-visible+label{outline:3px solid var(--sky)}
+.sec{background:var(--navy);color:#fff;border-radius:12px;padding:10px 14px;font-weight:800;font-size:16px;margin:18px 0 10px}.sec small{display:block;font-weight:600;color:#BFD9F2;font-size:12.5px;margin-top:2px}.ph{color:var(--gau);font-size:13px;margin:-4px 0 8px}textarea:focus{outline:none;border-color:var(--sky)}
+.leg{display:flex;justify-content:space-between;color:var(--gau);font-size:12px;margin:0 0 12px}
+textarea{width:100%;min-height:120px;border:2px solid #dfe6f0;border-radius:12px;padding:10px;font:inherit;color:inherit;resize:vertical}
+textarea:focus{outline:none;border-color:var(--sky)}
+button{width:100%;background:var(--navy);color:#fff;border:0;border-radius:14px;padding:15px;font:inherit;font-weight:800;font-size:17px;cursor:pointer}
+button:disabled{opacity:.6}.err{color:#C62828;font-weight:700;text-align:center;min-height:20px}
+.merci{text-align:center;padding:40px 10px}.anim{text-align:right;margin:-6px 4px 8px}.anim>a{font-size:12px;color:#9AA7C0;text-decoration:none;cursor:pointer}.anim .pn[hidden]{display:none}.anim .pn{display:block;text-align:left;background:#fff;border:1px solid #dfe6f0;border-radius:12px;padding:12px;margin-top:6px}.anim .pn p{margin:0 0 10px;font-size:13.5px;color:#7281A4}.anim .pn button{font-size:15px;padding:12px}.merci b{font-size:24px;display:block;margin-bottom:8px}
+.hp{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.lang{background:#fff;border:2px solid var(--sky);border-radius:16px;padding:12px;margin:14px 0 6px;text-align:center}
+.lang p{margin:0 0 8px;font-weight:800;font-size:14px}.lang .bt{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.lang button{padding:12px;font-size:17px;border-radius:12px;background:#fff;color:var(--navy);border:2px solid #dfe6f0}
+.lang button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.lang button[data-l=ar]{font-family:Cairo,'Segoe UI',Tahoma,sans-serif}
+html[dir=rtl] body{font-family:Cairo,'Segoe UI',Tahoma,Arial,sans-serif}
+html[dir=rtl] .chaud{border-left:0;border-right:5px solid var(--sky)}
+html[dir=rtl] .scale{direction:ltr}html[dir=rtl] .leg{display:none}.foot{text-align:center;color:var(--gau);font-size:12px;margin-top:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><div class="lg"><div><img src="/logo.png" alt="EVIDENCIA"><small data-i="agr">École agréée n°39/2022</small></div><img id="v-logo" alt="" hidden></div></header>
+<div class="ban" id="v-titre">Formation</div>
+<div class="anim"><a id="anim-t" data-i="animt">⋯ Animateur</a><div class="pn" id="anim-p" hidden><p data-i="animh">Réservé à l'animateur : un seul téléphone pour plusieurs apprenants ? Après chaque réponse, appuyez ici pour passer à l'apprenant suivant.</p><button type="button" id="again" data-i="again">Nouvelle réponse (apprenant suivant)</button></div></div>
+<div class="lang" id="lang"><p>Choisissez votre langue · اختر لغتك</p><div class="bt"><button type="button" data-l="fr" class="on">Français</button><button type="button" data-l="ar">العربية</button></div></div>
+<h1 data-i="h1">Questionnaire d'évaluation</h1>
+<p class="meta" id="v-meta"></p>
+<p class="intro" data-ih="intro">Vos réponses nous aideront à améliorer notre prestation. Elles sont <b>anonymes</b> et prennent 2 minutes.</p>
+<div class="chaud" data-ih="chaud"><b>📝 Évaluation « à chaud »</b>Merci de remplir ce questionnaire maintenant, à la fin de la formation, pendant que votre ressenti est encore frais. Il porte sur la pédagogie et le déroulement de la session : notez chaque point en toute sincérité, il n'y a pas de bonne ou de mauvaise réponse.</div>
+<form name="evaluation" method="POST" data-netlify="true" netlify-honeypot="bot-field" id="f">
+  <input type="hidden" name="form-name" value="evaluation">
+  <p class="hp"><label>Ne pas remplir <input name="bot-field"></label></p>
+  <input type="hidden" name="session" id="h-s"><input type="hidden" name="formation" id="h-t"><input type="hidden" name="formateur" id="h-f"><input type="hidden" name="dates" id="h-d"><input type="hidden" name="client" id="h-c"><input type="hidden" name="langue" id="h-lg" value="fr">
+  <input type="hidden" name="q1"><input type="hidden" name="q2"><input type="hidden" name="q3"><input type="hidden" name="q4"><input type="hidden" name="q5">
+  <div class="sec" data-ih="secA">A. Votre appréciation<small>Notez chaque point de 1 à 5</small></div>
+  <div class="leg"><span data-i="leg1">1 = Pas du tout satisfaisant</span><span data-i="leg5">5 = Très satisfaisant</span></div>
+  <div id="items"></div>
+  <div class="sec" data-ih="secB">B. Vos suggestions et commentaires<small>Facultatif, mais très utile pour nous. Écrivez librement.</small></div>
+  <div class="card"><p class="q" data-i="q6">6. Que suggérez-vous pour l'amélioration de la qualité de la formation ?</p><p class="ph" data-i="p6">Contenu, durée, rythme, supports, organisation, lieu…</p><textarea name="suggestions" maxlength="3000" placeholder="Vos suggestions…" data-pl="t6"></textarea></div>
+  <div class="card"><p class="q" data-i="q7">7. Quelle(s) formation(s) voudriez-vous suivre ?</p><p class="ph" data-i="p7">Thèmes, compétences ou besoins de votre équipe</p><textarea name="souhaits" maxlength="3000" placeholder="Formations souhaitées…" data-pl="t7"></textarea></div>
+  <div class="card"><p class="q" data-i="q8">8. Commentaires et autres remarques</p><p class="ph" data-i="p8">Tout ce que vous souhaitez nous dire</p><textarea name="commentaires" maxlength="3000" placeholder="Votre commentaire…" data-pl="t8"></textarea></div>
+  <p class="err" id="err" role="alert"></p>
+  <button type="submit" id="go" data-i="go">Envoyer mes réponses</button>
+</form>
+<div class="merci" id="merci" hidden><b data-i="m1">Nous vous remercions de votre participation.</b><span data-i="m2">Vos réponses ont bien été enregistrées.</span></div>
+<p class="loi" data-i="loi">🔒 Conformément à la loi n° 18-07 du 10 juin 2018 relative à la protection des personnes physiques dans le traitement des données à caractère personnel, ce questionnaire ne collecte ni nom, ni e-mail, ni numéro de téléphone. Les réponses sont anonymes et utilisées uniquement par EVIDENCIA pour évaluer et améliorer ses formations.</p>
+<form name="ouverture" method="POST" data-netlify="true" netlify-honeypot="bot-field" hidden id="f-op"><input type="hidden" name="form-name" value="ouverture"><input type="hidden" name="session"><input type="hidden" name="page"><input type="hidden" name="client"><p class="hp"><label>Ne pas remplir <input name="bot-field"></label></p></form>
+<p class="foot">EVIDENCIA · www.evidencia.dz</p>
+</div>
+<script>
+(function(){
+  var ITEMS=[['q1',"Appréciation globale de la formation"],['q2',"Réponse à vos attentes"],['q3',"Pédagogie de l'animateur"],['q4',"Exemples utilisés"],['q5',"Interaction et participation des apprenants"]];
+  var LIB={1:'Pas du tout',2:'Peu',3:'Moyen',4:'Satisfaisant',5:'Très satisfaisant'};
+  /* Version arabe (16/12/2026) : même formulaire, mêmes champs ; seule la langue d'affichage change (champ caché « langue ») */
+  var AR={agr:'مدرسة معتمدة رقم 39/2022',h1:'استبيان التقييم',
+    intro:'ستساعدنا إجاباتكم على تحسين خدماتنا. وهي <b>مجهولة الهوية</b> ولا تستغرق سوى دقيقتين.',
+    chaud:'<b>📝 تقييم « فوري »</b>يُرجى ملء هذا الاستبيان الآن، في نهاية التكوين، ما دام انطباعكم حاضرًا. وهو يتعلق بالجانب البيداغوجي وبسير الدورة: قيّموا كل نقطة بكل صدق، فلا توجد إجابة صحيحة أو خاطئة.',
+    secA:'أ. تقييمكم<small>قيّموا كل نقطة من 1 إلى 5</small>',leg1:'1 = غير مرضي',leg5:'5 = ممتاز',
+    secB:'ب. اقتراحاتكم وملاحظاتكم<small>اختياري، لكنه مفيد جدًا لنا. اكتبوا بحرية.</small>',
+    q6:'6. ما هي اقتراحاتكم لتحسين جودة التكوين؟',p6:'المحتوى، المدة، الوتيرة، الوسائل، التنظيم، المكان…',t6:'اقتراحاتكم…',
+    q7:'7. ما هي التكوينات التي ترغبون في متابعتها؟',p7:'المواضيع، الكفاءات أو احتياجات فريقكم',t7:'التكوينات المرغوبة…',
+    q8:'8. ملاحظات وتعليقات أخرى',p8:'كل ما ترغبون في قوله لنا',t8:'تعليقكم…',
+    go:'إرسال إجاباتي',again:'إجابة جديدة (المتكوّن التالي)',animt:'⋯ المنشّط',animh:'خاص بالمنشّط: هاتف واحد لعدة متكوّنين؟ بعد كل إجابة، اضغطوا هنا للانتقال إلى المتكوّن التالي.',m1:'نشكركم على مشاركتكم.',m2:'تم تسجيل إجاباتكم بنجاح.',
+    loi:'🔒 طبقًا للقانون رقم 18-07 المؤرخ في 10 يونيو 2018 المتعلق بحماية الأشخاص الطبيعيين في مجال معالجة المعطيات ذات الطابع الشخصي، لا يجمع هذا الاستبيان أي اسم أو بريد إلكتروني أو رقم هاتف. الإجابات مجهولة الهوية، ولا تستعملها EVIDENCIA إلا لتقييم تكويناتها وتحسينها.',
+    items:['التقييم العام للتكوين','مدى تلبية التكوين لتوقعاتكم','بيداغوجية المنشّط','الأمثلة المستعملة','تفاعل المتكوّنين ومشاركتهم'],
+    lib:{1:'غير مرضي',2:'ضعيف',3:'متوسط',4:'جيد جدا',5:'ممتاز'},form:'تكوين',interv:'المؤطِّر',
+    err:function(n){return 'يُرجى تقييم السؤال '+n+'.'},net:'لم يتم الإرسال. تحققوا من اتصالكم وأعيدوا المحاولة.',env:'جارٍ الإرسال…',deja:'لقد أجبتم على هذا الاستبيان من هذا الهاتف. شكرًا!'};
+  var FR={items:ITEMS.map(function(x){return x[1]}),lib:LIB,form:'Formation',interv:'Intervenant',err:function(n){return 'Merci de noter la question '+n+'.'},net:"L'envoi n'a pas abouti. Vérifiez votre connexion et réessayez.",env:'Envoi…',deja:'Vous avez déjà répondu à ce questionnaire depuis ce téléphone. Merci !'};
+  document.querySelectorAll('[data-i],[data-ih],[data-pl]').forEach(function(e){ if(e.dataset.i) FR[e.dataset.i]=e.textContent; if(e.dataset.ih) FR[e.dataset.ih]=e.innerHTML; if(e.dataset.pl) FR[e.dataset.pl]=e.placeholder; });
+  var LG='fr', TX=FR;
+  var box=document.getElementById('items');
+  ITEMS.forEach(function(it,i){
+    var c=document.createElement('div');c.className='card';c.setAttribute('role','radiogroup');
+    var p=document.createElement('p');p.className='q';p.textContent=(i+1)+'. '+it[1];p.setAttribute('data-item',i);c.appendChild(p);
+    var s=document.createElement('div');s.className='scale';
+    for(var v=1;v<=5;v++){var id=it[0]+'_'+v,inp=document.createElement('input');inp.type='radio';inp.name='r'+it[0];inp.value=v;inp.id=id;inp.required=true;
+      var l=document.createElement('label');l.htmlFor=id;l.textContent=v;var sp=document.createElement('span');sp.textContent=LIB[v];sp.setAttribute('data-lib',v);l.appendChild(sp);s.appendChild(inp);s.appendChild(l);}
+    c.appendChild(s);box.appendChild(c);
+  });
+  var q=new URLSearchParams(location.search),g=function(k,n){return (q.get(k)||'').slice(0,n||200)};
+  var S=g('s',60),T=g('t',300),F=g('f',120),D=g('d',80),C=g('c',120),L=g('l',40);
+  if(/^[a-z]+\.(png|webp|svg|jpg)$/.test(L)){var im=document.getElementById('v-logo');im.src='/logos/'+L;im.alt='Logo '+C;im.hidden=false;im.onerror=function(){im.hidden=true};}
+  function langue(l){
+    LG=l==='ar'?'ar':'fr'; TX=LG==='ar'?AR:FR; var h=document.documentElement; h.lang=LG; h.dir=LG==='ar'?'rtl':'ltr';
+    document.querySelectorAll('[data-i]').forEach(function(e){e.textContent=TX[e.dataset.i]});
+    document.querySelectorAll('[data-ih]').forEach(function(e){e.innerHTML=TX[e.dataset.ih]});
+    document.querySelectorAll('[data-pl]').forEach(function(e){e.placeholder=TX[e.dataset.pl]});
+    document.querySelectorAll('[data-item]').forEach(function(e){var i=+e.dataset.item;e.textContent=(i+1)+'. '+TX.items[i]});
+    document.querySelectorAll('[data-lib]').forEach(function(e){e.textContent=TX.lib[e.dataset.lib]});
+    if(T)document.getElementById('v-titre').textContent=TX.form+' : '+T;
+    document.getElementById('v-meta').textContent=[F?TX.interv+' : '+F:'',D].filter(Boolean).join(' · ');
+    document.getElementById('h-lg').value=LG;
+    document.querySelectorAll('#lang button').forEach(function(b){b.classList.toggle('on',b.dataset.l===LG)});
+    try{localStorage.setItem('ev-lang',LG)}catch(e){}
+  }
+  document.querySelectorAll('#lang button').forEach(function(b){b.onclick=function(){langue(b.dataset.l)}});
+  var l0='fr'; try{ l0=q.get('lang')||localStorage.getItem('ev-lang')||'fr'; }catch(e){}
+  langue(l0);
+  document.getElementById('h-s').value=S;document.getElementById('h-t').value=T;document.getElementById('h-f').value=F;document.getElementById('h-d').value=D;document.getElementById('h-c').value=C;
+  var key='ev-done-'+S, f=document.getElementById('f');
+  /* 16/12 : anti-doublon gardé par défaut ; l'onglet discret « Animateur » permet une nouvelle réponse sur le même téléphone */
+  try{ if(S && localStorage.getItem(key)){ f.hidden=true; var m=document.getElementById('merci'); m.hidden=false; m.lastChild.textContent=TX.deja; document.getElementById('lang').hidden=true; } }catch(e){}
+  document.getElementById('anim-t').onclick=function(){ var pn=document.getElementById('anim-p'); pn.hidden=!pn.hidden; };
+  document.getElementById('again').onclick=function(){ try{ if(S) localStorage.removeItem(key); }catch(e){} document.getElementById('anim-p').hidden=true; var m0=document.getElementById('merci'); m0.lastChild.textContent=TX.m2||FR.m2; f.reset(); f.querySelectorAll('input[type=hidden][name^=q]').forEach(function(x){x.value=''}); document.getElementById('h-lg').value=LG; document.getElementById('h-s').value=S;document.getElementById('h-t').value=T;document.getElementById('h-f').value=F;document.getElementById('h-d').value=D;document.getElementById('h-c').value=C; var b=document.getElementById('go'); b.disabled=false; b.textContent=TX.go||FR.go; document.getElementById('err').textContent=''; document.getElementById('merci').hidden=true; f.hidden=false; document.getElementById('lang').hidden=false; window.scrollTo(0,0); };
+  f.addEventListener('submit',function(e){
+    e.preventDefault();var err=document.getElementById('err');err.textContent='';
+    for(var i=0;i<ITEMS.length;i++){ var ck=f.querySelector('input[name="r'+ITEMS[i][0]+'"]:checked'); if(!ck){ err.textContent=TX.err(i+1); return; } f.querySelector('input[type=hidden][name="'+ITEMS[i][0]+'"]').value=ck.value; }
+    var b=document.getElementById('go');b.disabled=true;b.textContent=TX.env;
+    /* Hébergement gratuit (test du 16/12) : réponses enregistrées dans la base Supabase d'EVIDENCIA (ajout seul, lecture impossible pour le public) */
+    var fd=new FormData(f); if(fd.get('bot-field')){ f.hidden=true; document.getElementById('merci').hidden=false; return; }
+    var row={session:fd.get('session')||'',formation:fd.get('formation')||null,formateur:fd.get('formateur')||null,dates:fd.get('dates')||null,client:fd.get('client')||null,langue:fd.get('langue')==='ar'?'ar':'fr',
+      q1:+fd.get('q1'),q2:+fd.get('q2'),q3:+fd.get('q3'),q4:+fd.get('q4'),q5:+fd.get('q5'),suggestions:fd.get('suggestions')||null,souhaits:fd.get('souhaits')||null,commentaires:fd.get('commentaires')||null};
+    if(!row.session) row.session='SANS-SESSION';
+    fetch('https://kmjmmyymmkczlaauyzlx.supabase.co/rest/v1/evaluations',{method:'POST',headers:{'Content-Type':'application/json','apikey':'sb_publishable_QVgT8RcDyY65O_wNODodVA_8rXbOvkJ','Prefer':'return=minimal'},body:JSON.stringify(row)})
+      .then(function(r){ if(!r.ok) throw new Error(r.status); f.hidden=true; document.getElementById('lang').hidden=true; document.getElementById('merci').hidden=false; try{ if(S) localStorage.setItem(key,'1'); }catch(e){} window.scrollTo(0,0); })
+      .catch(function(){ b.disabled=false; b.textContent=TX.go||FR.go; err.textContent=TX.net; });
+  });
+})();
+</script>
+<script>
+/* Ouverture du lien : un seul signal par appareil, par session et par page (aucune donnée personnelle). */
+(function(){try{return;if(window.RP_DEMO)return;var q=new URLSearchParams(location.search),s=(q.get('s')||'').slice(0,60);if(!/^[A-Za-z0-9][A-Za-z0-9_\-]{0,59}$/.test(s))return;var k='op-evaluation-'+s;if(localStorage.getItem(k))return;
+var b=new URLSearchParams({'form-name':'ouverture',session:s,page:'evaluation',client:(q.get('c')||'').slice(0,120)}).toString();
+fetch('/',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:b}).then(function(r){if(r.ok)localStorage.setItem(k,new Date().toISOString());}).catch(function(){});}catch(e){}})();
+</script>
+</body>
+</html>
