@@ -28,7 +28,7 @@ textarea{width:100%;min-height:120px;border:2px solid #dfe6f0;border-radius:12px
 textarea:focus{outline:none;border-color:var(--sky)}
 button{width:100%;background:var(--navy);color:#fff;border:0;border-radius:14px;padding:15px;font:inherit;font-weight:800;font-size:17px;cursor:pointer}
 button:disabled{opacity:.6}.err{color:#C62828;font-weight:700;text-align:center;min-height:20px}
-.merci{text-align:center;padding:40px 10px}.anim{text-align:right;margin:-6px 4px 8px}.anim>a{font-size:12px;color:#9AA7C0;text-decoration:none;cursor:pointer}.anim .pn[hidden]{display:none}.anim .pn{display:block;text-align:left;background:#fff;border:1px solid #dfe6f0;border-radius:12px;padding:12px;margin-top:6px}.anim .pn p{margin:0 0 10px;font-size:13.5px;color:#7281A4}.anim .pn button{font-size:15px;padding:12px}.merci b{font-size:24px;display:block;margin-bottom:8px}
+.merci{text-align:center;padding:40px 10px}.merci b{font-size:24px;display:block;margin-bottom:8px}
 .hp{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .lang{background:#fff;border:2px solid var(--sky);border-radius:16px;padding:12px;margin:14px 0 6px;text-align:center}
 .lang p{margin:0 0 8px;font-weight:800;font-size:14px}.lang .bt{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -42,9 +42,8 @@ html[dir=rtl] .scale{direction:ltr}html[dir=rtl] .leg{display:none}.foot{text-al
 </head>
 <body>
 <div class="wrap">
-<header><div class="lg"><div><img src="/logo.png" alt="EVIDENCIA"><small data-i="agr">École agréée n°39/2022</small></div><img id="v-logo" alt="" hidden></div></header>
+<header><div class="lg"><div><img src="logo.png" alt="EVIDENCIA"><small data-i="agr">École agréée n°39/2022</small></div><img id="v-logo" alt="" hidden></div></header>
 <div class="ban" id="v-titre">Formation</div>
-<div class="anim"><a id="anim-t" data-i="animt">⋯ Animateur</a><div class="pn" id="anim-p" hidden><p data-i="animh">Réservé à l'animateur : un seul téléphone pour plusieurs apprenants ? Après chaque réponse, appuyez ici pour passer à l'apprenant suivant.</p><button type="button" id="again" data-i="again">Nouvelle réponse (apprenant suivant)</button></div></div>
 <div class="lang" id="lang"><p>Choisissez votre langue · اختر لغتك</p><div class="bt"><button type="button" data-l="fr" class="on">Français</button><button type="button" data-l="ar">العربية</button></div></div>
 <h1 data-i="h1">Questionnaire d'évaluation</h1>
 <p class="meta" id="v-meta"></p>
@@ -83,7 +82,7 @@ html[dir=rtl] .scale{direction:ltr}html[dir=rtl] .leg{display:none}.foot{text-al
     q6:'6. ما هي اقتراحاتكم لتحسين جودة التكوين؟',p6:'المحتوى، المدة، الوتيرة، الوسائل، التنظيم، المكان…',t6:'اقتراحاتكم…',
     q7:'7. ما هي التكوينات التي ترغبون في متابعتها؟',p7:'المواضيع، الكفاءات أو احتياجات فريقكم',t7:'التكوينات المرغوبة…',
     q8:'8. ملاحظات وتعليقات أخرى',p8:'كل ما ترغبون في قوله لنا',t8:'تعليقكم…',
-    go:'إرسال إجاباتي',again:'إجابة جديدة (المتكوّن التالي)',animt:'⋯ المنشّط',animh:'خاص بالمنشّط: هاتف واحد لعدة متكوّنين؟ بعد كل إجابة، اضغطوا هنا للانتقال إلى المتكوّن التالي.',m1:'نشكركم على مشاركتكم.',m2:'تم تسجيل إجاباتكم بنجاح.',
+    go:'إرسال إجاباتي',m1:'نشكركم على مشاركتكم.',m2:'تم تسجيل إجاباتكم بنجاح.',
     loi:'🔒 طبقًا للقانون رقم 18-07 المؤرخ في 10 يونيو 2018 المتعلق بحماية الأشخاص الطبيعيين في مجال معالجة المعطيات ذات الطابع الشخصي، لا يجمع هذا الاستبيان أي اسم أو بريد إلكتروني أو رقم هاتف. الإجابات مجهولة الهوية، ولا تستعملها EVIDENCIA إلا لتقييم تكويناتها وتحسينها.',
     items:['التقييم العام للتكوين','مدى تلبية التكوين لتوقعاتكم','بيداغوجية المنشّط','الأمثلة المستعملة','تفاعل المتكوّنين ومشاركتهم'],
     lib:{1:'غير مرضي',2:'ضعيف',3:'متوسط',4:'جيد جدا',5:'ممتاز'},form:'تكوين',interv:'المؤطِّر',
@@ -102,7 +101,7 @@ html[dir=rtl] .scale{direction:ltr}html[dir=rtl] .leg{display:none}.foot{text-al
   });
   var q=new URLSearchParams(location.search),g=function(k,n){return (q.get(k)||'').slice(0,n||200)};
   var S=g('s',60),T=g('t',300),F=g('f',120),D=g('d',80),C=g('c',120),L=g('l',40);
-  if(/^[a-z]+\.(png|webp|svg|jpg)$/.test(L)){var im=document.getElementById('v-logo');im.src='/logos/'+L;im.alt='Logo '+C;im.hidden=false;im.onerror=function(){im.hidden=true};}
+  if(/^[a-z]+\.(png|webp|svg|jpg)$/.test(L)){var im=document.getElementById('v-logo');im.src='logos/'+L;im.alt='Logo '+C;im.hidden=false;im.onerror=function(){im.hidden=true};}
   function langue(l){
     LG=l==='ar'?'ar':'fr'; TX=LG==='ar'?AR:FR; var h=document.documentElement; h.lang=LG; h.dir=LG==='ar'?'rtl':'ltr';
     document.querySelectorAll('[data-i]').forEach(function(e){e.textContent=TX[e.dataset.i]});
@@ -121,19 +120,15 @@ html[dir=rtl] .scale{direction:ltr}html[dir=rtl] .leg{display:none}.foot{text-al
   langue(l0);
   document.getElementById('h-s').value=S;document.getElementById('h-t').value=T;document.getElementById('h-f').value=F;document.getElementById('h-d').value=D;document.getElementById('h-c').value=C;
   var key='ev-done-'+S, f=document.getElementById('f');
-  /* 16/12 : anti-doublon gardé par défaut ; l'onglet discret « Animateur » permet une nouvelle réponse sur le même téléphone */
   try{ if(S && localStorage.getItem(key)){ f.hidden=true; var m=document.getElementById('merci'); m.hidden=false; m.lastChild.textContent=TX.deja; document.getElementById('lang').hidden=true; } }catch(e){}
-  document.getElementById('anim-t').onclick=function(){ var pn=document.getElementById('anim-p'); pn.hidden=!pn.hidden; };
-  document.getElementById('again').onclick=function(){ try{ if(S) localStorage.removeItem(key); }catch(e){} document.getElementById('anim-p').hidden=true; var m0=document.getElementById('merci'); m0.lastChild.textContent=TX.m2||FR.m2; f.reset(); f.querySelectorAll('input[type=hidden][name^=q]').forEach(function(x){x.value=''}); document.getElementById('h-lg').value=LG; document.getElementById('h-s').value=S;document.getElementById('h-t').value=T;document.getElementById('h-f').value=F;document.getElementById('h-d').value=D;document.getElementById('h-c').value=C; var b=document.getElementById('go'); b.disabled=false; b.textContent=TX.go||FR.go; document.getElementById('err').textContent=''; document.getElementById('merci').hidden=true; f.hidden=false; document.getElementById('lang').hidden=false; window.scrollTo(0,0); };
   f.addEventListener('submit',function(e){
     e.preventDefault();var err=document.getElementById('err');err.textContent='';
     for(var i=0;i<ITEMS.length;i++){ var ck=f.querySelector('input[name="r'+ITEMS[i][0]+'"]:checked'); if(!ck){ err.textContent=TX.err(i+1); return; } f.querySelector('input[type=hidden][name="'+ITEMS[i][0]+'"]').value=ck.value; }
     var b=document.getElementById('go');b.disabled=true;b.textContent=TX.env;
-    /* Hébergement gratuit (test du 16/12) : réponses enregistrées dans la base Supabase d'EVIDENCIA (ajout seul, lecture impossible pour le public) */
+    /* 16/12 : réponses enregistrées dans la base Supabase d'EVIDENCIA (ajout seul ; aucun filtre anti-spam, aucune adresse IP conservée) */
     var fd=new FormData(f); if(fd.get('bot-field')){ f.hidden=true; document.getElementById('merci').hidden=false; return; }
-    var row={session:fd.get('session')||'',formation:fd.get('formation')||null,formateur:fd.get('formateur')||null,dates:fd.get('dates')||null,client:fd.get('client')||null,langue:fd.get('langue')==='ar'?'ar':'fr',
+    var row={session:fd.get('session')||'SANS-SESSION',formation:fd.get('formation')||null,formateur:fd.get('formateur')||null,dates:fd.get('dates')||null,client:fd.get('client')||null,langue:fd.get('langue')==='ar'?'ar':'fr',
       q1:+fd.get('q1'),q2:+fd.get('q2'),q3:+fd.get('q3'),q4:+fd.get('q4'),q5:+fd.get('q5'),suggestions:fd.get('suggestions')||null,souhaits:fd.get('souhaits')||null,commentaires:fd.get('commentaires')||null};
-    if(!row.session) row.session='SANS-SESSION';
     fetch('https://kmjmmyymmkczlaauyzlx.supabase.co/rest/v1/evaluations',{method:'POST',headers:{'Content-Type':'application/json','apikey':'sb_publishable_QVgT8RcDyY65O_wNODodVA_8rXbOvkJ','Prefer':'return=minimal'},body:JSON.stringify(row)})
       .then(function(r){ if(!r.ok) throw new Error(r.status); f.hidden=true; document.getElementById('lang').hidden=true; document.getElementById('merci').hidden=false; try{ if(S) localStorage.setItem(key,'1'); }catch(e){} window.scrollTo(0,0); })
       .catch(function(){ b.disabled=false; b.textContent=TX.go||FR.go; err.textContent=TX.net; });
@@ -142,9 +137,9 @@ html[dir=rtl] .scale{direction:ltr}html[dir=rtl] .leg{display:none}.foot{text-al
 </script>
 <script>
 /* Ouverture du lien : un seul signal par appareil, par session et par page (aucune donnée personnelle). */
-(function(){try{return;if(window.RP_DEMO)return;var q=new URLSearchParams(location.search),s=(q.get('s')||'').slice(0,60);if(!/^[A-Za-z0-9][A-Za-z0-9_\-]{0,59}$/.test(s))return;var k='op-evaluation-'+s;if(localStorage.getItem(k))return;
+(function(){try{if(window.RP_DEMO)return;var q=new URLSearchParams(location.search),s=(q.get('s')||'').slice(0,60);if(!/^[A-Za-z0-9][A-Za-z0-9_\-]{0,59}$/.test(s))return;var k='op-evaluation-'+s;if(localStorage.getItem(k))return;
 var b=new URLSearchParams({'form-name':'ouverture',session:s,page:'evaluation',client:(q.get('c')||'').slice(0,120)}).toString();
-fetch('/',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:b}).then(function(r){if(r.ok)localStorage.setItem(k,new Date().toISOString());}).catch(function(){});}catch(e){}})();
+b=JSON.stringify({session:s,page:'evaluation',client:(q.get('c')||'').slice(0,120)||null});fetch('https://kmjmmyymmkczlaauyzlx.supabase.co/rest/v1/ouvertures',{method:'POST',headers:{'Content-Type':'application/json','apikey':'sb_publishable_QVgT8RcDyY65O_wNODodVA_8rXbOvkJ','Prefer':'return=minimal'},body:b}).then(function(r){if(r.ok)localStorage.setItem(k,new Date().toISOString());}).catch(function(){});}catch(e){}})();
 </script>
 </body>
 </html>
