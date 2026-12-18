@@ -70,7 +70,6 @@ button:disabled{opacity:.5}
 <div class="row"><div><label for="nom">Nom</label><input id="nom" autocomplete="family-name" required></div><div><label for="prenom">Prénom</label><input id="prenom" autocomplete="given-name" required></div></div>
 <label for="poste">Poste occupé</label><input id="poste" required>
 <div class="row"><div><label for="exp">Années d'expérience</label><input id="exp" inputmode="numeric" maxlength="2" pattern="[0-9]*" required></div><div><label for="email">E-mail <i>(facultatif)</i></label><input id="email" type="email" autocomplete="email"></div></div>
-<div class="ap" id="ap"><span id="apl">Sur votre attestation :</span><b>—</b></div>
 <p class="info" id="inff"></p>
 <label>Votre signature</label>
 <canvas id="sig" aria-label="Zone de signature"></canvas>
@@ -113,7 +112,6 @@ if(!inf.children.length)inf.hidden=true;
 if(inf.children.length%2===1&&!MBA)inf.lastChild.className='w';
 // Textes selon le programme
 $('sub').textContent=MBA?'Merci de renseigner vos informations et de signer : cela vaut émargement pour ce module.':'Merci de renseigner vos informations et de signer : cela vaut émargement pour cette journée.';
-$('apl').textContent=MBA?'Votre présence sera enregistrée au nom de :':'Sur votre attestation :';
 $('inff').textContent=MBA?'Vérifiez bien l\u2019orthographe de vos nom et prénom : ils serviront au suivi de votre parcours MBA.':'Vos nom et prénom serviront à établir l\u2019attestation que vous recevrez à la fin de la formation : vérifiez bien leur orthographe.';
 $('cons').textContent=MBA?'J\u2019ai pris connaissance de la note ci-dessous et j\u2019accepte que mes données soient utilisées pour l\u2019émargement et le suivi pédagogique de mon parcours.':'J\u2019ai pris connaissance de la note ci-dessous et j\u2019accepte que mes données soient utilisées pour l\u2019émargement et l\u2019établissement de mon attestation.';
 $('cfp').textContent=MBA?'Votre présence sera enregistrée exactement ainsi :':'Votre attestation sera établie exactement ainsi :';
@@ -124,8 +122,7 @@ if(!S){$('f').innerHTML='<p>Lien incomplet : scannez à nouveau le QR code affic
 var dev;try{dev=localStorage.getItem('ev_dev');if(!dev){dev='d'+Math.random().toString(36).slice(2)+Date.now().toString(36);localStorage.setItem('ev_dev',dev)}}catch(e){dev='d'+Math.random().toString(36).slice(2)+Date.now().toString(36)}
 var NOM=function(s){return s.trim().replace(/\s+/g,' ').toLocaleUpperCase('fr')};
 var PRE=function(s){return s.trim().replace(/\s+/g,' ').toLocaleLowerCase('fr').replace(/(^|[\s-])(\S)/g,function(m,a,b){return a+b.toLocaleUpperCase('fr')})};
-function ap(){var t=(NOM($('nom').value)+' '+PRE($('prenom').value)).trim();$('ap').querySelector('b').textContent=t||'—'}
-$('nom').oninput=ap;$('prenom').oninput=ap;
+function ap(){}
 var cv=$('sig'),cx=cv.getContext('2d'),drew=false,down=false;
 function fit(){var r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1;cv.width=r.width*d;cv.height=r.height*d;cx.setTransform(d,0,0,d,0,0);cx.lineWidth=2.4;cx.lineCap='round';cx.lineJoin='round';cx.strokeStyle='#0b1e36';drew=false}
 fit();window.addEventListener('orientationchange',function(){setTimeout(fit,300)});
@@ -151,7 +148,7 @@ $('f').onsubmit=function(e){e.preventDefault();
  if(!drew)return msg('Merci de signer dans le cadre.');
  if(!$('ok').checked)return msg('Merci de cocher la case de consentement.');
  $('m').textContent='';D={session:S,jour:J,code:c,nom:n,prenom:p,poste:po.slice(0,120),experience:parseInt(ex,10),email:em||null,consentement:true,nom_confirme:true,appareil:(dev+'.'+(NB+1)+'.'+Math.random().toString(36).slice(2,6)).slice(0,64),signature:sigPng()};
- $('cfn').textContent=n+' '+p;$('cf').hidden=false;$('cfo').focus();
+ var cf=$('cfn');cf.innerHTML='';[['Nom',n],['Prénom',p]].forEach(function(x){var d=el('div');d.appendChild(el('span','sm',x[0]+' : '));d.appendChild(document.createTextNode(x[1]));cf.appendChild(d)});$('cf').hidden=false;$('cfo').focus();
 };
 $('cfk').onclick=function(){$('cf').hidden=true;$('nom').focus()};
 $('cfo').onclick=function(){if(!D)return;$('cf').hidden=true;var n=D.nom,p=D.prenom;
