@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Feuille de présence · EVIDENCIA</title>
+<meta name="robots" content="noindex">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--nuit:#072F61;--gau:#1F5FA8;--ciel:#38B6FF}
+*{box-sizing:border-box}
+body{margin:0;background:#eef5fc;color:#0b1e36;font:16px/1.5 Nunito,system-ui,sans-serif}
+.top{background:var(--nuit);color:#fff;padding:18px 18px 22px}
+.logo{background:#fff;border-radius:10px;padding:6px 10px;display:inline-block}.logo img{height:26px;display:block}
+.top h1{font-size:22px;margin:14px 0 2px;line-height:1.2}.top p{margin:0;color:#bfe0ff;font-size:14px}
+main{max-width:520px;margin:-10px auto 30px;padding:0 14px}
+.c{background:#fff;border-radius:16px;padding:16px;box-shadow:0 4px 18px #07306112}
+label{display:block;font-weight:700;font-size:14px;margin:12px 0 4px}
+input{width:100%;font:16px Nunito,sans-serif;padding:11px 12px;border:1.5px solid #c9d8ea;border-radius:10px}
+input:focus,button:focus-visible{outline:3px solid var(--ciel);outline-offset:1px}
+canvas{width:100%;height:160px;border:1.5px dashed #8fb3d9;border-radius:10px;background:#f7fbff;touch-action:none;display:block}
+.ap{background:#eaf5ff;border-radius:10px;padding:10px 12px;margin-top:12px;font-size:14px}.ap b{font-size:17px;color:var(--nuit)}
+.chk{display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:13px}.chk input{width:22px;height:22px;flex:none;margin-top:1px}
+button{font:800 16px Nunito,sans-serif;border:0;border-radius:12px;padding:14px;min-height:48px;width:100%;background:var(--gau);color:#fff;margin-top:14px;cursor:pointer}
+button.l{background:none;color:var(--gau);padding:6px;min-height:36px;width:auto;margin:4px 0 0;font-size:14px}
+button:disabled{opacity:.5}
+.m{margin-top:10px;font-size:15px;min-height:22px}.m.e{color:#b3261e}
+.ok{text-align:center;padding:26px 10px}.ok .v{width:64px;height:64px;border-radius:50%;background:#1b8a5a;color:#fff;font-size:34px;display:grid;place-items:center;margin:0 auto 12px}
+.note{font-size:12px;color:#5a6b80;margin-top:14px}
+</style></head><body>
+<div class="top"><span class="logo"><img src="logo.png" alt="EVIDENCIA"></span>
+<h1 id="ti">Feuille de présence</h1><p id="st"></p></div>
+<main><div class="c" id="box">
+<form id="f" autocomplete="off" novalidate>
+<label for="code">Code du jour (affiché par l'intervenant)</label>
+<input id="code" inputmode="numeric" maxlength="4" pattern="[0-9]*" required>
+<label for="nom">Nom</label><input id="nom" autocomplete="family-name" required>
+<label for="prenom">Prénom</label><input id="prenom" autocomplete="given-name" required>
+<label for="poste">Poste occupé</label><input id="poste">
+<label for="email">E-mail (facultatif, pour recevoir votre attestation)</label><input id="email" type="email" autocomplete="email">
+<div class="ap" id="ap">Sur votre attestation : <b>—</b></div>
+<label>Votre signature</label>
+<canvas id="sig" aria-label="Zone de signature"></canvas>
+<button type="button" class="l" id="eff">Effacer la signature</button>
+<label class="chk"><input type="checkbox" id="ok"> <span>J'accepte que mes données servent uniquement à l'émargement de cette session et à l'établissement de mon attestation (Loi 18-07).</span></label>
+<button type="submit" id="go">Je signe ma présence</button>
+<div class="m" id="m" role="status"></div>
+</form>
+<p class="note">EVIDENCIA, école des dirigeants et managers. Vos données ne sont visibles que par l'équipe pédagogique.</p>
+</div></main>
+<script>
+(function(){
+var U='https://kmjmmyymmkczlaauyzlx.supabase.co/rest/v1/presences',K='sb_publishable_QVgT8RcDyY65O_wNODodVA_8rXbOvkJ';
+var q=new URLSearchParams(location.search),S=(q.get('s')||'').slice(0,60),J=parseInt(q.get('j')||'1',10)||1;
+var $=function(i){return document.getElementById(i)};
+$('ti').textContent=q.get('f')||'Feuille de présence';
+$('st').textContent=[q.get('p')?'Partenaire : '+q.get('p'):'',q.get('d')||'',(q.get('n')||'Jour')+' '+J].filter(Boolean).join(' · ');
+if(!S){$('f').innerHTML='<p>Lien incomplet : scannez à nouveau le QR code affiché par l\'intervenant.</p>';return}
+var dev;try{dev=localStorage.getItem('ev_dev');if(!dev){dev='d'+Math.random().toString(36).slice(2)+Date.now().toString(36);localStorage.setItem('ev_dev',dev)}}catch(e){dev='d'+Math.random().toString(36).slice(2)+Date.now().toString(36)}
+var NOM=function(s){return s.trim().replace(/\s+/g,' ').toLocaleUpperCase('fr')};
+var PRE=function(s){return s.trim().replace(/\s+/g,' ').toLocaleLowerCase('fr').replace(/(^|[\s-])(\S)/g,function(m,a,b){return a+b.toLocaleUpperCase('fr')})};
+function ap(){var t=(NOM($('nom').value)+' '+PRE($('prenom').value)).trim();$('ap').innerHTML='Sur votre attestation : <b></b>';$('ap').querySelector('b').textContent=t||'—'}
+$('nom').oninput=ap;$('prenom').oninput=ap;
+var cv=$('sig'),cx=cv.getContext('2d'),drew=false,down=false;
+function fit(){var r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1;cv.width=r.width*d;cv.height=r.height*d;cx.setTransform(d,0,0,d,0,0);cx.lineWidth=2.4;cx.lineCap='round';cx.lineJoin='round';cx.strokeStyle='#0b1e36';drew=false}
+fit();window.addEventListener('orientationchange',function(){setTimeout(fit,300)});
+function pt(e){var r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]}
+cv.addEventListener('pointerdown',function(e){down=true;cv.setPointerCapture(e.pointerId);var p=pt(e);cx.beginPath();cx.moveTo(p[0],p[1]);e.preventDefault()});
+cv.addEventListener('pointermove',function(e){if(!down)return;var p=pt(e);cx.lineTo(p[0],p[1]);cx.stroke();drew=true;e.preventDefault()});
+window.addEventListener('pointerup',function(){down=false});
+$('eff').onclick=fit;
+function sigPng(){var o=document.createElement('canvas');o.width=480;o.height=Math.round(480*cv.height/cv.width);var x=o.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,o.width,o.height);x.drawImage(cv,0,0,o.width,o.height);return o.toDataURL('image/png')}
+function msg(t){$('m').textContent=t;$('m').className='m e'}
+$('f').onsubmit=function(e){e.preventDefault();
+ var c=$('code').value.trim(),n=NOM($('nom').value),p=PRE($('prenom').value),em=$('email').value.trim();
+ if(!/^[0-9]{4}$/.test(c))return msg('Le code du jour comporte 4 chiffres.');
+ if(n.length<2||p.length<2)return msg('Indiquez votre nom et votre prénom.');
+ if(em&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em))return msg('L\'adresse e-mail ne semble pas valide.');
+ if(!drew)return msg('Merci de signer dans le cadre.');
+ if(!$('ok').checked)return msg('Merci de cocher la case de consentement.');
+ $('go').disabled=true;$('m').className='m';$('m').textContent='Enregistrement…';
+ fetch(U,{method:'POST',headers:{'Content-Type':'application/json','apikey':K,'Prefer':'return=minimal'},body:JSON.stringify({session:S,jour:J,code:c,nom:n,prenom:p,poste:$('poste').value.trim().slice(0,120)||null,email:em||null,consentement:true,appareil:dev,signature:sigPng()})})
+ .then(function(r){
+  if(r.ok){$('box').innerHTML='<div class="ok"><div class="v">✓</div><h2></h2><p>Votre présence est enregistrée. Merci !</p><p class="note">Vous pouvez fermer cette page.</p></div>';$('box').querySelector('h2').textContent=n+' '+p;return}
+  if(r.status===409){$('go').disabled=false;return msg('Une signature existe déjà pour ce nom ou ce téléphone aujourd\'hui.')}
+  if(r.status===401||r.status===403){$('go').disabled=false;return msg('Code du jour incorrect, ou feuille fermée. Vérifiez le code affiché par l\'intervenant.')}
+  $('go').disabled=false;msg('Enregistrement impossible ('+r.status+'). Réessayez dans un instant.')})
+ .catch(function(){$('go').disabled=false;msg('Pas de connexion. Vérifiez le réseau puis réessayez.')});
+};
+})();
+</script></body></html>
