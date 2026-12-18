@@ -21,6 +21,7 @@ header{background:var(--nuit);color:#fff;padding:18px 18px 30px;border-bottom:6p
 .prog .mod{font-size:18px;font-weight:700;margin:8px 0 0}
 .fc h1{font-size:23px;font-weight:900;line-height:1.2;margin:16px 0 0}
 main{max-width:560px;margin:-18px auto 30px;padding:0 14px;position:relative}
+.jb{border-radius:14px;color:#fff;font-weight:900;padding:12px 16px;margin-bottom:12px;box-shadow:0 4px 18px #07306114;display:flex;align-items:center;gap:12px;font-size:17px}.jb i{font-style:normal;background:#fff;border-radius:10px;padding:4px 10px;font-size:15px}
 .inf{background:#fff;border-radius:16px;box-shadow:0 4px 18px #07306114;display:grid;grid-template-columns:1fr 1fr;overflow:hidden;margin-bottom:14px}
 .inf div{padding:10px 14px;border-bottom:1px solid var(--ligne)}
 .inf div:nth-child(odd){border-right:1px solid var(--ligne)}
@@ -57,6 +58,7 @@ button:disabled{opacity:.5}
 <div id="hd"></div>
 </div></header>
 <main>
+<div class="jb" id="jb"></div>
 <div class="inf" id="inf"></div>
 <div class="c" id="box">
 <h2>Renseignez votre présence</h2><p class="sub" id="sub"></p>
@@ -98,8 +100,11 @@ var hd=$('hd');
 if(MBA){var w=el('div','prog');w.appendChild(el('span','k','Programme MBA'));var h=el('h1',null,'MBA Corporate');var pr=g('g',40);if(pr)h.appendChild(el('small',null,pr));w.appendChild(h);if(g('f'))w.appendChild(el('p','mod',g('f')));hd.appendChild(w)}
 else{var w2=el('div','fc');w2.appendChild(el('h1',null,g('f')||'Feuille de présence'));hd.appendChild(w2)}
 var L=g('l',40);if(!MBA&&/^[a-z0-9]+\.(png|webp|svg|jpg)$/.test(L)){var im=$('plimg');im.src='logos/'+L;im.alt='Logo '+g('p');$('plogo').hidden=false;im.onerror=function(){$('plogo').hidden=true}}
+// Bandeau de la journée, couleur propre à chaque jour (la même que dans l'e-mail de l'intervenant)
+var JC=['#38B6FF','#1F5FA8','#0E9F6E','#E07B00','#8E44AD','#C0392B','#0B7285','#6D4C41','#2F9E44','#5F3DC4'],jc=JC[(J-1)%JC.length],jb=$('jb');
+jb.style.background=jc;var ji=el('i',null,'Jour '+J);ji.style.color=jc;jb.appendChild(ji);jb.appendChild(el('span',null,(g('dj')||'').replace(/^Jour\s*\d+\s*·\s*/,'')||'Journée en cours'));
 // Bloc d'informations
-var inf=$('inf'),items=MBA?[['Intervenant',g('i')],['Journée',(g('dj')||('Jour '+J))],['Période',g('d'),'w']]:[['Partenaire',g('p')],['Intervenant',g('i')],['Période',g('d')],['Journée',(g('dj')||('Jour '+J))]];
+var inf=$('inf'),items=MBA?[['Intervenant',g('i')],['Période',g('d')]]:[['Partenaire',g('p')],['Intervenant',g('i')],['Période',g('d'),'w']];
 items.filter(function(x){return x[1]}).forEach(function(x){var d=el('div',x[2]||'');d.appendChild(el('span',null,x[0]));d.appendChild(el('b',null,x[1]));inf.appendChild(d)});
 if(!inf.children.length)inf.hidden=true;
 if(inf.children.length%2===1&&!MBA)inf.lastChild.className='w';
