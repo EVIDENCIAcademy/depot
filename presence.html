@@ -48,6 +48,9 @@ button.l{background:none;color:var(--gau);padding:6px 0;min-height:36px;width:au
 button:disabled{opacity:.5}
 .m{margin-top:10px;font-size:15px;min-height:22px;font-weight:700}.m.e{color:#b3261e}
 .ok{text-align:center;padding:26px 10px}.ok .v{width:68px;height:68px;border-radius:50%;background:#1b8a5a;color:#fff;font-size:36px;display:grid;place-items:center;margin:0 auto 12px}.ok h2{font-size:22px}
+.nx{display:grid;gap:10px;margin-top:18px}.nx button{margin:0}.nx .fin{background:#fff;color:var(--gau);border:2px solid var(--gau)}
+.cpt{display:inline-block;background:#eaf5ff;color:var(--nuit);border-radius:999px;padding:4px 14px;font-size:13px;font-weight:800;margin:4px 0 6px}
+[hidden]{display:none!important}
 .loi{font-size:12px;color:var(--mut);margin:14px 4px 0;line-height:1.5}
 .ov{position:fixed;inset:0;background:#072f61cc;display:grid;place-items:center;padding:16px;z-index:9}.ov[hidden]{display:none}
 .dl{background:#fff;border-radius:18px;padding:22px 20px;max-width:420px;width:100%;text-align:center}.dl h2{margin:0 0 6px;color:var(--nuit);font-weight:900}
@@ -61,7 +64,7 @@ button:disabled{opacity:.5}
 <div class="jb" id="jb"></div>
 <div class="inf" id="inf"></div>
 <div class="c" id="box">
-<h2>Renseignez votre présence</h2><p class="sub" id="sub"></p>
+<div id="hb"><h2>Renseignez votre présence</h2><p class="sub" id="sub"></p><p class="cpt" id="cpt" hidden></p></div><div id="done" hidden></div>
 <form id="f" autocomplete="off" novalidate>
 <div class="code"><label for="code">Code du jour <i>(donné en salle)</i></label><input id="code" inputmode="numeric" maxlength="4" pattern="[0-9]*" required placeholder="• • • •"></div>
 <div class="row"><div><label for="nom">Nom</label><input id="nom" autocomplete="family-name" required></div><div><label for="prenom">Prénom</label><input id="prenom" autocomplete="given-name" required></div></div>
@@ -133,7 +136,11 @@ window.addEventListener('pointerup',function(){down=false});
 $('eff').onclick=fit;
 function sigPng(){var o=document.createElement('canvas');o.width=480;o.height=Math.round(480*cv.height/cv.width);var x=o.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,o.width,o.height);x.drawImage(cv,0,0,o.width,o.height);return o.toDataURL('image/png')}
 function msg(t){$('m').textContent=t;$('m').className='m e'}
-var D=null;
+var D=null,NB=0;
+function suivant(){['nom','prenom','poste','exp','email'].forEach(function(i){$(i).value=''});$('ok').checked=false;$('m').textContent='';$('go').disabled=false;
+ $('done').hidden=true;$('done').innerHTML='';$('f').hidden=false;$('hb').hidden=false;fit();ap();
+ var c=$('cpt');c.hidden=false;c.textContent='Apprenant suivant · '+NB+(NB>1?' présences déjà enregistrées':' présence déjà enregistrée')+' sur ce téléphone';
+ window.scrollTo(0,0);$('nom').focus()}
 $('f').onsubmit=function(e){e.preventDefault();
  var c=$('code').value.trim(),n=NOM($('nom').value),p=PRE($('prenom').value),em=$('email').value.trim(),po=$('poste').value.trim(),ex=$('exp').value.trim();
  if(!/^[0-9]{4}$/.test(c))return msg('Le code du jour comporte 4 chiffres.');
@@ -143,7 +150,7 @@ $('f').onsubmit=function(e){e.preventDefault();
  if(em&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em))return msg('L\u2019adresse e-mail ne semble pas valide.');
  if(!drew)return msg('Merci de signer dans le cadre.');
  if(!$('ok').checked)return msg('Merci de cocher la case de consentement.');
- $('m').textContent='';D={session:S,jour:J,code:c,nom:n,prenom:p,poste:po.slice(0,120),experience:parseInt(ex,10),email:em||null,consentement:true,nom_confirme:true,appareil:dev,signature:sigPng()};
+ $('m').textContent='';D={session:S,jour:J,code:c,nom:n,prenom:p,poste:po.slice(0,120),experience:parseInt(ex,10),email:em||null,consentement:true,nom_confirme:true,appareil:(dev+'.'+(NB+1)+'.'+Math.random().toString(36).slice(2,6)).slice(0,64),signature:sigPng()};
  $('cfn').textContent=n+' '+p;$('cf').hidden=false;$('cfo').focus();
 };
 $('cfk').onclick=function(){$('cf').hidden=true;$('nom').focus()};
@@ -151,9 +158,14 @@ $('cfo').onclick=function(){if(!D)return;$('cf').hidden=true;var n=D.nom,p=D.pre
  $('go').disabled=true;$('m').className='m';$('m').textContent='Enregistrement…';
  fetch(U,{method:'POST',headers:{'Content-Type':'application/json','apikey':K,'Prefer':'return=minimal'},body:JSON.stringify(D)})
  .then(function(r){
-  if(r.ok){var b=$('box');b.innerHTML='';var o=el('div','ok');o.appendChild(el('div','v','✓'));o.appendChild(el('h2',null,n+' '+p));o.appendChild(el('p',null,'Votre présence est enregistrée. Merci et bonne séance !'));o.appendChild(el('p','sm','Vous pouvez fermer cette page.'));b.appendChild(o);window.scrollTo(0,0);return}
+  if(r.ok){NB++;D=null;$('f').hidden=true;$('hb').hidden=true;var b=$('done');b.innerHTML='';b.hidden=false;var o=el('div','ok');o.appendChild(el('div','v','✓'));o.appendChild(el('h2',null,n+' '+p));o.appendChild(el('p',null,'Présence enregistrée. Merci et bonne séance !'));
+   o.appendChild(el('p','sm','Un collègue n\u2019a pas encore signé ? Passez-lui ce téléphone : il signe à son tour, à son propre nom.'));
+   var nx=el('div','nx'),bs=el('button',null,'Apprenant suivant'),bf=el('button','fin','Terminer');bs.type=bf.type='button';nx.appendChild(bs);nx.appendChild(bf);o.appendChild(nx);b.appendChild(o);window.scrollTo(0,0);
+   bs.onclick=suivant;
+   bf.onclick=function(){b.innerHTML='';var f=el('div','ok');f.appendChild(el('div','v','✓'));f.appendChild(el('h2',null,'Merci !'));f.appendChild(el('p',null,NB+(NB>1?' présences ont été enregistrées':' présence a été enregistrée')+' depuis ce téléphone.'));f.appendChild(el('p','sm','Vous pouvez fermer cette page.'));b.appendChild(f);window.scrollTo(0,0)};
+   return}
   $('go').disabled=false;
-  if(r.status===409)return msg('Une présence est déjà enregistrée pour ce nom ou ce téléphone aujourd\u2019hui.');
+  if(r.status===409)return msg('Une présence est déjà enregistrée à ce nom aujourd\u2019hui. Si c\u2019est une autre personne, ajoutez son second prénom.');
   if(r.status===401||r.status===403)return msg('Code du jour incorrect, ou feuille fermée. Vérifiez le code donné en salle.');
   msg('Enregistrement impossible ('+r.status+'). Réessayez dans un instant.')})
  .catch(function(){$('go').disabled=false;msg('Pas de connexion. Vérifiez le réseau puis réessayez.')});
