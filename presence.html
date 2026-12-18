@@ -23,7 +23,11 @@ button.l{background:none;color:var(--gau);padding:6px;min-height:36px;width:auto
 button:disabled{opacity:.5}
 .m{margin-top:10px;font-size:15px;min-height:22px}.m.e{color:#b3261e}
 .ok{text-align:center;padding:26px 10px}.ok .v{width:64px;height:64px;border-radius:50%;background:#1b8a5a;color:#fff;font-size:34px;display:grid;place-items:center;margin:0 auto 12px}
-.note{font-size:12px;color:#5a6b80;margin-top:14px}
+.note{font-size:12px;color:#5a6b80;margin-top:14px;line-height:1.45}.note2{font-size:12px;color:#5a6b80;margin:2px 0 6px;line-height:1.4}
+.info{background:#fff6e6;border-radius:10px;padding:10px 12px;font-size:13px;margin:12px 0 0}
+.ov{position:fixed;inset:0;background:#072f61cc;display:grid;place-items:center;padding:16px;z-index:9}.ov[hidden]{display:none}
+.dl{background:#fff;border-radius:16px;padding:20px;max-width:420px;width:100%;text-align:center}.dl h2{margin:0 0 6px;color:#072F61}
+.big{font-size:24px;font-weight:800;color:#072F61;background:#eaf5ff;border-radius:12px;padding:14px;margin:10px 0;word-break:break-word}.sm{font-size:13px;color:#5a6b80}
 </style></head><body>
 <div class="top"><span class="logo"><img src="logo.png" alt="EVIDENCIA"></span>
 <h1 id="ti">Feuille de présence</h1><p id="st"></p></div>
@@ -33,17 +37,28 @@ button:disabled{opacity:.5}
 <input id="code" inputmode="numeric" maxlength="4" pattern="[0-9]*" required>
 <label for="nom">Nom</label><input id="nom" autocomplete="family-name" required>
 <label for="prenom">Prénom</label><input id="prenom" autocomplete="given-name" required>
-<label for="poste">Poste occupé</label><input id="poste">
+<label for="poste">Poste occupé</label><input id="poste" required>
+<label for="exp">Années d'expérience</label><input id="exp" inputmode="numeric" maxlength="2" pattern="[0-9]*" required>
 <label for="email">E-mail (facultatif, pour recevoir votre attestation)</label><input id="email" type="email" autocomplete="email">
 <div class="ap" id="ap">Sur votre attestation : <b>—</b></div>
+<p class="info">Vos nom et prénom serviront à établir l'attestation que vous recevrez à la fin de la formation : vérifiez bien leur orthographe.</p>
 <label>Votre signature</label>
 <canvas id="sig" aria-label="Zone de signature"></canvas>
 <button type="button" class="l" id="eff">Effacer la signature</button>
-<label class="chk"><input type="checkbox" id="ok"> <span>J'accepte que mes données servent uniquement à l'émargement de cette session et à l'établissement de mon attestation (Loi 18-07).</span></label>
+<p class="note2">Votre signature sert uniquement à attester votre présence. Elle est conservée de façon sécurisée et ne sera en aucun cas divulguée ni utilisée à d'autres fins.</p>
+<label class="chk"><input type="checkbox" id="ok"> <span>J'ai pris connaissance de la note ci-dessous et j'accepte que mes données soient utilisées pour l'émargement et l'établissement de mon attestation.</span></label>
 <button type="submit" id="go">Je signe ma présence</button>
 <div class="m" id="m" role="status"></div>
 </form>
-<p class="note">EVIDENCIA, école des dirigeants et managers. Vos données ne sont visibles que par l'équipe pédagogique.</p>
+<div id="cf" class="ov" hidden role="dialog" aria-modal="true" aria-labelledby="cft"><div class="dl">
+<h2 id="cft">Confirmez votre nom</h2>
+<p>Votre attestation sera établie exactement ainsi :</p>
+<div class="big" id="cfn"></div>
+<p class="sm">Nom en majuscules, puis prénom. Vérifiez les accents et l'orthographe.</p>
+<button type="button" id="cfo">Oui, c'est correct, j'envoie</button>
+<button type="button" class="l" id="cfk">Non, je corrige</button>
+</div></div>
+<p class="note"><b>Protection des données personnelles (Loi n° 18-07 du 10 juin 2018).</b> Toutes les données saisies sur cette feuille sont protégées et traitées exclusivement à des fins pédagogiques : émargement, suivi de la formation et établissement de votre attestation. Elles ne sont accessibles qu'à l'équipe pédagogique d'EVIDENCIA et ne sont jamais transmises à des tiers à d'autres fins.</p>
 </div></main>
 <script>
 (function(){
@@ -68,15 +83,23 @@ window.addEventListener('pointerup',function(){down=false});
 $('eff').onclick=fit;
 function sigPng(){var o=document.createElement('canvas');o.width=480;o.height=Math.round(480*cv.height/cv.width);var x=o.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,o.width,o.height);x.drawImage(cv,0,0,o.width,o.height);return o.toDataURL('image/png')}
 function msg(t){$('m').textContent=t;$('m').className='m e'}
+var D=null;
 $('f').onsubmit=function(e){e.preventDefault();
- var c=$('code').value.trim(),n=NOM($('nom').value),p=PRE($('prenom').value),em=$('email').value.trim();
+ var c=$('code').value.trim(),n=NOM($('nom').value),p=PRE($('prenom').value),em=$('email').value.trim(),po=$('poste').value.trim(),ex=$('exp').value.trim();
  if(!/^[0-9]{4}$/.test(c))return msg('Le code du jour comporte 4 chiffres.');
  if(n.length<2||p.length<2)return msg('Indiquez votre nom et votre prénom.');
+ if(po.length<2)return msg('Indiquez votre poste occupé.');
+ if(!/^[0-9]{1,2}$/.test(ex))return msg('Indiquez votre nombre d\'années d\'expérience (en chiffres).');
  if(em&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em))return msg('L\'adresse e-mail ne semble pas valide.');
  if(!drew)return msg('Merci de signer dans le cadre.');
  if(!$('ok').checked)return msg('Merci de cocher la case de consentement.');
+ $('m').textContent='';D={session:S,jour:J,code:c,nom:n,prenom:p,poste:po.slice(0,120),experience:parseInt(ex,10),email:em||null,consentement:true,nom_confirme:true,appareil:dev,signature:sigPng()};
+ $('cfn').textContent=n+' '+p;$('cf').hidden=false;$('cfo').focus();
+};
+$('cfk').onclick=function(){$('cf').hidden=true;$('nom').focus()};
+$('cfo').onclick=function(){if(!D)return;$('cf').hidden=true;var n=D.nom,p=D.prenom;
  $('go').disabled=true;$('m').className='m';$('m').textContent='Enregistrement…';
- fetch(U,{method:'POST',headers:{'Content-Type':'application/json','apikey':K,'Prefer':'return=minimal'},body:JSON.stringify({session:S,jour:J,code:c,nom:n,prenom:p,poste:$('poste').value.trim().slice(0,120)||null,email:em||null,consentement:true,appareil:dev,signature:sigPng()})})
+ fetch(U,{method:'POST',headers:{'Content-Type':'application/json','apikey':K,'Prefer':'return=minimal'},body:JSON.stringify(D)})
  .then(function(r){
   if(r.ok){$('box').innerHTML='<div class="ok"><div class="v">✓</div><h2></h2><p>Votre présence est enregistrée. Merci !</p><p class="note">Vous pouvez fermer cette page.</p></div>';$('box').querySelector('h2').textContent=n+' '+p;return}
   if(r.status===409){$('go').disabled=false;return msg('Une signature existe déjà pour ce nom ou ce téléphone aujourd\'hui.')}
