@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src https://kmjmmyymmkczlaauyzlx.supabase.co; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>EVIDENCIA · Portail équipe</title>
+<link rel="icon" href="icone.png">
+<link rel="stylesheet" href="portail.css?v=1">
+</head>
+<body>
+<div id="app">
+  <section id="ecran-connexion" class="connexion" hidden>
+    <div class="carte-connexion">
+      <img src="../logo.png" alt="EVIDENCIA" class="logo-connexion">
+      <h1>Portail équipe</h1>
+      <p class="sous">Formation continue · MBA Corporate</p>
+      <form id="f-connexion" autocomplete="on" novalidate>
+        <label>Adresse e-mail<input id="c-email" type="email" autocomplete="username" required></label>
+        <label>Mot de passe<input id="c-mdp" type="password" autocomplete="current-password" required></label>
+        <button type="submit" class="btn btn-plein" id="c-btn">Se connecter</button>
+        <p id="c-msg" class="msg" role="alert"></p>
+      </form>
+      <p class="aide">Mot de passe oublié ? Demandez-le à la direction.</p>
+    </div>
+  </section>
+
+  <section id="ecran-portail" hidden>
+    <header class="entete">
+      <img src="../logo.png" alt="EVIDENCIA" class="logo">
+      <nav id="menu" class="menu"></nav>
+      <div class="moi">
+        <span id="moi-nom"></span>
+        <button class="btn btn-lien" id="b-mdp">Mot de passe</button>
+        <button class="btn btn-lien" id="b-deco">Déconnexion</button>
+      </div>
+    </header>
+    <main id="contenu" class="contenu"></main>
+    <footer class="pied"><span id="synchro"></span></footer>
+  </section>
+
+  <div id="voile" class="voile" hidden>
+    <div class="panneau" role="dialog" aria-modal="true">
+      <button class="fermer" id="p-fermer" aria-label="Fermer">×</button>
+      <div id="p-corps"></div>
+    </div>
+  </div>
+  <div id="toast" class="toast" hidden></div>
+</div>
+<script src="config.js?v=1"></script>
+<script src="portail.js?v=1"></script>
+</body>
+</html>
