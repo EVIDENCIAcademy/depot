@@ -24,9 +24,10 @@
       else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
       else e.setAttribute(k, v === true ? '' : v);
     }
-    for (const c of enfants.flat()) if (c != null && c !== false) e.append(c instanceof Node ? c : document.createTextNode(String(c)));
+    for (const c of enfants.flat(Infinity)) if (c != null && c !== false) e.append(c instanceof Node ? c : document.createTextNode(String(c)));
     return e;
   }
+  const ajout = (e, ...x) => { for (const c of x.flat(Infinity)) if (c != null && c !== false) e.append(c instanceof Node ? c : document.createTextNode(String(c))); return e; };
   const vider = e => { while (e.firstChild) e.removeChild(e.firstChild); return e; };
   const nrm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const auj = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -156,13 +157,13 @@
     const d = s.data, c = vider($('p-corps'));
     const ch = [['Référence', d.ref || s.id], ['Client', d.client], ['Dates', periode(s)], ['Lieu', d.lieu], ['Intervenant', d.formateur],
       ['Parcours', d.parcours], ['Apprenants', d.nbapp], ['Chargé(e) de compte', s.pf || d.coord], ['Statut', d.statut], ['Documents', d.docs]];
-    c.append(h('h2', {}, d.titre || s.id),
+    ajout(c, h('h2', {}, d.titre || s.id),
       h('dl', { class: 'champs' }, ch.filter(x => x[1] != null && x[1] !== '').map(([k, v]) => [h('dt', {}, k), h('dd', {}, String(v))])),
       h('h3', {}, 'Suivi des documents'), h('div', { class: 'puces' }, pucesDocs(d).length ? pucesDocs(d) : h('span', { class: 'vide' }, 'Rien d\'enregistré pour le moment.')));
     const rem = (d.remarques || []).map(r => h('div', { class: 'histo' }, h('small', {}, dateFr(r.le, true)), r.quoi));
     const att = E.retours.filter(r => r.type === 'remarque' && r.cible === id && !r.traite).map(r =>
       h('div', { class: 'histo' }, h('small', {}, dateFr(r.cree, true) + ' · en attente d\'intégration dans l\'application'), r.texte));
-    c.append(h('h3', { style: null }, 'Remarques de l\'équipe'), rem.length || att.length ? [...att, ...rem.reverse()] : h('p', { class: 'vide' }, 'Aucune remarque.'));
+    ajout(c, h('h3', { style: null }, 'Remarques de l\'équipe'), rem.length || att.length ? [...att, ...rem.reverse()] : h('p', { class: 'vide' }, 'Aucune remarque.'));
     const ta = h('textarea', { maxlength: '1000', placeholder: 'Votre remarque (elle sera ajoutée à l\'historique de la session dans l\'application)' });
     const b = h('button', { class: 'btn btn-plein', onclick: async () => {
       const t = ta.value.trim(); if (!t) return toast('Écrivez d\'abord votre remarque.');
@@ -170,7 +171,7 @@
       try { await envoyerRetour('remarque', id, t); toast('Remarque enregistrée.'); ficheSession(id); }
       catch (e) { toast('Échec : ' + e.message); b.disabled = false; }
     } }, 'Ajouter la remarque');
-    c.append(h('label', {}, 'Nouvelle remarque', ta), b);
+    ajout(c, h('label', {}, 'Nouvelle remarque', ta), b);
     $('voile').hidden = false;
   }
   function vJournee(c) {
@@ -179,18 +180,18 @@
     const ajd = L.filter(enCours), prochaines = L.filter(s => s.debut > aj && s.debut <= sem);
     const ouvertes = E.taches.filter(t => !['fait', 'confirme'].includes(t.data.st));
     const h0 = new Date().getHours();
-    c.append(h('div', { class: 'bonjour' }, h('h2', {}, (h0 < 18 ? 'Bonjour ' : 'Bonsoir ') + p.nom.split(' ')[0]),
+    ajout(c, h('div', { class: 'bonjour' }, h('h2', {}, (h0 < 18 ? 'Bonjour ' : 'Bonsoir ') + p.nom.split(' ')[0]),
       h('p', {}, dateFr(aj, true).replace(/^./, x => x.toUpperCase()) + (monPf() ? ' · Portefeuille ' + monPf() : ''))));
     const tu = (n, lib, v) => h('div', { class: 'tuile', onclick: () => v && aller(v) }, h('b', {}, n), h('span', {}, lib));
-    c.append(h('div', { class: 'tuiles' },
+    ajout(c, h('div', { class: 'tuiles' },
       tu(ajd.length, 'session(s) en cours aujourd\'hui', a('sessions') && 'sessions'),
       tu(prochaines.length, 'session(s) dans les 7 jours', a('sessions') && 'sessions'),
       a('taches') ? tu(ouvertes.length, 'tâche(s) à traiter', 'taches') : null));
     const bloc = (titre, liste, vide) => h('div', { class: 'bloc' }, h('div', { class: 'bloc-titre' }, h('h3', {}, titre)),
       liste.length ? h('div', { class: 'liste' }, liste) : h('p', { class: 'vide' }, vide));
-    c.append(bloc('Aujourd\'hui', ajd.map(ligneSession), 'Aucune session aujourd\'hui.'));
-    c.append(bloc('Les 7 prochains jours', prochaines.map(ligneSession), 'Aucune session prévue dans les 7 prochains jours.'));
-    if (a('taches')) c.append(bloc('Mes tâches à traiter', ouvertes.slice(0, 6).map(carteTache), 'Aucune tâche en attente.'));
+    ajout(c, bloc('Aujourd\'hui', ajd.map(ligneSession), 'Aucune session aujourd\'hui.'));
+    ajout(c, bloc('Les 7 prochains jours', prochaines.map(ligneSession), 'Aucune session prévue dans les 7 prochains jours.'));
+    if (a('taches')) ajout(c, bloc('Mes tâches à traiter', ouvertes.slice(0, 6).map(carteTache), 'Aucune tâche en attente.'));
   }
   function vSessions(c) {
     const f = E.filtres;
@@ -210,7 +211,7 @@
       compte.textContent = L.length + ' session(s)';
     };
     for (const e of [q, per, pf]) e.addEventListener('input', maj);
-    c.append(h('div', { class: 'bloc' }, h('div', { class: 'bloc-titre' }, h('h2', {}, 'Sessions'), compte), h('div', { class: 'outils' }, q, per, E.profil.scope === 'mba' ? null : pf), zone));
+    ajout(c, h('div', { class: 'bloc' }, h('div', { class: 'bloc-titre' }, h('h2', {}, 'Sessions'), compte), h('div', { class: 'outils' }, q, per, E.profil.scope === 'mba' ? null : pf), zone));
     maj();
   }
   function vPlanning(c) {
@@ -230,7 +231,7 @@
         jour.map(s => h('span', { class: 'ev' + (s.esp === 'mba' ? ' mba' : '') + (conflit.has(s.id) ? ' conflit' : ''), title: (s.data.titre || '') + ' · ' + (s.data.formateur || ''), onclick: () => ficheSession(s.id) }, s.data.client || s.data.titre || s.id))));
     }
     const nav = n => { const d = new Date(an, mo + n, 1); E.mois = [d.getFullYear(), d.getMonth()]; aller('planning'); };
-    c.append(h('div', { class: 'bloc' },
+    ajout(c, h('div', { class: 'bloc' },
       h('div', { class: 'bloc-titre' }, h('h2', {}, 'Planning · ' + MOIS_L[mo] + ' ' + an),
         h('div', {}, h('button', { class: 'btn btn-petit', onclick: () => nav(-1) }, '‹ Mois précédent'), ' ',
           h('button', { class: 'btn btn-petit', onclick: () => { E.mois = null; aller('planning'); } }, 'Ce mois'), ' ',
@@ -258,7 +259,7 @@
         const v = ta.value.trim(); if (besoinTexte && !v) { msg.textContent = 'Un message est nécessaire.'; return; }
         b.disabled = true; envoi(v);
       } }, 'Envoyer');
-      c.append(h('h2', {}, d.titre || 'Tâche'), h('label', {}, question || 'Votre commentaire', ta), b, msg);
+      ajout(c, h('h2', {}, d.titre || 'Tâche'), h('label', {}, question || 'Votre commentaire', ta), b, msg);
       $('voile').hidden = false; ta.focus();
     };
     return h('div', { class: 'tache' + (fini ? ' fini' : '') },
@@ -276,7 +277,7 @@
   function vTaches(c) {
     const ouv = E.taches.filter(t => !['fait', 'confirme'].includes(t.data.st)).sort((x, y) => (x.data.ech || '9').localeCompare(y.data.ech || '9'));
     const fin = E.taches.filter(t => ['fait', 'confirme'].includes(t.data.st)).sort((x, y) => (y.data.fait || '').localeCompare(x.data.fait || ''));
-    c.append(h('div', { class: 'bloc' }, h('h2', {}, 'Mes tâches à traiter'), ouv.length ? h('div', { class: 'liste' }, ouv.map(carteTache)) : h('p', { class: 'vide' }, 'Aucune tâche en attente.')),
+    ajout(c, h('div', { class: 'bloc' }, h('h2', {}, 'Mes tâches à traiter'), ouv.length ? h('div', { class: 'liste' }, ouv.map(carteTache)) : h('p', { class: 'vide' }, 'Aucune tâche en attente.')),
       h('div', { class: 'bloc' }, h('h3', {}, 'Tâches achevées'), fin.length ? h('div', { class: 'liste' }, fin.slice(0, 30).map(carteTache)) : h('p', { class: 'vide' }, 'Aucune.')));
   }
   async function envoyerRetour(type, cible, texte) {
@@ -286,7 +287,7 @@
 
   // ---------- Répertoire ----------
   async function vRepertoire(c) {
-    if (!E.rep) { c.append(h('p', { class: 'vide' }, 'Chargement…')); E.rep = await api('p_repertoire?select=id,cat,data'); return aller('repertoire'); }
+    if (!E.rep) { ajout(c, h('p', { class: 'vide' }, 'Chargement…')); E.rep = await api('p_repertoire?select=id,cat,data'); return aller('repertoire'); }
     const cats = [['intervenant', 'Intervenants'], ['contact', 'Contacts clients'], ['prestataire', 'Prestataires']];
     const q = h('input', { type: 'search', placeholder: 'Rechercher un nom, une entreprise, une ville…', value: E.repQ });
     const sel = h('select', {}, cats.map(([v, l]) => h('option', { value: v, selected: E.repCat === v }, l)));
@@ -304,7 +305,7 @@
         h('p', { class: 'vide' }, 'Aucun résultat.'));
     };
     q.addEventListener('input', maj); sel.addEventListener('input', maj);
-    c.append(h('div', { class: 'bloc' }, h('h2', {}, 'Répertoire'), h('div', { class: 'outils' }, sel, q), zone)); maj();
+    ajout(c, h('div', { class: 'bloc' }, h('h2', {}, 'Répertoire'), h('div', { class: 'outils' }, sel, q), zone)); maj();
   }
 
   // ---------- Logistique ----------
@@ -312,7 +313,7 @@
     hotel: 'Hôtel', vol: 'Vol', four: 'Fournitures', mode: 'Mode de remise', trajet: 'Trajet', compagnie: 'Compagnie', heure: 'Heure',
     dateRetour: 'Date de retour', interv: 'Intervenant', suivi: 'Suivi', obs: 'Observations', client: 'Client', formation: 'Formation', cat: 'Catégorie' };
   async function vLogistique(c) {
-    if (!E.logi) { c.append(h('p', { class: 'vide' }, 'Chargement…')); E.logi = await api('p_logistique?select=id,sess,data'); return aller('logistique'); }
+    if (!E.logi) { ajout(c, h('p', { class: 'vide' }, 'Chargement…')); E.logi = await api('p_logistique?select=id,sess,data'); return aller('logistique'); }
     const q = h('input', { type: 'search', placeholder: 'Rechercher : session, prestataire, ville…' }), zone = h('div', { class: 'liste' });
     const titreSess = id => { const s = E.sessions.find(x => x.id === id); return s ? (s.data.titre || id) + ' · ' + periode(s) : id; };
     const maj = () => {
@@ -326,11 +327,11 @@
             x.data.statut ? h('span', { class: 'puce nuit' }, x.data.statut) : null)))) : [h('p', { class: 'vide' }, 'Aucune fiche.')]));
     };
     q.addEventListener('input', maj);
-    c.append(h('div', { class: 'bloc' }, h('h2', {}, 'Logistique'), h('div', { class: 'outils' }, q), zone)); maj();
+    ajout(c, h('div', { class: 'bloc' }, h('h2', {}, 'Logistique'), h('div', { class: 'outils' }, q), zone)); maj();
   }
   function ficheLogi(x, titreSess) {
     const c = vider($('p-corps'));
-    c.append(h('h2', {}, x.sess ? titreSess(x.sess) : (x.data.designation || x.id)),
+    ajout(c, h('h2', {}, x.sess ? titreSess(x.sess) : (x.data.designation || x.id)),
       h('dl', { class: 'champs' }, Object.entries(x.data).filter(([k, v]) => LIB_L[k] && v !== '' && v != null && typeof v !== 'object')
         .map(([k, v]) => [h('dt', {}, LIB_L[k]), h('dd', {}, String(v))])),
       x.sess ? h('button', { class: 'btn', onclick: () => ficheSession(x.sess) }, 'Ouvrir la session (et y laisser une remarque)') : null);
@@ -339,9 +340,9 @@
 
   // ---------- Rapports des intervenants ----------
   async function vRapports(c) {
-    if (!E.rapports) { c.append(h('p', { class: 'vide' }, 'Chargement…')); E.rapports = await api('rapports?select=*&order=created_at.desc&limit=200'); return aller('rapports'); }
+    if (!E.rapports) { ajout(c, h('p', { class: 'vide' }, 'Chargement…')); E.rapports = await api('rapports?select=*&order=created_at.desc&limit=200'); return aller('rapports'); }
     const L = E.rapports;
-    c.append(h('div', { class: 'bloc' }, h('h2', {}, 'Rapports des intervenants'),
+    ajout(c, h('div', { class: 'bloc' }, h('h2', {}, 'Rapports des intervenants'),
       h('p', { class: 's' }, L.length + ' rapport(s) reçu(s), du plus récent au plus ancien.'),
       L.length ? h('div', { class: 'liste' }, L.map(r => h('div', { class: 'ligne', onclick: () => ficheRapport(r) },
         h('div', { class: 'corps' }, h('div', { class: 't' }, r.formation || r.session), h('div', { class: 's' }, [r.client, r.formateur, 'reçu le ' + dateFr(r.created_at, true)].filter(Boolean).join(' · ')))))) :
@@ -352,7 +353,7 @@
     const ch = [['Session', r.session], ['Client', r.client], ['Intervenant', r.formateur], ['Dates', [r.date_debut, r.date_fin].filter(Boolean).join(' → ') || r.dates_prevues],
       ['Objectifs', r.objectifs], ['Atteinte des objectifs', r.atteinte], ['Ateliers', r.ateliers], ['Approche', r.approche], ['Outils', r.outils],
       ['QCM', [r.qcm, r.qcm_detail].filter(Boolean).join(' · ')], ['Commentaires', r.commentaires], ['Recommandations', r.recommandations]];
-    c.append(h('h2', {}, r.formation || 'Rapport'), h('p', { class: 's' }, 'Reçu le ' + dateFr(r.created_at, true)),
+    ajout(c, h('h2', {}, r.formation || 'Rapport'), h('p', { class: 's' }, 'Reçu le ' + dateFr(r.created_at, true)),
       h('dl', { class: 'champs' }, ch.filter(x => x[1]).map(([k, v]) => [h('dt', {}, k), h('dd', {}, String(v))])));
     $('voile').hidden = false;
   }
@@ -373,7 +374,7 @@
         $('voile').hidden = true; toast('Mot de passe changé.');
       } catch (e) { msg.textContent = 'Échec : ' + e.message; b.disabled = false; }
     } }, 'Enregistrer');
-    c.append(h('h2', {}, 'Changer mon mot de passe'), h('label', {}, 'Nouveau mot de passe (10 caractères minimum)', m1), h('label', {}, 'Confirmer', m2), b, msg);
+    ajout(c, h('h2', {}, 'Changer mon mot de passe'), h('label', {}, 'Nouveau mot de passe (10 caractères minimum)', m1), h('label', {}, 'Confirmer', m2), b, msg);
     $('voile').hidden = false;
   }
 

@@ -17,7 +17,8 @@ h2{font-size:1.35rem}h3{font-size:1.05rem}
 /* Connexion */
 .connexion{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;background:linear-gradient(160deg,var(--nuit) 0%,var(--gauloise) 60%,var(--ciel) 100%)}
 .carte-connexion{background:#fff;border-radius:18px;padding:34px 30px;width:100%;max-width:400px;box-shadow:0 10px 40px rgba(7,47,97,.25)}
-.logo-connexion{width:190px;display:block;margin:0 auto 14px}
+.bandeau-logo{background:var(--nuit);margin:-34px -30px 18px;padding:22px 0;border-radius:18px 18px 0 0}
+.logo-connexion{width:190px;display:block;margin:0 auto}
 .carte-connexion h1{text-align:center;font-size:1.5rem;margin:0}
 .sous{text-align:center;color:var(--gris);margin:.2em 0 1.4em}
 label{display:block;font-weight:700;font-size:.9rem;margin-bottom:12px}
@@ -28,7 +29,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--ciel);border-col
 .aide{color:var(--gris);font-size:.85rem;text-align:center;margin:.8em 0 0}
 /* En-tête */
 .entete{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:16px;padding:10px 22px;background:var(--nuit);color:#fff;flex-wrap:wrap}
-.logo{height:30px;background:#fff;border-radius:6px;padding:3px 6px}
+.logo{height:28px}
 .menu{display:flex;gap:4px;flex-wrap:wrap;flex:1}
 .menu button{border:0;background:none;color:#cfe6fb;font-weight:700;padding:.45em .85em;border-radius:9px;cursor:pointer}
 .menu button:hover{background:rgba(255,255,255,.08);color:#fff}
