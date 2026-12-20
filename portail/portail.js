@@ -517,10 +517,7 @@
           h('span', { class: 'etat ' + { ok: 'vert', todo: 'rouge', part: 'bleu', wait: 'gris' }[r.R[k].st] }, { ok: 'Fait', todo: 'À faire', part: 'En cours', wait: 'Prévu' }[r.R[k].st]),
           peut && s.esp !== 'mba' && renv.includes(k) && r.R[k].st !== 'wait' ? h('button', { class: 'btn btn-petit', onclick: () => renvoyer(s, k) }, '↻ ' + (d[DEJA[k]] ? 'Renvoyer' : 'Envoyer')) : null); })),
       h('p', { class: 'chapo' }, 'Les envois partent automatiquement de l\'application (adresse de la direction). « Renvoyer » demande votre confirmation, puis suit le même circuit qu\'un renvoi demandé dans l\'application.'));
-    const ev = (E.evals || []).filter(x => x.session === id), rpp = (E.rapports || []).find(x => x.session === id);
-    if (ev.length || rpp) { const st = statsEval(ev);
-      ajout(c, h('div', { class: 'puces', style: { marginBottom: '12px' } }, ev.length ? h('button', { class: 'btn btn-petit', onclick: () => ficheEval(id) }, '★ Évaluations : ' + st.taux + ' % (' + st.n + ' rép.)') : null,
-        rpp ? h('button', { class: 'btn btn-petit', onclick: () => ficheRapport(rpp) }, '✎ Voir le rapport de l\'intervenant') : null)); }
+    ajout(c, blocResultats(s));
     const ch = [['Référence', d.ref || s.id], ['Dates', periode(s)], ['Lieu', d.lieu], ['Intervenant', d.formateur], ['Coordinateur', d.coord], ['Parcours', d.parcours], ['Nombre d\'apprenants', d.nbapp],
       ['Chargé(e) de compte', s.pf || (s.esp === 'mba' ? 'MBA Corporate' : 'Hors portefeuille')], ['Statut', d.statut], ['Remise des documents', d.docs], ['Documents préparés', d.prep], ['Logistique validée', d.logist],
       ['Rapport rédigé', d.rapred], ['Date d\'envoi du rapport', d.daterap ? dateFr(d.daterap, true) : ''], ['1re attestation', d.attdeb], ['Dernière attestation', d.attfin], ['Date d\'envoi des attestations', d.dateatt ? dateFr(d.dateatt, true) : ''],
@@ -955,7 +952,8 @@
     const bloc = (titre, k) => { const T = L.map(r => String(r[k] || '').trim()).filter(t => t && !/^(ras|rien|néant|neant|-|\.)$/i.test(t));
       return h('div', {}, h('h3', { style: { marginTop: '16px' } }, titre, h('span', { class: 'nb' }, T.length)), T.length ? T.map(t => h('div', { class: 'histo' }, t)) : h('p', { class: 'vide' }, 'Aucun.')); };
     ajout(c, bloc('Suggestions d\'amélioration', 'suggestions'), bloc('Formations souhaitées', 'souhaits'), bloc('Commentaires', 'commentaires'),
-      s ? h('button', { class: 'btn', style: { marginTop: '14px' }, onclick: () => ficheSession(s.id) }, 'Ouvrir la fiche session') : null);
+      h('div', { class: 'puces', style: { marginTop: '14px' } }, h('button', { class: 'btn', onclick: () => pdfEval(sid) }, '⬇ Télécharger en PDF'), h('button', { class: 'btn btn-petit', onclick: () => csvEval(sid) }, '⬇ Excel (CSV)'),
+        s ? h('button', { class: 'btn btn-petit', onclick: () => ficheSession(s.id) }, 'Ouvrir la fiche session') : null));
     ouvrirPanneau();
   }
   function ficheRapport(r) {
@@ -964,8 +962,113 @@
       ['Objectifs', r.objectifs], ['Atteinte des objectifs', r.atteinte], ['Ateliers', r.ateliers], ['Approche', r.approche], ['Outils', r.outils],
       ['QCM', [r.qcm, r.qcm_detail].filter(Boolean).join(' · ')], ['Commentaires', r.commentaires], ['Recommandations', r.recommandations]];
     ajout(c, h('div', { class: 'tete-fiche' }, logo(r.client), h('div', {}, h('small', {}, (r.client || '') + ' · reçu le ' + dateFr(r.created_at, true)), h('h2', {}, r.formation || 'Rapport'))),
-      h('dl', { class: 'champs' }, ch.filter(x => x[1]).map(([k, v]) => [h('dt', {}, k), h('dd', {}, String(v))])));
+      h('dl', { class: 'champs' }, ch.filter(x => x[1]).map(([k, v]) => [h('dt', {}, k), h('dd', {}, String(v))])),
+      h('div', { class: 'puces', style: { marginTop: '14px' } }, h('button', { class: 'btn', onclick: () => pdfRapport(r) }, '⬇ Télécharger en PDF'),
+        sessionDe(r.session) ? h('button', { class: 'btn btn-petit', onclick: () => ficheSession(r.session) }, 'Ouvrir la fiche session') : null));
     ouvrirPanneau();
+  }
+
+  // ---------- Résultats de la session : rapport, évaluations, présence en ligne (consulter et télécharger) ----------
+  const CHAMPS_RAP = r => [['Session', r.session], ['Intervenant', r.formateur], ['Type de session', r.type_session], ['Dates', [r.date_debut, r.date_fin].filter(Boolean).join(' → ') || r.dates_prevues], ['Nombre de jours', r.nb_jours],
+    ['Objectifs', r.objectifs], ['Atteinte des objectifs', r.atteinte], ['Ateliers', r.ateliers], ['Approche', r.approche], ['Outils', r.outils],
+    ['QCM', [r.qcm, r.qcm_detail].filter(Boolean).join(' · ')], ['Commentaires', r.commentaires], ['Recommandations', r.recommandations]];
+  const rapportsDe = id => (E.rapports || []).filter(x => x.session === id).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  const PRES = {};
+  async function presencesDe(id, signatures) {
+    const k = id + (signatures ? '#s' : '');
+    if (!PRES[k]) PRES[k] = await api('presences?session=eq.' + encodeURIComponent(id) + '&select=id,created_at,jour,nom,prenom,poste,entreprise,experience,email,mode' + (signatures ? ',signature' : '') + '&order=jour.asc,nom.asc');
+    return PRES[k];
+  }
+  function blocResultats(s) {
+    const id = s.id, d = s.data, R = rapportsDe(id), ev = (E.evals || []).filter(x => x.session === id), st = statsEval(ev);
+    const nbApp = parseInt(d.nbapp, 10) > 0 ? parseInt(d.nbapp, 10) : 0, finie = (s.fin || s.debut) < auj();
+    const ligne = (ic, etat, titre, sous, ...btn) => h('div', { class: 'doc-l ' + etat }, h('span', { class: 'ic ' + etat }, ic), h('div', { class: 'tx' }, h('b', {}, titre), sous.filter(Boolean).map(x => h('small', {}, x))),
+      h('span', { class: 'etat ' + { ok: 'vert', todo: 'rouge', wait: 'gris' }[etat] }, { ok: 'Reçu', todo: 'Manquant', wait: 'Pas encore' }[etat]), h('div', { class: 'res-btn' }, btn));
+    const zPres = h('div', {}, ligne('…', 'wait', 'Feuille de présence en ligne', ['Chargement…']));
+    presencesDe(id).then(P => {
+      const J = {}; for (const p of P) J[p.jour] = (J[p.jour] || 0) + 1;
+      vider(zPres).append(P.length ? ligne('✓', 'ok', 'Feuille de présence en ligne', [Object.keys(J).sort().map(j => 'Jour ' + j + ' : ' + J[j] + ' signature' + (J[j] > 1 ? 's' : '')).join(' · '), nbApp ? nbApp + ' apprenants prévus' : null],
+          h('button', { class: 'btn btn-petit', onclick: () => fichePresence(s) }, '👁 Voir'), h('button', { class: 'btn btn-petit', onclick: () => pdfPresence(s) }, '⬇ PDF signé'), h('button', { class: 'btn btn-petit', onclick: () => csvPresence(s) }, '⬇ Excel'))
+        : ligne('○', finie ? 'todo' : 'wait', 'Feuille de présence en ligne', [finie ? 'Aucune signature en ligne (feuille papier seulement, ou émargement non ouvert).' : 'Les apprenants signent en ligne le jour de la formation (QR du jour).']));
+    }).catch(e => vider(zPres).append(ligne('!', 'todo', 'Feuille de présence en ligne', ['Lecture impossible : ' + e.message])));
+    return h('div', { class: 'bloc-res' }, h('h3', { style: { marginTop: '18px' } }, '📂 Résultats de la session', h('span', { class: 'nb' }, 'consulter et télécharger')),
+      h('div', { class: 'doc-lignes' },
+        R.length ? ligne('✓', 'ok', 'Rapport de l\'intervenant', ['Reçu ' + dateFr(R[0].created_at, true) + (R[0].formateur ? ' · ' + R[0].formateur : ''), R.length > 1 ? R.length + ' versions reçues : la plus récente est affichée en premier' : null],
+            R.map((r, i) => [h('button', { class: 'btn btn-petit', onclick: () => ficheRapport(r) }, '👁 Voir' + (R.length > 1 ? ' v' + (R.length - i) : '')), h('button', { class: 'btn btn-petit', onclick: () => pdfRapport(r) }, '⬇ PDF' + (R.length > 1 ? ' v' + (R.length - i) : ''))]))
+          : ligne('○', finie ? 'todo' : 'wait', 'Rapport de l\'intervenant', [finie ? 'Pas encore reçu : le lien part le dernier jour de la session.' : 'Le lien part automatiquement le dernier jour de la session.']),
+        ev.length ? ligne('✓', 'ok', 'Évaluations à chaud (questionnaire en ligne)', [st.n + (nbApp ? ' / ' + nbApp : '') + ' réponse' + (st.n > 1 ? 's' : '') + ' · satisfaction ' + st.taux + ' % (' + fr1(st.moy) + ' / 5)'],
+            h('button', { class: 'btn btn-petit', onclick: () => ficheEval(id) }, '👁 Voir'), h('button', { class: 'btn btn-petit', onclick: () => pdfEval(id) }, '⬇ PDF'), h('button', { class: 'btn btn-petit', onclick: () => csvEval(id) }, '⬇ Excel'))
+          : ligne('○', finie ? 'todo' : 'wait', 'Évaluations à chaud (questionnaire en ligne)', [finie ? 'Aucune réponse en ligne pour cette session.' : 'Les apprenants répondent le dernier jour (QR de l\'évaluation).']),
+        zPres));
+  }
+  async function fichePresence(s) {
+    const c = vider($('p-corps')); ajout(c, h('p', { class: 'vide' }, 'Chargement…')); ouvrirPanneau();
+    let P; try { P = await presencesDe(s.id, true); } catch (e) { vider(c).append(h('p', { class: 'vide' }, 'Lecture impossible : ' + e.message)); return; }
+    const J = [...new Set(P.map(p => p.jour))].sort();
+    vider(c); ajout(c, h('div', { class: 'tete-fiche' }, logo(s.data.client), h('div', {}, h('small', {}, [s.data.client, periode(s), s.data.formateur].filter(Boolean).join(' · ')), h('h2', {}, 'Feuille de présence en ligne'))),
+      h('div', { class: 'puces' }, h('button', { class: 'btn', onclick: () => pdfPresence(s) }, '⬇ Télécharger la feuille signée (PDF)'), h('button', { class: 'btn btn-petit', onclick: () => csvPresence(s) }, '⬇ Excel (CSV)'), h('button', { class: 'btn btn-petit', onclick: () => ficheSession(s.id) }, 'Retour à la fiche session')),
+      J.map(j => { const L = P.filter(p => p.jour === j);
+        return [h('h3', { style: { marginTop: '16px' } }, 'Jour ' + j, h('span', { class: 'nb' }, L.length + ' signature' + (L.length > 1 ? 's' : ''))),
+          h('table', { class: 'tab-pres' }, h('thead', {}, h('tr', {}, ['N°', 'Nom', 'Prénom', 'Poste', 'Signé le', 'Signature'].map(t => h('th', {}, t)))),
+            h('tbody', {}, L.map((p, i) => h('tr', {}, h('td', {}, String(i + 1)), h('td', {}, String(p.nom || '').toUpperCase()), h('td', {}, p.prenom || ''), h('td', {}, p.poste || ''), h('td', {}, dateFr(p.created_at)),
+              h('td', {}, /^data:image\/png;base64,/.test(p.signature || '') ? h('img', { src: p.signature, alt: 'signature', class: 'sig' }) : '—')))))]; }));
+  }
+  // Impression en PDF : une page propre, sans l'interface (choisir « Enregistrer en PDF » dans la fenêtre d'impression)
+  function imprimer(titre, s, client, ...contenu) {
+    let z = $('impression'); if (!z) { z = h('div', { id: 'impression' }); document.body.append(z); }
+    ajout(vider(z), h('div', { class: 'imp-tete' }, h('img', { src: 'logos/evidencia.png', alt: 'EVIDENCIA' }), h('div', { class: 'imp-t' }, h('b', {}, titre), h('small', {}, [client, s ? periode(s) : null].filter(Boolean).join(' · '))), logo(client, true)),
+      contenu, h('p', { class: 'imp-pied' }, 'EVIDENCIA Business Academy · document généré depuis le portail équipe le ' + dateFr(new Date().toISOString(), true)));
+    const t0 = document.title; document.title = titre.replace(/[\\/:*?"<>|]+/g, '-');
+    document.body.classList.add('imprime');
+    const fin = () => { document.body.classList.remove('imprime'); document.title = t0; window.removeEventListener('afterprint', fin); };
+    window.addEventListener('afterprint', fin);
+    const imgs = [...z.querySelectorAll('img')].filter(i => !i.complete);
+    Promise.all(imgs.map(i => new Promise(r => { i.onload = i.onerror = r; }))).then(() => setTimeout(() => window.print(), 50));
+  }
+  function pdfRapport(r) {
+    const s = sessionDe(r.session);
+    imprimer('Rapport de l\'intervenant – ' + (r.client || '') + ' – ' + (r.formation || r.session), s, r.client,
+      h('p', { class: 'imp-sous' }, (r.formation || '') + ' · reçu le ' + dateFr(r.created_at, true)),
+      h('dl', { class: 'champs' }, CHAMPS_RAP(r).filter(x => x[1]).map(([k, v]) => [h('dt', {}, k), h('dd', {}, String(v))])));
+  }
+  function pdfEval(sid) {
+    const L = (E.evals || []).filter(r => (r.session || '?') === sid); if (!L.length) return toast('Aucune évaluation pour cette session.');
+    const st = statsEval(L), d = L[0], s = sessionDe(sid), nbApp = s && parseInt(s.data.nbapp, 10) > 0 ? parseInt(s.data.nbapp, 10) : 0;
+    const bloc = (titre, k) => { const T = L.map(r => String(r[k] || '').trim()).filter(t => t && !/^(ras|rien|néant|neant|-|\.)$/i.test(t)); return T.length ? [h('h3', {}, titre + ' (' + T.length + ')'), h('ul', {}, T.map(t => h('li', {}, t)))] : null; };
+    imprimer('Évaluations à chaud – ' + (d.client || '') + ' – ' + (d.formation || sid), s, d.client,
+      h('p', { class: 'imp-sous' }, [d.formation, d.formateur ? 'Intervenant : ' + d.formateur : null].filter(Boolean).join(' · ')),
+      h('div', { class: 'imp-kpis' }, h('div', {}, h('b', {}, st.n + (nbApp ? ' / ' + nbApp : '')), 'réponses'), h('div', {}, h('b', {}, fr1(st.moy) + ' / 5'), 'note moyenne'), h('div', {}, h('b', {}, st.taux + ' %'), 'taux de satisfaction')),
+      h('table', { class: 'tab-pres' }, h('thead', {}, h('tr', {}, ['Critère', 'Moyenne / 5', 'Notes 5', '4', '3', '2', '1'].map(t => h('th', {}, t)))),
+        h('tbody', {}, st.crit.map(x => h('tr', {}, h('td', {}, x.l), h('td', {}, x.moy ? fr1(x.moy) : '—'), x.nb.map(([, n]) => h('td', {}, String(n))))))),
+      h('p', { class: 'imp-note' }, 'Taux de satisfaction = moyenne des cinq critères sur 5, ramenée en pourcentage.'),
+      bloc('Suggestions d\'amélioration', 'suggestions'), bloc('Formations souhaitées', 'souhaits'), bloc('Commentaires', 'commentaires'));
+  }
+  async function pdfPresence(s) {
+    let P; try { toast('Préparation de la feuille signée…'); P = await presencesDe(s.id, true); } catch (e) { return toast('Lecture impossible : ' + e.message); }
+    if (!P.length) return toast('Aucune signature en ligne pour cette session.');
+    const J = [...new Set(P.map(p => p.jour))].sort();
+    imprimer('Feuille de présence – ' + (s.data.client || '') + ' – ' + (s.data.titre || s.id), s, s.data.client,
+      h('p', { class: 'imp-sous' }, [s.data.titre, s.data.formateur ? 'Intervenant : ' + s.data.formateur : null, s.data.lieu].filter(Boolean).join(' · ')),
+      J.map((j, n) => { const L = P.filter(p => p.jour === j);
+        return h('div', { class: 'imp-jour' + (n ? ' saut' : '') }, h('h3', {}, 'Jour ' + j + ' · ' + L.length + ' présent' + (L.length > 1 ? 's' : '')),
+          h('table', { class: 'tab-pres' }, h('thead', {}, h('tr', {}, ['N°', 'Nom', 'Prénom', 'Poste', 'Heure', 'Signature'].map(t => h('th', {}, t)))),
+            h('tbody', {}, L.map((p, i) => h('tr', {}, h('td', {}, String(i + 1)), h('td', {}, String(p.nom || '').toUpperCase()), h('td', {}, p.prenom || ''), h('td', {}, p.poste || ''),
+              h('td', {}, new Date(p.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })),
+              h('td', {}, /^data:image\/png;base64,/.test(p.signature || '') ? h('img', { src: p.signature, alt: '', class: 'sig' }) : '—')))))); }),
+      h('p', { class: 'imp-note' }, 'Signatures recueillies en ligne (téléphone personnel ou partagé). Données protégées (loi 18-07) : usage interne et pédagogique uniquement.'));
+  }
+  function telecharger(nom, lignes) {
+    const q = v => { const t = String(v == null ? '' : v); return /[";\n\r]/.test(t) || /^[=+\-@]/.test(t) ? '"' + (/^[=+\-@]/.test(t) ? '\'' : '') + t.replace(/"/g, '""') + '"' : t; };
+    const b = new Blob(['\ufeff' + lignes.map(l => l.map(q).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = h('a', { href: URL.createObjectURL(b), download: nom.replace(/[\\/:*?"<>|]+/g, '-') + '.csv' }); document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  async function csvPresence(s) {
+    let P; try { P = await presencesDe(s.id); } catch (e) { return toast('Lecture impossible : ' + e.message); }
+    telecharger('Presence_' + s.id, [['Session', 'Partenaire', 'Jour', 'Nom', 'Prénom', 'Poste', 'Années d\'expérience', 'E-mail', 'Signé le'], ...P.map(p => [s.id, s.data.client, p.jour, String(p.nom || '').toUpperCase(), p.prenom, p.poste, p.experience, p.email, p.created_at])]);
+  }
+  function csvEval(sid) {
+    const L = (E.evals || []).filter(r => (r.session || '?') === sid);
+    telecharger('Evaluations_' + sid, [['Session', 'Partenaire', 'Formation', 'Intervenant', 'Langue', ...CRIT.map(x => x[1]), 'Suggestions', 'Formations souhaitées', 'Commentaires', 'Reçue le'], ...L.map(r => [sid, r.client, r.formation, r.formateur, r.langue, r.q1, r.q2, r.q3, r.q4, r.q5, r.suggestions, r.souhaits, r.commentaires, r.created_at])]);
   }
 
   // ---------- Mot de passe ----------
