@@ -361,3 +361,14 @@ html.sombre .lien-s{background:var(--survol)}
 }
 .bloc-res .doc-l .tx small{display:block}
 @media print{#impression .logo-c{width:auto;height:auto;overflow:visible;background:none;border:0}#impression .imp-tete > img{height:50px;width:auto}}
+/* Écrans qualité : Dossiers post-formation, Envois de la semaine, Attestations (20/12) */
+.etat.violet{background:#efe7fb;color:#6d3fb3}.etat.nuit{background:#e3e9f3;color:#072F61}html.sombre .etat.nuit{color:#cfe0ff;background:#1b2a44}
+.dpt td{vertical-align:top}.dpt td.dps{min-width:240px}
+.dpc{min-width:150px}.dpc .dpst{display:flex;align-items:center;gap:6px}.dpc .dpst i{width:10px;height:10px;border-radius:50%;background:var(--gris-clair,#c9d2e0);flex:none}
+.dpc.ok .dpst i{background:var(--vert)}.dpc.wait .dpst i{background:var(--orange)}.dpc.ko .dpst i{background:var(--rouge)}.dpc.go .dpst i{background:var(--gauloise)}.dpc.soon .dpst i{background:var(--gris-clair,#c9d2e0)}
+.dpc.ko b{color:var(--rouge)}.dpc .dpsub{font-size:12px;color:var(--gris);font-weight:700;margin-top:2px}.dpc .dpbt{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}
+tr.dpdone td{background:rgba(14,159,110,.05)}tr.dplate td{background:rgba(214,58,47,.05)}
+.estab td.es{min-width:170px;vertical-align:top}.estab td.es small{display:block;color:var(--gris);font-weight:700}.estab td.es small.warn{color:var(--orange)}
+.estab td.es.ok b{color:var(--vert)}.estab td.es.ko b,.estab td.es.late b{color:var(--rouge)}.estab td.es.go b{color:var(--gauloise)}.estab td.es.na{color:var(--gris)}
+.at-tab td{vertical-align:middle}.at-tab td.at-c,.at-tab th{text-align:center}.at-tab td:nth-child(2){text-align:left}.at-tab tr.rouge td{background:rgba(214,58,47,.05)}
+.at-tab tr.at-ap td{background:var(--fond,#f4f7fb)}

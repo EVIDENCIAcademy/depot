@@ -16,7 +16,7 @@
   const MENU = [
     ['journee', 'Ma journée', '🏠', 'journee'], ['sessions', 'Sessions', '📚', 'sessions'], ['documents', 'Suivi des documents', '📨', 'documents'],
     ['planning', 'Planning', '🗓️', 'planning'], ['taches', 'Mes tâches', '✅', 'taches'], ['messages', 'Messagerie', '💬', '*'], ['equipe', 'Tâches de l\'équipe', '👥', 'equipe'],
-    ['logistique', 'Logistique', '✈️', 'logistique'], ['rapports', 'Rapports post-formation', '📝', 'rapports'], ['evaluations', 'Évaluations à chaud', '⭐', 'evaluations'], ['repertoire', 'Répertoire', '📇', 'repertoire']];
+    ['logistique', 'Logistique', '✈️', 'logistique'], ['rapports', 'Rapports post-formation', '📝', 'rapports'], ['evaluations', 'Évaluations à chaud', '⭐', 'evaluations'], ['dossiers', 'Dossiers post-formation', '🗂️', 'dossiers'], ['envois', 'Envois de la semaine', '📤', 'envois'], ['attestations', 'Attestations', '🎓', 'attestations'], ['repertoire', 'Répertoire', '📇', 'repertoire']];
   // Code couleur de l'application (option B) : collaborateurs et portefeuilles
   const EQUIPE = {
     sabrina: ['Sabrina AIT HAMADOUCHE', '#38B6FF', 'Chargée de compte'], rahim: ['Rahim BENKHIDER', '#072F61', 'Chargé de compte'],
@@ -129,6 +129,8 @@
     att.push(api('p_retours?select=id,type,cible,texte,cree,traite,resultat&order=id.desc&limit=300').then(r => E.retours = r));
     if (a('rapports')) att.push(api('rapports?select=*&order=created_at.desc&limit=200').then(r => E.rapports = r).catch(() => E.rapports = E.rapports || []));
     if (a('evaluations')) att.push(api('evaluations?select=*&order=created_at.desc&limit=2000').then(r => E.evals = r).catch(() => E.evals = E.evals || []));
+    if (a('attestations')) att.push(api('p_attestations?select=id,sid,data').then(r => E.attest = r).catch(() => E.attest = E.attest || []));
+    if (a('envois')) att.push(api('ouvertures?select=session,page,created_at&order=id.desc&limit=3000').then(r => E.ouv = r).catch(() => E.ouv = E.ouv || []));
     // (une rubrique secondaire indisponible ne bloque jamais la connexion)
     await Promise.all(att);
     return true;
@@ -308,7 +310,7 @@
     $('ecran-portail').classList.remove('menu-ouvert');
     lateral();
     const c = vider($('contenu'));
-    ({ evaluations: vEvaluations, journee: vJournee, sessions: vSessions, documents: vDocuments, planning: vPlanning, taches: vTaches, messages: vMessages, equipe: vEquipe, repertoire: vRepertoire, logistique: vLogistique, rapports: vRapports }[v] || vJournee)(c);
+    ({ evaluations: vEvaluations, journee: vJournee, sessions: vSessions, documents: vDocuments, planning: vPlanning, taches: vTaches, messages: vMessages, equipe: vEquipe, repertoire: vRepertoire, logistique: vLogistique, rapports: vRapports, dossiers: vDossiers, envois: vEnvois, attestations: vAttestations }[v] || vJournee)(c);
     window.scrollTo(0, 0);
   }
   function entete(c, titre, chapo, rubrique) {
@@ -1069,6 +1071,160 @@
   function csvEval(sid) {
     const L = (E.evals || []).filter(r => (r.session || '?') === sid);
     telecharger('Evaluations_' + sid, [['Session', 'Partenaire', 'Formation', 'Intervenant', 'Langue', ...CRIT.map(x => x[1]), 'Suggestions', 'Formations souhaitées', 'Commentaires', 'Reçue le'], ...L.map(r => [sid, r.client, r.formation, r.formateur, r.langue, r.q1, r.q2, r.q3, r.q4, r.q5, r.suggestions, r.souhaits, r.commentaires, r.created_at])]);
+  }
+
+  // ---------- Dossiers post-formation (comme l'appli) ----------
+  const ouvres = (iso, n) => { const d = new Date(String(iso).slice(0, 10) + 'T12:00:00'); let k = 0; while (k < n) { d.setDate(d.getDate() + 1); if (d.getDay() !== 5 && d.getDay() !== 6) k++; } return ymd(d); };
+  const debSem = iso => { const d = new Date(String(iso).slice(0, 10) + 'T12:00:00'); d.setDate(d.getDate() - d.getDay()); return ymd(d); };
+  function vDossiers(c) {
+    const aj = auj(), f = E.dpf = E.dpf || 'todo', w0 = debSem(aj), lo = ajoutJours(w0, -49), hi = ajoutJours(w0, 13);
+    const fin = s => s.fin || s.debut || '', finie = s => fin(s) < aj;
+    const base = filtrerPf(E.sessions.filter(s => s.esp === 'fc' && !exclue(s) && fin(s) >= '2026-11-01' && s.data.form !== 'N/A' && s.data.rapport !== 'N/A' && fin(s) >= lo && (s.debut || fin(s)) <= hi), E.filtres.pf);
+    const R = s => { const r = rapportsDe(s.id)[0]; return r ? r.created_at : ''; };
+    const Ev = s => { const L = (E.evals || []).filter(x => x.session === s.id); return L.length && finie(s) ? L.map(x => x.created_at).sort().pop() : ''; };
+    const F = s => s.data.fprecu || '', fait = s => s.data.rapport === 'Oui', complet = s => !!(R(s) && Ev(s) && F(s));
+    const ech = s => complet(s) ? ouvres([R(s), Ev(s), F(s)].sort().pop(), 3) : '';
+    const k = { att: 0, comp: 0, late: 0, done: 0 };
+    for (const s of base) { if (fait(s)) k.done++; else if (complet(s)) { k.comp++; if (ech(s) < aj) k.late++; } else if (finie(s)) k.att++; }
+    const L = base.filter(s => f === 'all' ? true : f === 'done' ? fait(s) : f === 'comp' ? complet(s) && !fait(s) : !fait(s));
+    entete(c, 'Dossiers post-formation', 'Pour chaque session, les trois documents qui permettent de rédiger le rapport final, puis sa transmission au client. Une ligne par session, regroupées par semaine de fin.', 'Qualité');
+    ajout(c, pucesPf(E.filtres.pf, E.sessions.filter(s => s.esp === 'fc'), v => { E.filtres.pf = v; aller('dossiers', !E.pile.length); }));
+    ajout(c, h('div', { class: 'kpis' }, kpi(k.att, 'en attente de documents', null, k.att ? 'urgent' : 'ok'), kpi(k.comp, 'dossiers complets à finaliser', null), kpi(k.late, 'rapports finaux en retard', null, k.late ? 'urgent' : 'ok'), kpi(k.done, 'transmis au client', null, 'ok')));
+    ajout(c, h('div', { class: 'onglets' }, [['todo', 'À traiter', base.filter(s => !fait(s)).length], ['comp', 'Complets à finaliser', k.comp], ['done', 'Transmis', k.done], ['all', 'Toutes', base.length]].map(([v, l, n]) =>
+      h('button', { class: 'chip' + (f === v ? ' actif' : ''), onclick: () => { E.dpf = v; aller('dossiers', !E.pile.length); } }, l, h('small', {}, n)))));
+    const cel = (st, main, sub, ...btn) => h('td', { class: 'dpc ' + st }, h('div', { class: 'dpst' }, h('i'), h('b', {}, main)), sub ? h('div', { class: 'dpsub' }, sub) : null, btn.length ? h('div', { class: 'dpbt' }, btn) : null);
+    const stop = fn => e => { e.stopPropagation(); fn(); };
+    const ligne = s => { const d = s.data, ended = finie(s), enCours = !ended && s.debut <= aj, dEnd = ended ? -ecart(fin(s)) : 0, st = statsEval((E.evals || []).filter(x => x.session === s.id)), r = rapportsDe(s.id)[0], comp = complet(s), late = comp && !fait(s) && ech(s) < aj;
+      const cF = F(s) ? cel('ok', 'Reçue', 'le ' + dateFr(F(s)), h('button', { class: 'btn btn-petit', onclick: stop(() => pdfPresence(s)) }, 'PDF en ligne'))
+        : ended ? cel(dEnd > 3 ? 'ko' : 'wait', 'À récupérer', 'auprès de l\'intervenant', h('button', { class: 'btn btn-petit', onclick: stop(() => fichePresence(s)) }, 'Présence en ligne'))
+        : cel('soon', enCours ? 'Session en cours' : 'À venir', d.fpenv ? 'feuille envoyée le ' + dateFr(d.fpenv) : 'feuille vierge non envoyée');
+      const cE = st.n ? cel(ended ? 'ok' : 'wait', st.n + ' réponse' + (st.n > 1 ? 's' : ''), fr1(st.moy) + ' / 5 · ' + st.taux + ' % de satisfaction', h('button', { class: 'btn btn-petit', onclick: stop(() => ficheEval(s.id)) }, 'Voir'), h('button', { class: 'btn btn-petit', onclick: stop(() => pdfEval(s.id)) }, 'PDF'))
+        : ended ? cel(dEnd > 2 ? 'ko' : 'wait', 'Aucune réponse', d.qrenv ? 'QR envoyé le ' + dateFr(d.qrenv) : 'QR code non envoyé')
+        : cel('soon', enCours ? 'Session en cours' : 'À venir', d.qrenv ? 'QR envoyé le ' + dateFr(d.qrenv) : 'QR à envoyer');
+      const cR = r ? cel('ok', 'Reçu', 'le ' + dateFr(r.created_at), h('button', { class: 'btn btn-petit', onclick: stop(() => ficheRapport(r)) }, 'Lire'), h('button', { class: 'btn btn-petit', onclick: stop(() => pdfRapport(r)) }, 'PDF'))
+        : ended ? cel(dEnd > 3 ? 'ko' : 'wait', 'En attente', d.rpenv ? 'lien envoyé le ' + dateFr(d.rpenv) : 'lien non envoyé')
+        : cel('soon', enCours ? 'Session en cours' : 'À venir', 'lien envoyé le dernier jour');
+      const cT = fait(s) ? cel('ok', 'Transmis au client', d.daterap ? 'le ' + dateFr(d.daterap) : '')
+        : !ended && !comp ? cel('soon', enCours ? 'Session en cours' : 'À venir', 'après réception des 3 documents')
+        : cel(late ? 'ko' : comp ? 'go' : 'soon', comp ? (late ? 'En retard' : 'À finaliser') : 'Dossier incomplet', comp ? 'avant le ' + dateFr(ech(s)) : [F(s), st.n && ended, r].filter(Boolean).length + ' document(s) sur 3');
+      return h('tr', { class: fait(s) ? 'dpdone' : late ? 'dplate' : comp ? 'dpcomp' : '', onclick: () => ficheSession(s.id) },
+        h('td', { class: 'dps' }, h('div', { class: 'sess-c' }, logo(d.client), h('div', {}, h('b', {}, d.client || '—'), h('small', {}, d.titre || s.id), h('small', {}, periode(s) + (d.formateur ? ' · ' + d.formateur : ''))))), cF, cE, cR, cT); };
+    const sem = {}; for (const s of L) (sem[debSem(fin(s))] = sem[debSem(fin(s))] || []).push(s);
+    const lib = a => { const e = ajoutJours(a, 4), w = a === w0 ? ' · cette semaine' : a === ajoutJours(w0, 7) ? ' · semaine prochaine' : a === ajoutJours(w0, -7) ? ' · semaine dernière' : '';
+      const dd = new Date(a + 'T12:00:00'), de = new Date(e + 'T12:00:00'); return 'Semaine du ' + dd.getDate() + ' ' + MOIS_L[dd.getMonth()].toLowerCase() + ' au ' + de.getDate() + ' ' + MOIS_L[de.getMonth()].toLowerCase() + w; };
+    const sems = Object.keys(sem).sort().reverse();
+    ajout(c, sems.length ? sems.map(a => h('div', { class: 'bloc' }, h('div', { class: 'bloc-titre' }, h('h2', {}, lib(a)), h('span', { class: 'nb' }, sem[a].length + ' session' + (sem[a].length > 1 ? 's' : ''))),
+      h('div', { class: 'defile' }, h('table', { class: 'docs-tab dpt' }, h('thead', {}, h('tr', {}, ['Session', 'Feuille de présence signée', 'Évaluations à chaud', 'Rapport de l\'intervenant', 'Rapport final au client'].map(t => h('th', {}, t)))),
+        h('tbody', {}, sem[a].sort((x, y) => fin(x).localeCompare(fin(y))).map(ligne))))))
+      : h('div', { class: 'bloc' }, h('p', { class: 'vide' }, 'Aucune session dans cette rubrique.')));
+    ajout(c, h('p', { class: 'chapo' }, 'Vert : reçu · orange : en attente · rouge : en retard · gris : session à venir. Les sessions des 8 dernières semaines et de la semaine prochaine sont affichées. Cliquez sur une ligne pour ouvrir la fiche.'));
+  }
+
+  // ---------- Envois de la semaine (comme l'appli) ----------
+  const ES_LIB = { j7: 'E-mail J-7 (support, feuille, QR)', j2: 'Aimable rappel J-2', rp: 'Rapport intervenant' };
+  function esEtat(s) {
+    const x = s.data, d = ecart(s.debut), e = ecart(s.fin || s.debut), J = new Date().getDay() === 4;
+    const sent = k => { const v = x.envx && x.envx[k]; if (v && v.le) return { le: v.le.slice(0, 10), auto: v.auto };
+      const f = { fp: x.fpenv, qr: x.qrenv, j7: x.j7env, j2: x.j2env, rp: x.rpenv }[k]; return f ? { le: f, auto: false } : null; };
+    const iv = (E.rep || []).find(r => r.cat === 'intervenant' && x.formateur && nrm(r.data.nom) === nrm(x.formateur)), mail = iv && /@/.test(iv.data.email || '') ? iv.data.email : '';
+    const manque = []; if (!x.formateur) manque.push('intervenant non renseigné'); else if (E.rep && !mail) manque.push('e-mail de « ' + x.formateur + ' » absent du Répertoire');
+    const r = {};
+    { const j7 = sent('j7'), ancien = !j7 && (sent('fp') || sent('qr')), due = d !== null && d >= 1 && (d <= 7 || (J && d <= 9));
+      r.j7 = j7 ? { st: 'envoye', ...j7 } : ancien ? { st: 'ancien', fp: sent('fp'), qr: sent('qr') } : d === null || d <= 0 ? { st: 'retard' } : due ? (manque.length ? { st: 'bloque', why: manque } : { st: 'a_envoyer' }) : { st: 'prevu', quand: 'J-7', why: manque }; }
+    { const j7 = sent('j7'), j2 = sent('j2'), due = d !== null && d >= 1 && (d <= 2 || (J && d <= 4));
+      r.j2 = j2 ? { st: 'envoye', ...j2 } : !j7 ? (r.j7.st === 'ancien' || r.j7.st === 'retard' ? { st: 'na' } : { st: 'prevu', quand: 'J-2' }) : ecart(j7.le) > -3 ? { st: 'na' } : d === null || d <= 0 ? { st: 'retard' } : due ? (manque.length ? { st: 'bloque', why: manque } : { st: 'a_envoyer' }) : { st: 'prevu', quand: 'J-2' }; }
+    { const due = e !== null && ((e <= 0 && e >= -2) || (J && e >= 0 && e <= 2)), se = sent('rp');
+      r.rp = se ? { st: 'envoye', ...se } : x.form === 'N/A' ? { st: 'na' } : e !== null && e < -2 ? { st: 'retard' } : due ? (manque.length ? { st: 'bloque', why: manque } : { st: 'a_envoyer' }) : { st: 'prevu', quand: 'dernier jour', why: manque }; }
+    const O = (E.ouv || []).filter(o => o.session === s.id), oEv = O.filter(o => /eval/i.test(o.page || '')).length, oRp = O.filter(o => /rapport/i.test(o.page || '')).length, nEv = (E.evals || []).filter(v => v.session === s.id).length;
+    if (r.j7.st === 'envoye' || r.j7.st === 'ancien') { if (oEv) r.j7.ouv = oEv; if (nEv) r.j7.recu = nEv + ' évaluation' + (nEv > 1 ? 's' : ''); }
+    if (r.rp.st === 'envoye') { if (oRp) r.rp.ouv = oRp; if (rapportsDe(s.id).length) r.rp.recu = 'rapport reçu'; }
+    return r;
+  }
+  function esCell(c) {
+    const sm = t => h('small', {}, t);
+    if (c.st === 'envoye') return h('td', { class: 'es ok' }, h('b', {}, '✓ Envoyé'), ' ' + dCourt(c.le) + (c.auto ? ' · auto' : ''), c.ouv ? sm('👁 Lien ouvert' + (c.ouv > 1 ? ' (' + c.ouv + ' fois)' : '')) : null, c.recu ? sm('📥 ' + c.recu) : null);
+    if (c.st === 'bloque') return h('td', { class: 'es ko' }, h('b', {}, '⛔ Bloqué'), sm(c.why.join(' · ')));
+    if (c.st === 'a_envoyer') return h('td', { class: 'es go' }, h('b', {}, '➜ Part au prochain envoi'), sm('7 h 53, du dimanche au jeudi'));
+    if (c.st === 'ancien') return h('td', { class: 'es ok' }, h('b', {}, 'Envoi en plusieurs e-mails'), sm((c.fp ? 'Feuille ✓ ' + dCourt(c.fp.le) : 'Feuille : à J-3') + ' · ' + (c.qr ? 'Évaluation ✓ ' + dCourt(c.qr.le) : 'Évaluation : à J-1')), c.recu ? sm('📥 ' + c.recu) : null);
+    if (c.st === 'retard') return h('td', { class: 'es late' }, h('b', {}, '⏰ Non envoyé'), sm('échéance dépassée'));
+    if (c.st === 'prevu') return h('td', { class: 'es' }, h('b', {}, '○ Prévu ' + c.quand), c.why && c.why.length ? h('small', { class: 'warn' }, '⚠ ' + c.why.join(' · ')) : null);
+    return h('td', { class: 'es na' }, c.st === 'na' ? 'Non requis' : '—');
+  }
+  async function vEnvois(c) {
+    if (!E.rep) { try { E.rep = await api('p_repertoire?select=id,cat,data'); } catch (e) { E.rep = []; } }
+    const f = E.esf = E.esf || 'tous';
+    const L = filtrerPf(E.sessions.filter(s => s.esp === 'fc' && !exclue(s) && s.data.statut !== 'Clôturée'), E.filtres.pf).filter(s => { const d = ecart(s.debut), e = ecart(s.fin || s.debut); return d !== null && d <= 13 && e >= -2; })
+      .sort((a, b) => (a.debut + (a.data.client || '')).localeCompare(b.debut + (b.data.client || ''))).map(s => ({ s, r: esEtat(s) }));
+    const tous = L.flatMap(x => ['j7', 'j2', 'rp'].map(k => x.r[k])), n = st => tous.filter(c => c.st === st).length;
+    const F = { tous: () => true, semaine: x => ecart(x.s.debut) <= 6, bloque: x => ['j7', 'j2', 'rp'].some(k => x.r[k].st === 'bloque' || x.r[k].st === 'retard' || (x.r[k].why && x.r[k].why.length)) };
+    entete(c, 'Envois de la semaine', 'Un seul e-mail à l\'intervenant 7 jours avant (support PowerPoint, feuille de présence, QR de l\'évaluation et du rapport), un aimable rappel 48 h avant, puis le rapport le dernier jour. Copie à la direction et à Ouarda. Les envois partent seuls chaque matin à 7 h 53 (du dimanche au jeudi). Une session à laquelle il manque une information est bloquée, jamais envoyée incomplète.', 'Qualité');
+    ajout(c, pucesPf(E.filtres.pf, E.sessions.filter(s => s.esp === 'fc'), v => { E.filtres.pf = v; aller('envois', !E.pile.length); }));
+    ajout(c, h('div', { class: 'kpis' }, kpi(n('envoye'), 'envoyés', null, 'ok'), kpi(tous.filter(x => x.ouv).length, 'liens ouverts', null), kpi(tous.filter(x => x.recu).length, 'retours reçus', null, 'ok'),
+      kpi(n('a_envoyer'), 'au prochain envoi', null), kpi(n('bloque'), 'bloqués', null, n('bloque') ? 'urgent' : 'ok'), kpi(n('retard'), 'non envoyés à temps', null, n('retard') ? 'urgent' : 'ok')));
+    ajout(c, h('div', { class: 'onglets' }, [['tous', 'Deux semaines'], ['semaine', '7 prochains jours'], ['bloque', 'À compléter (' + L.filter(F.bloque).length + ')']].map(([v, l]) =>
+      h('button', { class: 'chip' + (f === v ? ' actif' : ''), onclick: () => { E.esf = v; aller('envois', !E.pile.length); } }, l))));
+    const rows = L.filter(F[f] || F.tous), lignes = []; let jour = '';
+    for (const x of rows) { const s = x.s, d = s.data;
+      if (s.debut !== jour) { jour = s.debut; const dd = new Date(jour + 'T12:00:00'); lignes.push(h('tr', { class: 'jour' }, h('td', { colspan: '4' }, JOURS_L[dd.getDay()] + ' ' + dd.getDate() + ' ' + MOIS_L[dd.getMonth()]))); }
+      lignes.push(h('tr', { onclick: () => ficheSession(s.id) }, h('td', {}, h('div', { class: 'sess-c' }, logo(d.client), h('div', {}, h('b', {}, d.client || '—'), h('small', {}, d.titre || s.id), h('small', {}, (d.formateur || 'intervenant à préciser') + ' · ' + periode(s) + (d.nbapp ? ' · ' + d.nbapp + ' apprenants' : ''))))),
+        esCell(x.r.j7), esCell(x.r.j2), esCell(x.r.rp))); }
+    ajout(c, h('div', { class: 'bloc' }, rows.length ? h('div', { class: 'defile' }, h('table', { class: 'docs-tab estab' }, h('thead', {}, h('tr', {}, h('th', {}, 'Session'), h('th', {}, ES_LIB.j7), h('th', {}, ES_LIB.j2), h('th', {}, ES_LIB.rp))), h('tbody', {}, lignes)))
+      : h('p', { class: 'vide' }, 'Aucune session dans cette période.')));
+  }
+
+  // ---------- Attestations (comme l'appli, en consultation) ----------
+  const AT_ET = [['prep', 'Préparées', 'Prép.'], ['envimp', 'Envoyées à l\'impression', 'Envoi impr.'], ['imp', 'Imprimées', 'Impr.'], ['fedex', 'Envoyées via FedEx', 'FedEx'], ['envcli', 'Envoyées au client', 'Client'], ['recu', 'Reçues par le client', 'Reçues']];
+  const AT_ST = { non: ['Non traitées', 'gris'], prep: ['En préparation', 'orange'], envimp: ['À l\'impression', 'violet'], imp: ['Imprimées', 'bleu'], env: ['Envoyées', 'nuit'], recu: ['Réception confirmée', 'vert'] };
+  const refTxt = (an, n) => n == null ? '' : (an ? an + '|' : 'n° ') + String(n).padStart(3, '0');
+  function lignesAttest() {
+    const out = [], vus = new Set(), aj = auj();
+    for (const a of E.attest || []) { const d = a.data || {}, s = sessionDe(d.sid || a.sid) || (d.liees || []).map(sessionDe).find(Boolean), et = d.et || {};
+      const v = k => !!(et[k] && et[k].v);
+      const st = v('recu') ? 'recu' : v('envcli') || v('fedex') ? 'env' : v('imp') ? 'imp' : v('envimp') ? 'envimp' : v('prep') ? 'prep' : 'non';
+      const ap = (d.ap || []).filter(x => x && !x.ann);
+      (d.liees || [a.id]).forEach(x => vus.add(x)); vus.add(a.id);
+      out.push({ id: a.id, s, client: s ? s.data.client : (d.pdf && d.pdf.client) || '', titre: s ? s.data.titre : (d.pdf && d.pdf.titre) || a.id, debut: s ? s.debut : '', fin: s ? s.fin || s.debut : '',
+        nb: ap.length || d.nb || (s && +s.data.nbapp) || 0, refs: d.deb != null && d.fin_n != null ? (d.deb === d.fin_n ? refTxt(d.an, d.deb) : refTxt(d.an, d.deb) + ' à ' + refTxt(d.an, d.fin_n)) : '',
+        rmin: d.deb, rmax: d.fin_n, et: Object.fromEntries(AT_ET.map(([k]) => [k, v(k)])), st, an: d.anom ? [d.anom] : [], ap, hist: d.src === 'pdf', liees: d.liees || [] }); }
+    for (const s of E.sessions.filter(x => x.esp === 'fc' && !exclue(x) && !vus.has(x.id)))
+      out.push({ id: s.id, s, client: s.data.client, titre: s.data.titre, debut: s.debut, fin: s.fin || s.debut, nb: +s.data.nbapp || 0, refs: s.data.attdeb ? s.data.attdeb + (s.data.attfin && s.data.attfin !== s.data.attdeb ? ' à ' + s.data.attfin : '') : '',
+        et: Object.fromEntries(AT_ET.map(([k]) => [k, k === 'envcli' && s.data.attest === 'Oui'])), st: s.data.attest === 'Oui' ? 'env' : 'non', an: [], ap: [], fut: (s.fin || s.debut) >= aj, liees: [] });
+    return out;
+  }
+  function vAttestations(c) {
+    const o = E.at = E.at || { q: '', cli: '', st: '', avenir: false, open: new Set(), lim: 60 };
+    const tous = filtrerPf(lignesAttest().map(r => Object.assign(r, { pf: r.s ? r.s.pf : null, esp: 'fc' })), E.filtres.pf === 'moi' && !monPf() ? 'tous' : E.filtres.pf).filter(r => !monPf() || !r.s || r.s.pf === monPf());
+    const K = [['tot', 'Total des attestations', r => !r.fut, r => r.nb], ['aenv', 'Formations terminées, attestations à envoyer', r => !r.fut && r.fin && r.fin < auj() && !['env', 'recu'].includes(r.st), () => 1],
+      ['prep', 'Préparées', r => r.et.prep, r => r.nb], ['imp', 'Imprimées', r => r.et.imp, r => r.nb], ['envcli', 'Envoyées au client', r => r.et.envcli || r.et.fedex, r => r.nb], ['recu', 'Reçues par les clients', r => r.et.recu, r => r.nb]];
+    entete(c, 'Attestations', 'Le suivi des attestations, session par session : numéros attribués, préparation, impression, expédition et réception par le client. Cliquez sur ▸ pour voir les apprenants. Consultation : les étapes se cochent dans l\'application de la direction.', 'Qualité');
+    ajout(c, pucesPf(E.filtres.pf, E.sessions.filter(s => s.esp === 'fc'), v => { E.filtres.pf = v; aller('attestations', !E.pile.length); }));
+    ajout(c, h('div', { class: 'kpis' }, K.map(([k, l, f, v]) => kpi(tous.filter(f).reduce((n, r) => n + Math.max(0, v(r) || 0), 0), l, null, k === 'aenv' ? 'urgent' : null))));
+    const q = h('input', { type: 'search', placeholder: 'Rechercher : partenaire, formation, numéro, apprenant…', value: o.q });
+    const cli = h('select', {}, h('option', { value: '' }, 'Tous les partenaires'), [...new Set(tous.map(r => r.client).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr')).map(x => h('option', { value: x, selected: o.cli === x }, x)));
+    const st = h('select', {}, h('option', { value: '' }, 'Tous les états'), Object.entries(AT_ST).map(([k, [l]]) => h('option', { value: k, selected: o.st === k }, l)), h('option', { value: 'anom', selected: o.st === 'anom' }, '⚠ Anomalies'));
+    const av = h('input', { type: 'checkbox', checked: o.avenir });
+    const zone = h('div', { class: 'defile' });
+    const maj = () => { o.q = q.value; o.cli = cli.value; o.st = st.value; o.avenir = av.checked; const t = nrm(o.q), n = parseInt(o.q, 10);
+      const L = tous.filter(r => (o.avenir || !r.fut) && (!o.cli || r.client === o.cli) && (o.st === 'anom' ? r.an.length : !o.st || r.st === o.st)
+        && (!t || nrm([r.titre, r.client, r.refs, r.id, ...r.ap.map(a => (a.nom || '') + ' ' + (a.pre || '') + ' ' + (a.ref || ''))].join(' ')).includes(t) || (n && r.rmin != null && n >= r.rmin && n <= r.rmax)))
+        .sort((a, b) => String(b.fin || b.debut || '0').localeCompare(String(a.fin || a.debut || '0')) || (b.rmax || 0) - (a.rmax || 0));
+      const lignes = [];
+      for (const r of L.slice(0, o.lim)) { const ouvert = o.open.has(r.id), [lib, coul] = AT_ST[r.st];
+        lignes.push(h('tr', { class: 'at-r' + (r.an.length ? ' rouge' : '') }, h('td', {}, r.ap.length ? h('button', { class: 'btn btn-petit', onclick: () => { ouvert ? o.open.delete(r.id) : o.open.add(r.id); maj(); } }, ouvert ? '▾' : '▸') : null),
+          h('td', { onclick: () => r.s && ficheSession(r.s.id) }, h('div', { class: 'sess-c' }, logo(r.client), h('div', {}, h('b', {}, r.titre || r.id), h('small', {}, [r.client, r.debut ? periode({ debut: r.debut, fin: r.fin }) : null].filter(Boolean).join(' · ')), r.hist ? h('small', {}, 'Historique PDF') : null, r.an.length ? h('small', { class: 'rouge-t' }, '⚠ ' + r.an.join(' · ')) : null))),
+          h('td', {}, r.refs || '—'), h('td', {}, String(r.nb || '—')), AT_ET.map(([k]) => h('td', { class: 'at-c' }, h('span', { class: 'ic ' + (r.et[k] ? 'ok' : 'wait') }, r.et[k] ? '✓' : '○'))),
+          h('td', {}, h('span', { class: 'etat ' + coul }, lib))));
+        if (ouvert) lignes.push(h('tr', { class: 'at-ap' }, h('td', { colspan: String(AT_ET.length + 5) }, h('table', { class: 'tab-pres' }, h('thead', {}, h('tr', {}, ['N°', 'Nom', 'Prénom', 'Référence'].map(x => h('th', {}, x)))),
+          h('tbody', {}, r.ap.map((a, i) => h('tr', {}, h('td', {}, String(i + 1)), h('td', {}, String(a.nom || '').toUpperCase()), h('td', {}, a.pre || ''), h('td', {}, a.ref || '—'))))))));
+      }
+      vider(zone).append(L.length ? h('table', { class: 'docs-tab at-tab' }, h('thead', {}, h('tr', {}, h('th', {}), h('th', {}, 'Formation'), h('th', {}, 'Numéros'), h('th', {}, 'Nb'), AT_ET.map(([, l, cc]) => h('th', { title: l }, cc)), h('th', {}, 'État'))), h('tbody', {}, lignes))
+        : h('p', { class: 'vide' }, 'Aucune attestation pour ces critères.'));
+      if (L.length > o.lim) zone.append(h('button', { class: 'btn', onclick: () => { o.lim += 60; maj(); } }, 'Afficher plus (' + (L.length - o.lim) + ' restantes)'));
+    };
+    for (const e of [q, cli, st, av]) e.addEventListener('input', maj);
+    ajout(c, h('div', { class: 'bloc' }, h('div', { class: 'outils' }, q, cli, st, h('label', { class: 'case' }, av, 'Inclure les sessions à venir')), zone,
+      h('div', { class: 'legende' }, AT_ET.map(([, l, cc]) => h('span', {}, h('b', {}, cc), ' ' + l)))));
+    maj();
   }
 
   // ---------- Mot de passe ----------
