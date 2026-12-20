@@ -297,3 +297,40 @@ textarea{min-height:84px;resize:vertical}
 .crit{margin:10px 0}.crit-t{display:flex;justify-content:space-between;font-weight:800;margin-bottom:4px}.crit-t b{color:var(--gauloise);font-size:1.1rem}
 .barre{display:flex;height:22px;border-radius:7px;overflow:hidden;background:var(--ligne)}
 .barre span{display:flex;align-items:center;justify-content:center;color:#fff;font-size:.75rem;font-weight:900;min-width:18px}
+/* ---- Actions de session (comme « Sessions prioritaires » de l'appli) ---- */
+.bloc-etapes{margin:14px 0 6px;padding:12px 14px;border:1px solid var(--ciel-ligne);border-radius:14px;background:var(--carte)}
+.bloc-etapes h3{margin-top:0}
+.sec-et{font-size:.78rem;font-weight:900;text-transform:uppercase;letter-spacing:.04em;color:var(--gris);margin:10px 0 6px}
+.etape{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:8px 10px;border:1px solid var(--ligne);border-left:5px solid var(--ligne);border-radius:12px;margin-bottom:6px}
+.etape.vert{border-left-color:var(--vert)}.etape.rouge{border-left-color:var(--rouge)}.etape.bleu{border-left-color:var(--ciel)}.etape.gris{border-left-color:var(--gris-clair)}
+.etape .etat{min-width:96px;justify-content:center}
+.etape .acts{margin-left:auto;display:flex;flex-wrap:wrap;gap:6px}
+.att{display:block;color:var(--orange);font-weight:800;font-size:.8rem}
+.nb.rouge{background:var(--rouge);color:#fff}
+.case-v{display:flex;gap:10px;align-items:flex-start;font-weight:800;margin:12px 0;padding:10px;border:1px solid var(--ciel-ligne);border-radius:12px;background:var(--ciel-pale)}
+.case-v input{width:auto;margin:3px 0 0;flex:none}
+.tache .recu{color:var(--vert);font-weight:800}.tache .nonrecu{color:var(--orange);font-weight:800}
+/* ---- Notifications à cocher ---- */
+.notif{align-items:flex-start}
+.notif .nt{flex:1;cursor:pointer}
+.notif .coche{flex:none;width:24px;height:24px;margin-top:3px;border-radius:7px;border:2px solid var(--ciel);background:var(--carte);color:#fff;font-weight:900;cursor:pointer;padding:0;line-height:1}
+.notif .coche.faite{background:var(--vert);border-color:var(--vert)}
+.notif .coche:hover{background:var(--ciel-pale)}
+/* ---- Messagerie ---- */
+.composeur{display:flex;flex-direction:column;gap:8px}
+.composeur .outils{display:flex;flex-wrap:wrap;gap:8px}.composeur .outils select{flex:1 1 200px;margin:0}
+.composeur textarea{min-height:80px;margin:0}
+.bas-comp{display:flex;align-items:center;gap:12px}
+.fil-msg{display:flex;flex-direction:column;gap:8px;margin:8px 0 12px}
+.msg-c{display:flex;gap:10px;padding:10px 12px;border:1px solid var(--ligne);border-radius:14px;background:var(--carte)}
+.msg-c.moi{background:var(--ciel-pale);border-color:var(--ciel-ligne)}
+.msg-c.nonlu{border-color:var(--ciel);box-shadow:inset 4px 0 0 var(--ciel)}
+.msg-c .mc{flex:1;min-width:0}
+.msg-c .mh{display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}.msg-c .mh small{margin-left:auto;color:var(--gris);font-weight:700}
+.msg-c .mt{white-space:pre-wrap;margin:6px 0;overflow-wrap:anywhere}
+.msg-c .actions{display:flex;gap:6px;flex-wrap:wrap}
+.lien-s{display:flex;align-items:center;gap:8px;margin-top:6px;padding:4px 8px;border-left:4px solid var(--ciel);border-radius:8px;background:var(--bleu-pale);font-weight:800;font-size:.86rem;text-decoration:none}
+html.sombre .lien-s{background:var(--survol)}
+.lien-s .logo-c{width:26px;height:26px}
+.lien-t{margin-top:4px;font-weight:800;font-size:.86rem;color:var(--gauloise)}
+.cl-fil{display:flex;align-items:center;gap:8px;cursor:pointer}.cl-fil .logo-c{width:30px;height:30px}
