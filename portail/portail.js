@@ -1281,5 +1281,24 @@
     try { await chargerEchanges(); const nv = E.msgs.filter(m => !avant.has(m.id) && m.de !== E.profil.cle && (m.a === E.profil.cle || m.a === 'tous'));
       lateral(); if (nv.length) toast('💬 ' + nv.length + ' nouveau(x) message(s) de ' + [...new Set(nv.map(m => nomComplet(m.de)))].join(', ') + '.'); } catch (e) {}
   }, 60000);
+  // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
+  // nouvelle synchronisation de l'appli → données rechargées sans intervention.
+  const VERSION_PORTAIL = 9;
+  const occupe = () => { const a = document.activeElement; return !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
+    || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
+  async function verifierVersion() {
+    if (!E.profil) return;
+    try {
+      const [v] = await api('p_portail?select=version');
+      if (v && v.version > VERSION_PORTAIL && !occupe()) { toast('Nouvelle version du portail : mise à jour…'); setTimeout(() => location.replace(location.pathname + '?v=' + v.version), 800); return; }
+      const [sy] = await api('p_sync?select=dernier,details');
+      if (sy && E.sync && sy.dernier !== E.sync.dernier && $('voile').hidden && !occupe()) {
+        const avant = nouveautes().length; await charger(); aller(E.vue, !E.pile.length);
+        const n = nouveautes().length - avant; toast(n > 0 ? '🔔 ' + n + ' nouveauté(s) : ouvrez les notifications.' : '☁ Données mises à jour depuis l\'application.');
+      }
+    } catch (e) {}
+  }
+  setInterval(verifierVersion, 60000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') verifierVersion(); });
   demarrer();
 })();
