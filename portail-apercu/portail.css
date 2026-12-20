@@ -47,10 +47,10 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--ciel);border-col
 .marque img{width:172px;display:block;margin:2px 6px 2px}
 .marque span{display:block;color:#9FD8FF;font-size:.8rem;font-weight:700;margin:2px 8px 14px}
 .etat-synchro{display:flex;align-items:center;gap:10px;background:#fff;color:#072F61;border-radius:14px;padding:9px 12px;margin-bottom:12px;border:2px solid #0E9F6E}
-.etat-synchro i{width:12px;height:12px;border-radius:50%;background:#0E9F6E;flex:none;box-shadow:0 0 0 4px #0E9F6E22}
-.etat-synchro b{display:block;font-size:.95rem;line-height:1.1}
+.etat-synchro{cursor:pointer}.etat-synchro .nuage{font-size:1.9rem;color:#0E9F6E;line-height:1;flex:none}.etat-synchro .es-txt{flex:1;text-align:center}.etat-synchro .es-fl{border-left:1px solid #D6E6F5;padding-left:8px;color:#072F61}
+.etat-synchro b{display:block;font-size:1.05rem;line-height:1.1}
 .etat-synchro small{color:#5E6E8F;font-size:.76rem;font-weight:700}
-.etat-synchro.vieux{border-color:#D07A00}.etat-synchro.vieux i{background:#D07A00;box-shadow:0 0 0 4px #D07A0022}
+.etat-synchro.vieux{border-color:#D07A00}.etat-synchro.vieux .nuage{color:#D07A00}
 .moi-carte{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.07);border-radius:14px;padding:9px 10px;margin-bottom:10px}
 .avatar{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:.85rem;color:#fff;flex:none;border:2px solid rgba(255,255,255,.85)}
 .moi-carte b{display:block;font-size:.92rem;line-height:1.15}

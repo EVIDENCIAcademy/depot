@@ -245,7 +245,15 @@
     cacheDocs.clear();
     const s = E.sync && E.sync.dernier, frais = s && Date.now() - Date.parse(s) < 3 * 3600e3;
     const es = $('etat-synchro'); es.className = 'etat-synchro' + (frais ? '' : ' vieux');
-    vider(es).append(h('i'), h('div', {}, h('b', {}, s ? (frais ? 'À jour' : 'Données anciennes') : 'En attente'), h('small', {}, s ? 'synchronisé ' + ilYa(s) : 'première synchronisation')));
+    vider(es).append(h('span', { class: 'nuage' }, '☁'), h('div', { class: 'es-txt' }, h('b', {}, s ? (frais ? 'À jour' : 'Données anciennes') : 'En attente'), h('small', {}, s ? ilYa(s) : 'première synchronisation')), h('span', { class: 'es-fl' }, '▾'));
+    es.onclick = () => { const c = vider($('p-corps'));
+      ajout(c, h('h2', {}, '☁ Synchronisation avec l\'application'), h('dl', { class: 'champs' },
+        [['Dernière mise à jour', s ? dateFr(s, true) + ' (' + ilYa(s) + ')' : 'en attente'], ['Fréquence', 'toutes les heures, du dimanche au jeudi, de 8 h 17 à 18 h 17 (heure d\'Alger)'],
+         ['Ce qui descend', 'sessions, planning, documents et envois, tâches, logistique, répertoire'], ['Ce qui remonte', 'vos mises à jour de tâches et vos remarques de session, intégrées à la synchronisation suivante'],
+         ['Envois automatiques', 'faits par l\'application chaque matin : e-mail J-7, rappel J-2, feuille de présence, QR d\'évaluation, lien du rapport le dernier jour'],
+         ['Rapports et évaluations', 'lus en direct dès qu\'un intervenant ou un apprenant répond']].map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
+        h('button', { class: 'btn btn-plein', onclick: async () => { try { await charger(); fermerPanneau(); aller(E.vue, !E.pile.length); toast('Données rechargées.'); } catch (e) { toast('Échec : ' + e.message); } } }, '⟳ Recharger maintenant'));
+      ouvrirPanneau(); };
     const al = alertes(), rouges = al.filter(x => x.niv === 'rouge').length, nv = nouveautes().length;
     const nb = $('nb-notif'); nb.textContent = nv + rouges; nb.className = 'compteur' + (nv + rouges ? ' rouge' : '');
     $('nb-notif-m').textContent = nv + rouges; $('nb-notif-m').hidden = !(nv + rouges);
