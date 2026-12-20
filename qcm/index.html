@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Questionnaire de connaissances · EVIDENCIA</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#072F61;--sky:#38B6FF;--gau:#7281A4;--bg:#F4F8FD;--ln:#dfe6f0;--skyl:#E8F6FF;--gaul:#EEF1F7;--warn:#E8833A}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;font-family:Nunito,'Segoe UI',Arial,sans-serif;background:var(--bg);color:var(--navy)}
+.wrap{max-width:720px;margin:0 auto;padding:14px 14px 60px}
+header{background:var(--navy);border-radius:16px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+header img{height:44px;max-width:42vw;object-fit:contain}header small{display:block;color:#BFD9F2;font-size:11.5px;margin-top:2px}
+#cl-logo{height:54px;background:#fff;border-radius:10px;padding:5px 8px}
+.hero{background:#fff;border-radius:18px;padding:18px 16px;margin:12px 0;box-shadow:0 1px 3px rgba(7,47,97,.08);text-align:center;border-top:6px solid var(--sky)}
+.hero .tag{display:inline-block;background:var(--skyl);color:var(--navy);border-radius:999px;padding:4px 12px;font-size:12px;font-weight:800;letter-spacing:.4px;text-transform:uppercase}
+.hero h1{font-size:24px;margin:10px 0 4px;font-weight:900}.hero p{margin:0;color:var(--gau);font-size:15px;line-height:1.4}
+.hero .form{margin-top:8px;font-size:13.5px;color:var(--navy);font-weight:700}
+.cons{background:var(--skyl);border-left:5px solid var(--sky);border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.5;margin:0 0 12px}
+.cons b{display:block;font-size:15px;margin-bottom:4px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.chip{background:#fff;border-radius:999px;padding:4px 10px;font-size:12.5px;font-weight:700;border:1px solid var(--ln)}
+.card{background:#fff;border-radius:16px;padding:16px;margin:0 0 12px;box-shadow:0 1px 3px rgba(7,47,97,.08)}
+.id h2{font-size:16px;margin:0 0 12px;display:flex;align-items:center;gap:8px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:520px){.grid{grid-template-columns:1fr}}
+label.f{display:block;font-size:13px;font-weight:800;margin-bottom:4px}label.f i{color:var(--warn);font-style:normal}
+input[type=text]{width:100%;border:2px solid var(--ln);border-radius:12px;padding:11px 12px;font:inherit;color:inherit;font-size:16px}
+input[type=text]:focus{outline:none;border-color:var(--sky)}
+.grp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
+.grp label{border:2px solid var(--ln);border-radius:12px;padding:10px;cursor:pointer;font-weight:700;font-size:14px;text-align:center}
+.grp input{position:absolute;opacity:0;pointer-events:none}.grp input:checked+label{border-color:var(--navy);background:var(--navy);color:#fff}
+.full{grid-column:1/-1}.datev{font-weight:800;padding:11px 0}
+.part{border-radius:14px;padding:12px 16px;margin:22px 0 10px;color:#fff;font-weight:900;font-size:17px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.part small{font-weight:700;font-size:12.5px;opacity:.85;display:block}
+.part.A{background:var(--navy)}.part.B{background:var(--gau)}
+.mod{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:900;letter-spacing:.5px;text-transform:uppercase;margin:18px 2px 8px;color:var(--navy)}
+.mod:before{content:"";width:10px;height:10px;border-radius:3px;background:var(--mc,var(--sky))}
+.mod:after{content:"";flex:1;height:2px;background:var(--mc,var(--sky));opacity:.35}
+.q{border-left:5px solid var(--mc,var(--sky));scroll-margin-top:80px;transition:box-shadow .2s}
+.q.manque{box-shadow:0 0 0 3px var(--warn)}
+.qt{display:flex;gap:10px;font-weight:800;margin:0 0 12px;line-height:1.4;font-size:15.5px}
+.qn{flex:none;width:30px;height:30px;border-radius:9px;background:var(--mc,var(--sky));color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:900}
+.opts{display:grid;gap:8px}
+.opts input{position:absolute;opacity:0;pointer-events:none}
+.opts label{display:flex;gap:10px;align-items:flex-start;border:2px solid var(--ln);border-radius:12px;padding:10px 12px;cursor:pointer;line-height:1.35;font-size:14.5px;user-select:none}
+.opts label .k{flex:none;width:26px;height:26px;border-radius:50%;border:2px solid var(--ln);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:13px;color:var(--gau)}
+.opts input:checked+label{border-color:var(--sky);background:var(--skyl)}
+.opts input:checked+label .k{background:var(--sky);border-color:var(--sky);color:#fff}
+.opts input:focus-visible+label{outline:3px solid var(--sky)}
+.vf .opts{grid-template-columns:1fr 1fr}.vf .opts label{justify-content:center;font-weight:800;font-size:16px}
+.bar{position:sticky;top:0;z-index:5;background:rgba(244,248,253,.96);padding:8px 0 6px;margin:0 -2px}
+.bar .in{background:#fff;border-radius:12px;padding:8px 12px;box-shadow:0 1px 3px rgba(7,47,97,.1);display:flex;align-items:center;gap:10px;font-size:13px;font-weight:800}
+.bar .tr{flex:1;height:8px;background:var(--gaul);border-radius:99px;overflow:hidden}.bar .tr i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--sky),var(--navy));transition:width .25s}
+button.go{width:100%;background:var(--navy);color:#fff;border:0;border-radius:14px;padding:16px;font:inherit;font-weight:900;font-size:17px;cursor:pointer;margin-top:10px}
+button.go:disabled{opacity:.6}.err{color:#B4471A;font-weight:800;text-align:center;min-height:22px;margin-top:8px}
+.res{text-align:center;padding:26px 16px}.res .sc{font-size:56px;font-weight:900;line-height:1}.res .sc small{font-size:22px;color:var(--gau)}
+.niv{display:inline-block;margin-top:10px;border-radius:999px;padding:6px 14px;font-weight:900;color:#fff}
+.niv.n0{background:var(--navy)}.niv.n1{background:var(--sky)}.niv.n2{background:var(--warn)}
+.res p{color:var(--gau);line-height:1.5}
+.foot{text-align:center;color:var(--gau);font-size:12px;margin-top:16px}
+.load{text-align:center;padding:60px 10px;color:var(--gau);font-weight:700}
+.test{background:#FFF4EA;border:2px dashed var(--warn);color:#8A4A17;border-radius:12px;padding:8px 12px;font-size:13px;font-weight:800;text-align:center;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><div><img src="../logo.png" alt="EVIDENCIA"><small>École agréée n°39/2022</small></div><img id="cl-logo" alt="" hidden></header>
+<div id="test" class="test" hidden>Mode essai : cette réponse est marquée « test » et n'apparaît pas dans les résultats réels.</div>
+<div id="app"><div class="load">Chargement du questionnaire…</div></div>
+<p class="foot">EVIDENCIA · Formation continue · Vos réponses sont transmises à votre formatrice et à EVIDENCIA uniquement.</p>
+</div>
+<script>
+(function(){
+var URL_SB='https://kmjmmyymmkczlaauyzlx.supabase.co/rest/v1/rpc/', KEY='sb_publishable_QVgT8RcDyY65O_wNODodVA_8rXbOvkJ';
+var P=new URLSearchParams(location.search), CODE=(P.get('q')||'').slice(0,40), GP=(P.get('g')||'').slice(0,8), TEST=P.get('t')==='1';
+var MC=['#38B6FF','#072F61','#7281A4','#1E88C8','#4A5E8C','#0B4D8C','#5FA8D3','#2E3F6E','#7281A4'];
+var app=document.getElementById('app'), QS=[], CFG=null, DK='qcm-brouillon-'+CODE+(TEST?'-t':'');
+if(TEST) document.getElementById('test').hidden=false;
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function rpc(fn,body){return fetch(URL_SB+fn,{method:'POST',headers:{'Content-Type':'application/json','apikey':KEY},body:JSON.stringify(body)}).then(function(r){if(!r.ok)throw new Error('http '+r.status);return r.json()})}
+function appareil(){var k='qcm-appareil',v;try{v=localStorage.getItem(k);if(!v){v=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(16).slice(2));localStorage.setItem(k,v)}}catch(e){v='na'}return v.slice(0,64)}
+if(!/^[A-Za-z0-9_\-]{2,40}$/.test(CODE)){app.innerHTML='<div class="card load">Lien incomplet : demandez le QR code à votre formatrice.</div>';return}
+rpc('qcm_public',{p_code:CODE}).then(function(d){
+  if(!d){app.innerHTML='<div class="card load">Questionnaire introuvable.</div>';return}
+  CFG=d.cfg;QS=d.questions;
+  if(!d.ouvert){app.innerHTML='<div class="card load">Ce questionnaire est clôturé. Merci !</div>';return}
+  try{var done=localStorage.getItem('qcm-fait-'+CODE+(TEST?'-t':''));if(done){montrer(JSON.parse(done),true);return}}catch(e){}
+  rendre();
+}).catch(function(){app.innerHTML='<div class="card load">Connexion impossible. Vérifiez le réseau (wifi ou données) puis rechargez la page.</div>'});
+
+function rendre(){
+  var c=CFG, h='', today=new Date().toLocaleDateString('fr-FR',{day:'2-digit',month:'long',year:'numeric'});
+  if(c.logo){var im=document.getElementById('cl-logo');im.src='../logos/'+c.logo;im.alt=c.client||'';im.hidden=false}
+  document.title=c.titre+' · '+(c.client||'EVIDENCIA');
+  h+='<div class="hero"><span class="tag">'+esc(c.client||'')+' · QCM</span><h1>'+esc(c.titre)+'</h1><p>'+esc(c.sous_titre)+'</p>'+(c.formatrice?'<div class="form">Formatrice : '+esc(c.formatrice)+'</div>':'')+'</div>';
+  h+='<div class="cons"><b>📋 Consignes</b>'+esc(c.consignes)+'<div class="chips"><span class="chip">⏱ 40 min</span><span class="chip">🔵 Partie A : 1 seule réponse</span><span class="chip">⚪ Partie B : Vrai ou Faux</span><span class="chip">🎯 Note sur '+c.total+'</span></div></div>';
+  h+='<div class="card id"><h2>👤 Vos informations</h2><div class="grid">'+
+   '<div><label class="f" for="nom">Nom <i>*</i></label><input type="text" id="nom" maxlength="80" autocomplete="family-name"></div>'+
+   '<div><label class="f" for="prenom">Prénom <i>*</i></label><input type="text" id="prenom" maxlength="80" autocomplete="given-name"></div>'+
+   '<div><label class="f" for="fonction">Fonction</label><input type="text" id="fonction" maxlength="120"></div>'+
+   '<div><label class="f">Date</label><div class="datev">'+esc(today)+'</div></div>'+
+   '<div class="full"><label class="f">Groupe <i>*</i></label><div class="grp">';
+  (c.groupes||[]).forEach(function(g,i){h+='<div><input type="radio" name="grp" id="g'+i+'" value="'+esc(g.k)+'"'+(g.k===GP?' checked':'')+'><label for="g'+i+'">'+esc(g.l)+'</label></div>'});
+  h+='</div></div></div></div>';
+  h+='<div class="bar"><div class="in"><span id="cpt">0 / '+QS.length+'</span><div class="tr"><i id="prog"></i></div><span>réponses</span></div></div>';
+  var mods={},mi=0;
+  (c.parties||[{k:'A',titre:'Questions',de:1,a:QS.length}]).forEach(function(p){
+    h+='<div class="part '+esc(p.k)+'"><div>'+esc(p.titre)+'<small>'+(p.k==='B'?'Cochez Vrai ou Faux':'Une seule bonne réponse par question')+'</small></div></div>';
+    var last=null;
+    QS.filter(function(q){return q.n>=p.de&&q.n<=p.a}).forEach(function(q){
+      var col=p.k==='B'?'#7281A4':null;
+      if(q.module&&q.module!==last){if(!(q.module in mods))mods[q.module]=MC[mi++%MC.length];last=q.module;h+='<div class="mod" style="--mc:'+mods[q.module]+'">'+esc(q.module)+'</div>'}
+      col=col||(q.module?mods[q.module]:'#38B6FF');
+      h+='<div class="card q '+(q.type==='vf'?'vf':'')+'" id="q'+q.n+'" style="--mc:'+col+'"><div class="qt"><span class="qn">'+q.n+'</span><span>'+esc(q.q)+'</span></div><div class="opts">';
+      q.opts.forEach(function(o){var id='r'+q.n+o.k;h+='<div><input type="radio" name="r'+q.n+'" id="'+id+'" value="'+esc(o.k)+'"><label for="'+id+'">'+(q.type==='vf'?esc(o.t):'<span class="k">'+esc(o.k)+'</span><span>'+esc(o.t)+'</span>')+'</label></div>'});
+      h+='</div></div>';
+    });
+  });
+  h+='<button class="go" id="go" type="button">Envoyer mes réponses</button><div class="err" id="err"></div>';
+  app.innerHTML=h;
+  // brouillon
+  try{var b=JSON.parse(localStorage.getItem(DK)||'{}');['nom','prenom','fonction'].forEach(function(k){if(b[k])document.getElementById(k).value=b[k]});if(b.grp&&!GP){var gi=document.querySelector('input[name=grp][value="'+b.grp+'"]');if(gi)gi.checked=true}
+    Object.keys(b.r||{}).forEach(function(n){var x=document.getElementById('r'+n+b.r[n]);if(x)x.checked=true})}catch(e){}
+  app.addEventListener('change',maj);app.addEventListener('input',sauve);maj();
+  document.getElementById('go').addEventListener('click',envoyer);
+}
+function lire(){var r={};QS.forEach(function(q){var x=document.querySelector('input[name=r'+q.n+']:checked');if(x)r[q.n]=x.value});var g=document.querySelector('input[name=grp]:checked');
+  return {nom:document.getElementById('nom').value.trim(),prenom:document.getElementById('prenom').value.trim(),fonction:document.getElementById('fonction').value.trim(),grp:g?g.value:'',r:r}}
+function sauve(){try{localStorage.setItem(DK,JSON.stringify(lire()))}catch(e){}}
+function maj(e){var d=lire(),n=Object.keys(d.r).length;document.getElementById('cpt').textContent=n+' / '+QS.length;document.getElementById('prog').style.width=(100*n/QS.length)+'%';
+  if(e&&e.target&&e.target.name&&e.target.name.charAt(0)==='r'){var c=document.getElementById('q'+e.target.name.slice(1));if(c)c.classList.remove('manque')}sauve()}
+function envoyer(){
+  var d=lire(),err=document.getElementById('err'),bt=document.getElementById('go');err.textContent='';
+  if(!d.nom||!d.prenom){err.textContent='Merci d\'indiquer votre nom et votre prénom.';document.getElementById(d.nom?'prenom':'nom').focus();return}
+  if((CFG.groupes||[]).length&&!d.grp){err.textContent='Merci de choisir votre groupe.';document.querySelector('.grp').scrollIntoView({block:'center'});return}
+  var manq=QS.filter(function(q){return !d.r[q.n]});
+  document.querySelectorAll('.q.manque').forEach(function(x){x.classList.remove('manque')});
+  if(manq.length){manq.forEach(function(q){document.getElementById('q'+q.n).classList.add('manque')});err.textContent=manq.length+' question'+(manq.length>1?'s':'')+' sans réponse (encadrée'+(manq.length>1?'s':'')+' en orange) : n° '+manq.map(function(q){return q.n}).join(', ');document.getElementById('q'+manq[0].n).scrollIntoView({block:'center'});return}
+  bt.disabled=true;bt.textContent='Envoi en cours…';
+  rpc('qcm_repondre',{p_code:CODE,p_groupe:d.grp||null,p_nom:d.nom,p_prenom:d.prenom,p_fonction:d.fonction,p_reponses:d.r,p_appareil:appareil(),p_test:TEST}).then(function(x){
+    if(x&&x.ok){x.nom=d.prenom+' '+d.nom;try{localStorage.setItem('qcm-fait-'+CODE+(TEST?'-t':''),JSON.stringify(x));localStorage.removeItem(DK)}catch(e){}montrer(x,false);return}
+    var M={deja:'Vous avez déjà envoyé vos réponses depuis ce téléphone.',ferme:'Ce questionnaire est clôturé.',champs:'Vérifiez votre nom et votre prénom.',plein:'Le questionnaire n\'accepte plus de réponses.'};
+    err.textContent=M[x&&x.erreur]||'Envoi refusé, merci de prévenir votre formatrice.';bt.disabled=false;bt.textContent='Envoyer mes réponses';
+  }).catch(function(){err.textContent='Envoi impossible : vérifiez le réseau puis appuyez de nouveau. Vos réponses sont gardées sur ce téléphone.';bt.disabled=false;bt.textContent='Envoyer mes réponses'});
+}
+function montrer(x,ancien){
+  var cls=x.score>=24?'n0':(x.score>=18?'n1':'n2');
+  app.innerHTML='<div class="card res" style="margin-top:12px"><div style="font-size:40px">✅</div><h2 style="margin:6px 0 14px">Merci'+(x.nom?' '+esc(x.nom):'')+' !</h2><div class="sc">'+x.score+'<small> / '+x.total+'</small></div><div class="niv '+cls+'">'+esc(String(x.niveau||'').replace(/ \(.*\)$/,''))+'</div><p>'+(ancien?'Vos réponses ont déjà été envoyées depuis ce téléphone.<br>':'Vos réponses ont bien été transmises.<br>')+'Votre formatrice va maintenant commenter les réponses avec le groupe.</p></div>';
+  window.scrollTo(0,0);
+}
+})();
+</script>
+</body>
+</html>
