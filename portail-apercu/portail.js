@@ -121,8 +121,9 @@
     if (a('sessions') || a('journee') || a('planning')) att.push(api('p_sessions?select=id,esp,pf,debut,fin,data&order=debut.asc').then(r => E.sessions = r));
     if (a('taches') || a('journee') || a('equipe')) att.push(api('p_taches?select=id,pour,data').then(r => E.taches = r));
     att.push(api('p_retours?select=id,type,cible,texte,cree,traite,resultat&order=id.desc&limit=300').then(r => E.retours = r));
-    if (a('rapports')) att.push(api('rapports?select=*&order=created_at.desc&limit=200').then(r => E.rapports = r));
-    if (a('evaluations')) att.push(api('evaluations?select=*&order=created_at.desc&limit=2000').then(r => E.evals = r));
+    if (a('rapports')) att.push(api('rapports?select=*&order=created_at.desc&limit=200').then(r => E.rapports = r).catch(() => E.rapports = E.rapports || []));
+    if (a('evaluations')) att.push(api('evaluations?select=*&order=created_at.desc&limit=2000').then(r => E.evals = r).catch(() => E.evals = E.evals || []));
+    // (une rubrique secondaire indisponible ne bloque jamais la connexion)
     await Promise.all(att);
     return true;
   }
