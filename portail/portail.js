@@ -1,18 +1,33 @@
-/* Portail équipe EVIDENCIA (20/12/2026)
+/* Portail équipe EVIDENCIA · version 3 (20/12/2026)
+   Même langage que l'application : barre latérale bleu nuit, code couleur par portefeuille et par collaborateur, logos clients,
+   alertes, notifications, suivi des documents et des envois, tâches de toute l'équipe.
    Lecture : copies des données de l'appli (tables p_*), filtrées par la base selon le profil de la personne.
-   Écriture : uniquement des « retours » (tâche commencée, achevée, bloquée, note, remarque sur une session),
-   intégrés ensuite dans l'appli par la synchronisation. Aucune donnée n'est injectée en HTML (textContent seulement). */
+   Écriture : uniquement des « retours » sur SES tâches et des remarques de session, intégrés dans l'appli par la synchronisation.
+   Aucune donnée n'est injectée en HTML (textContent seulement). */
 (function () {
   'use strict';
   const C = window.PORTAIL;
   const CLE_AUTH = 'evp-auth';
   const JOURS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
+  const JOURS_L = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
   const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
   const MOIS_L = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
-  const MODULES = {
-    journee: 'Ma journée', sessions: 'Sessions', planning: 'Planning', taches: 'Mes tâches',
-    logistique: 'Logistique', rapports: 'Rapports', repertoire: 'Répertoire'
+  // Menu : [clé, libellé, icône, module requis]
+  const MENU = [
+    ['journee', 'Ma journée', '🏠', 'journee'], ['sessions', 'Sessions', '📚', 'sessions'], ['documents', 'Suivi des documents', '📨', 'documents'],
+    ['planning', 'Planning', '🗓️', 'planning'], ['taches', 'Mes tâches', '✅', 'taches'], ['equipe', 'Tâches de l\'équipe', '👥', 'equipe'],
+    ['logistique', 'Logistique', '✈️', 'logistique'], ['rapports', 'Rapports post-formation', '📝', 'rapports'], ['evaluations', 'Évaluations à chaud', '⭐', 'evaluations'], ['repertoire', 'Répertoire', '📇', 'repertoire']];
+  // Code couleur de l'application (option B) : collaborateurs et portefeuilles
+  const EQUIPE = {
+    sabrina: ['Sabrina AIT HAMADOUCHE', '#38B6FF', 'Chargée de compte'], rahim: ['Rahim BENKHIDER', '#072F61', 'Chargé de compte'],
+    ouarda: ['Ouarda REMILI', '#7281A4', 'Organisation et logistique'], loudmila: ['Loudmila DEKHILI', '#A7B4CC', 'Rapports et qualité'],
+    mohamed: ['Mohamed MELIANI', '#1F4E9C', 'Conseiller MBA'], lynda: ['Lynda BOUCHELAGHEM', '#C3CCDA', 'Suivi des sessions'], direction: ['Direction', '#1F5FA8', 'Direction'], essai: ['Compte d\'essai', '#94A3BF', 'Essai']
   };
+  const PF_COUL = { Sabrina: '#38B6FF', Rahim: '#072F61', hors: '#7281A4', mba: '#1F4E9C' };
+  const coulSession = s => s.esp === 'mba' ? PF_COUL.mba : PF_COUL[s.pf] || PF_COUL.hors;
+  // Logos clients : mêmes clés et alias que l'application
+  const ALIAS = [['djezzy', 'djezzy'], ['hamoud', 'hamoud'], ['mosta', 'mosta'], ['oravio', 'mosta'], ['az grand', 'az'], ['az hotel', 'az'], ['amidor', 'amidor'], ['baraka', 'baraka'], ['rail log', 'rail'], ['stellantis', 'stellantis'], ['profert', 'profert'], ['holiday', 'holiday'], ['biolux', 'biolux'], ['ccbo', 'ccbo'], ['agb', 'agb'], ['ovitale', 'ovitale'], ['housing', 'housing'], ['ayrade', 'ayrade'], ['cosider', 'cosider'], ['afia', 'afia'], ['setram', 'setram'], ['jvgas', 'jvgas'], ['seor', 'seor'], ['top glove', 'topgloves'], ['sheraton', 'sheraton'], ['renaissance', 'renaissance'], ['dekinsan', 'dekinsan'], ['amir 2000', 'amir'], ['amir2000', 'amir'], ['evidencia', 'evidencia']];
+  const LOGO_EXT = { afia: 'png', agb: 'png', amidor: 'webp', amir: 'png', ayrade: 'png', az: 'webp', baraka: 'webp', biolux: 'png', ccbo: 'png', cosider: 'png', dekinsan: 'png', djezzy: 'webp', evidencia: 'png', hamoud: 'svg', holiday: 'webp', housing: 'png', jvgas: 'png', mosta: 'webp', ovitale: 'png', profert: 'webp', rail: 'webp', renaissance: 'png', seor: 'png', setram: 'png', sheraton: 'png', stellantis: 'webp', topgloves: 'png' };
   const $ = id => document.getElementById(id);
 
   // ---------- Outils d'affichage ----------
@@ -21,17 +36,19 @@
     for (const [k, v] of Object.entries(attrs || {})) {
       if (v == null || v === false) continue;
       if (k === 'class') e.className = v;
+      else if (k === 'style') Object.assign(e.style, v);
       else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
       else e.setAttribute(k, v === true ? '' : v);
     }
-    for (const c of enfants.flat(Infinity)) if (c != null && c !== false) e.append(c instanceof Node ? c : document.createTextNode(String(c)));
-    return e;
+    return ajout(e, enfants);
   }
   const ajout = (e, ...x) => { for (const c of x.flat(Infinity)) if (c != null && c !== false) e.append(c instanceof Node ? c : document.createTextNode(String(c))); return e; };
   const vider = e => { while (e.firstChild) e.removeChild(e.firstChild); return e; };
   const nrm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  const auj = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-  const ajoutJours = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const auj = () => ymd(new Date());
+  const ajoutJours = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return ymd(d); };
+  const ecart = iso => iso ? Math.round((new Date(String(iso).slice(0, 10) + 'T12:00:00') - new Date(auj() + 'T12:00:00')) / 864e5) : null;
   function dateFr(iso, long) {
     if (!iso) return '';
     const d = new Date(String(iso).length <= 10 ? iso + 'T12:00:00' : iso);
@@ -39,15 +56,30 @@
     const s = JOURS[d.getDay()] + ' ' + d.getDate() + ' ' + MOIS[d.getMonth()] + (long ? ' ' + d.getFullYear() : '');
     return String(iso).length > 10 ? s + ' à ' + String(d.getHours()).padStart(2, '0') + ' h ' + String(d.getMinutes()).padStart(2, '0') : s;
   }
+  const dCourt = iso => { const d = new Date(String(iso).slice(0, 10) + 'T12:00:00'); return isNaN(d) ? '' : d.getDate() + ' ' + MOIS[d.getMonth()]; };
   const periode = s => s.debut && s.fin && s.fin !== s.debut ? 'du ' + dateFr(s.debut) + ' au ' + dateFr(s.fin, true) : dateFr(s.debut, true);
-  function toast(t) { const e = $('toast'); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => e.hidden = true, 3500); }
+  const ilYa = iso => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? 'à l\'instant' : m < 60 ? 'il y a ' + m + ' min' : m < 1440 ? 'il y a ' + Math.round(m / 60) + ' h' : 'il y a ' + Math.round(m / 1440) + ' j'; };
+  const jx = n => n === 0 ? 'aujourd\'hui' : n > 0 ? 'J-' + n : 'J+' + (-n);
+  function toast(t) { const e = $('toast'); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => e.hidden = true, 3800); }
+  const initiales = n => String(n || '?').split(/[\s\-–]+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
+  function logoCle(client) { const c = nrm(client); const a = ALIAS.find(([m]) => c.includes(m)); return a ? a[1] : null; }
+  function logo(client, petit) {
+    const k = logoCle(client);
+    if (k && LOGO_EXT[k]) return h('span', { class: 'logo-c' }, h('img', { src: 'logos/' + k + '.' + LOGO_EXT[k], alt: '', loading: 'lazy' }));
+    return petit ? null : h('span', { class: 'logo-c sans' }, initiales(client).slice(0, 3));
+  }
+  const avatar = cle => { const e = EQUIPE[cle] || [cle, '#7281A4']; return h('span', { class: 'avatar', style: { background: e[1], color: ['#A7B4CC', '#C3CCDA', '#94A3BF'].includes(e[1]) ? '#072F61' : '#fff' }, title: e[0] }, initiales(e[0])); };
+  const nomDe = cle => cle === 'direction' ? 'la direction' : (EQUIPE[cle] ? EQUIPE[cle][0].split(' ')[0] : cle);
+
+  // ---------- Thème clair / sombre ----------
+  const theme = t => { document.documentElement.classList.toggle('sombre', t === 'sombre'); localStorage.setItem('evp-theme', t); };
+  theme(localStorage.getItem('evp-theme') || 'clair');
 
   // ---------- Connexion et accès à la base ----------
   let auth = null;
   try { auth = JSON.parse(localStorage.getItem(CLE_AUTH) || 'null'); } catch (e) { auth = null; }
   const garder = a => { auth = a; if (a) localStorage.setItem(CLE_AUTH, JSON.stringify(a)); else localStorage.removeItem(CLE_AUTH); };
   const enTetes = jeton => ({ apikey: C.cle, Authorization: 'Bearer ' + (jeton || C.cle), 'Content-Type': 'application/json' });
-
   async function jeton(grant, corps) {
     const r = await fetch(C.url + '/auth/v1/token?grant_type=' + grant, { method: 'POST', headers: enTetes(), body: JSON.stringify(corps) });
     const j = await r.json().catch(() => ({}));
@@ -71,52 +103,75 @@
   }
 
   // ---------- État ----------
-  const E = { profil: null, sessions: [], taches: [], retours: [], rep: null, logi: null, rapports: null, sync: null,
-    vue: null, filtres: { q: '', per: 'avenir', pf: 'moi' }, repCat: 'intervenant', repQ: '', mois: null };
+  const E = { profil: null, sessions: [], taches: [], retours: [], rep: null, logi: null, rapports: null, evals: null, sync: null, vue: null,
+    filtres: { q: '', per: 'avenir', pf: null }, docs: { tab: 'sem', q: '', todo: false }, tq: { st: 'ouvertes', qui: 'tous', q: '' },
+    repCat: 'intervenant', repQ: '', mois: null, pile: [] };
   const a = m => E.profil && E.profil.modules.includes(m);
+  const visible = v => { const m = MENU.find(x => x[0] === v); return !!m && a(m[3]) && !(v === 'documents' && E.profil.scope === 'mba'); };
+  const mesTaches = () => E.taches.filter(t => t.pour === E.profil.cle);
+  const cleVu = () => 'evp-vu-' + E.profil.cle;
 
   async function charger() {
     const [p] = await api('p_profils?select=cle,nom,email,pf,scope,modules');
     if (!p) { garder(null); afficherConnexion("Votre compte n'est pas encore activé. Contactez la direction."); return false; }
     E.profil = p;
+    if (!E.filtres.pf) E.filtres.pf = p.pf ? 'moi' : 'tous';
     const att = [];
     att.push(api('p_sync?select=dernier,details').then(r => E.sync = r[0] || null));
     if (a('sessions') || a('journee') || a('planning')) att.push(api('p_sessions?select=id,esp,pf,debut,fin,data&order=debut.asc').then(r => E.sessions = r));
-    if (a('taches') || a('journee')) att.push(api('p_taches?select=id,pour,data').then(r => E.taches = r));
+    if (a('taches') || a('journee') || a('equipe')) att.push(api('p_taches?select=id,pour,data').then(r => E.taches = r));
     att.push(api('p_retours?select=id,type,cible,texte,cree,traite,resultat&order=id.desc&limit=300').then(r => E.retours = r));
+    if (a('rapports')) att.push(api('rapports?select=*&order=created_at.desc&limit=200').then(r => E.rapports = r));
+    if (a('evaluations')) att.push(api('evaluations?select=*&order=created_at.desc&limit=2000').then(r => E.evals = r));
     await Promise.all(att);
     return true;
   }
 
-  // ---------- Écrans ----------
-  function afficherConnexion(msg) {
-    $('ecran-portail').hidden = true; $('ecran-connexion').hidden = false;
-    $('c-msg').textContent = msg || ''; $('c-mdp').value = '';
+  // ---------- Règles des documents (mêmes étapes que l'écran « Suivi des documents » de l'application) ----------
+  // États : ok (fait), part (en cours), todo (à faire maintenant), wait (prévu plus tard), na (non concerné)
+  const DOCS = [['j7', 'E-mail J-7', 'support, feuille de présence, QR'], ['fp', 'Feuille de présence', 'archive signée'], ['ev', 'Évaluations à chaud', 'QR remis aux apprenants'],
+    ['rp', 'Rapport de l\'intervenant', 'lien envoyé le dernier jour'], ['at', 'Attestations', 'remises au partenaire']];
+  const ICO = { ok: '✓', part: '…', todo: '!', wait: '○', na: '—' };
+  const exclue = s => ['Annulée', 'Reportée'].includes(s.data.statut) || /^(DEMO|TEST)/i.test(s.id) || /\bTEST\b/.test(s.data.titre || '') || !s.debut;
+  function docs(s) {
+    const x = s.data, d = ecart(s.debut), e = ecart(s.fin || s.debut), mba = s.esp === 'mba';
+    const ph = d > 0 ? 'avant' : e >= 0 ? 'pendant' : 'apres';
+    const R = {}, put = (k, st, txt) => R[k] = { st, txt };
+    if (mba) put('j7', 'na', 'Non concerné (MBA)');
+    else if (x.j7env) put('j7', 'ok', 'Envoyé à l\'intervenant le ' + dCourt(x.j7env));
+    else if (x.fpenv || x.qrenv) put('j7', 'ok', 'Documents envoyés séparément');
+    else if (ph !== 'avant') put('j7', 'na', 'Pas d\'e-mail J-7 pour cette session');
+    else if (!x.formateur) put('j7', 'todo', 'Intervenant à renseigner pour que l\'e-mail parte');
+    else if (d <= 7) put('j7', 'todo', 'À envoyer : la session est dans ' + d + ' jour' + (d > 1 ? 's' : ''));
+    else put('j7', 'wait', 'Envoi automatique prévu le ' + dCourt(ajoutJours(s.debut, -7)));
+    if (x.fprecu) put('fp', 'ok', 'Feuille signée récupérée le ' + dCourt(x.fprecu));
+    else if (x.fpenv) put('fp', ph === 'apres' ? 'todo' : 'part', 'Envoyée le ' + dCourt(x.fpenv) + (ph === 'apres' ? ' · feuille signée à récupérer' : ' · à faire signer pendant la session'));
+    else if (ph === 'avant' && d > 7) put('fp', 'wait', 'Partira avec l\'e-mail J-7');
+    else if (mba) put('fp', ph === 'apres' ? 'todo' : 'wait', ph === 'apres' ? 'Feuille signée à récupérer' : 'À faire signer pendant la session');
+    else put('fp', 'todo', ph === 'apres' ? 'Feuille signée à récupérer' : 'Feuille à transmettre à l\'intervenant');
+    if (mba || x.pres === 'N/A') put('ev', 'na', 'Non concerné');
+    else if (x.qrenv) put('ev', 'ok', 'QR envoyé le ' + dCourt(x.qrenv) + (ph === 'avant' ? ' · à faire remplir le dernier jour' : ''));
+    else if (ph === 'avant') put('ev', 'wait', 'QR envoyé avec l\'e-mail J-7');
+    else put('ev', 'todo', 'QR d\'évaluation pas encore envoyé');
+    if (mba || x.form === 'N/A') put('rp', 'na', 'Non concerné');
+    else if (x.rprecu) put('rp', 'ok', 'Rapport reçu le ' + dCourt(x.rprecu));
+    else if (x.rpenv) put('rp', e < -2 ? 'todo' : 'part', 'Lien envoyé le ' + dCourt(x.rpenv) + (e < -2 ? ' · rapport pas reçu, à relancer' : ' · en attente du rapport'));
+    else if (ph !== 'apres') put('rp', 'wait', 'Lien envoyé automatiquement le dernier jour');
+    else put('rp', 'todo', 'Lien du rapport pas encore envoyé');
+    if (mba) put('at', 'na', 'Non concerné (diplôme MBA)');
+    else if (x.attest === 'N/A') put('at', 'na', 'Sans attestation');
+    else if (x.attest === 'Oui') put('at', 'ok', 'Attestations remises');
+    else if (ph === 'apres') put('at', 'todo', 'À préparer et remettre au partenaire');
+    else put('at', 'wait', 'Préparées après la session');
+    const vals = Object.values(R), utiles = vals.filter(v => v.st !== 'na');
+    const p1 = DOCS.find(([k]) => R[k].st === 'todo');
+    return { R, ph, d, e, faits: utiles.filter(v => v.st === 'ok').length, total: utiles.length, todo: vals.filter(v => v.st === 'todo').length,
+      action: p1 ? p1[1] + ' : ' + R[p1[0]].txt.split(' · ').pop() : '' };
   }
-  async function demarrer() {
-    if (!auth) return afficherConnexion();
-    try {
-      if (!(await charger())) return;
-    } catch (e) { if (e.message !== '401') afficherConnexion(e.message === 'session expirée' ? 'Votre session a expiré, reconnectez-vous.' : 'Connexion impossible : ' + e.message); return; }
-    $('ecran-connexion').hidden = true; $('ecran-portail').hidden = false;
-    $('moi-nom').textContent = E.profil.nom;
-    const menu = vider($('menu'));
-    for (const [m, lib] of Object.entries(MODULES)) if (a(m)) menu.append(h('button', { 'data-v': m, onclick: () => aller(m) }, lib));
-    const s = E.sync && E.sync.dernier;
-    $('synchro').textContent = s ? 'Données de l\'application au ' + dateFr(s, true) : 'Première synchronisation en attente';
-    const voulu = (location.hash || '').slice(1);
-    aller(a(voulu) ? voulu : E.profil.modules.find(m => MODULES[m]) || 'journee');
-  }
-  function aller(v) {
-    E.vue = v; history.replaceState(null, '', '#' + v);
-    for (const b of $('menu').children) b.classList.toggle('actif', b.dataset.v === v);
-    const c = vider($('contenu'));
-    ({ journee: vJournee, sessions: vSessions, planning: vPlanning, taches: vTaches, repertoire: vRepertoire, logistique: vLogistique, rapports: vRapports }[v] || vJournee)(c);
-    window.scrollTo(0, 0);
-  }
+  const cacheDocs = new Map();
+  const D = s => { if (!cacheDocs.has(s.id)) cacheDocs.set(s.id, docs(s)); return cacheDocs.get(s.id); };
 
-  // ---------- Sessions ----------
-  const enCours = s => s.debut <= auj() && (s.fin || s.debut) >= auj();
+  // ---------- Périmètre, conflits, alertes, notifications ----------
   const monPf = () => E.profil.pf || '';
   function filtrerPf(liste, pf) {
     if (pf === 'tous' || !pf) return liste;
@@ -125,45 +180,237 @@
     if (pf === 'mba') return liste.filter(s => s.esp === 'mba');
     return liste.filter(s => s.pf === pf);
   }
-  function puceStatut(st) {
-    st = st || '—';
-    return h('span', { class: 'statut ' + (['Programmée', 'Réalisée'].includes(st) ? 'st-' + st : st === 'En cours' ? 'st-En' : 'st-autre') }, st);
+  const enCours = s => s.debut <= auj() && (s.fin || s.debut) >= auj();
+  function conflits() {
+    const L = E.sessions.filter(s => !exclue(s) && (s.fin || s.debut) >= auj() && s.data.formateur), c = new Map();
+    for (const x of L) for (const y of L) if (x !== y && nrm(x.data.formateur) === nrm(y.data.formateur) && x.debut <= (y.fin || y.debut) && y.debut <= (x.fin || x.debut)) c.set(x.id, y);
+    return c;
   }
-  function pucesDocs(d) {
-    const p = [];
-    const oui = (v, lib) => { if (v === 'Oui') p.push(h('span', { class: 'puce ok' }, lib)); else if (v === 'Non') p.push(h('span', { class: 'puce non' }, lib + ' : non')); };
-    if (d.j7env) p.push(h('span', { class: 'puce ok' }, 'E-mail J-7 envoyé'));
-    if (d.fpenv) p.push(h('span', { class: 'puce ok' }, 'Feuille de présence envoyée'));
-    if (d.qrenv) p.push(h('span', { class: 'puce ok' }, 'Évaluation envoyée'));
-    if (d.rprecu) p.push(h('span', { class: 'puce ok' }, 'Rapport intervenant reçu'));
-    else if (d.rpenv) p.push(h('span', { class: 'puce' }, 'Rapport intervenant demandé'));
-    if (d.fprecu) p.push(h('span', { class: 'puce ok' }, 'Feuille signée reçue'));
-    oui(d.pres, 'Présence'); oui(d.form, 'Évaluations'); oui(d.attest, 'Attestations'); oui(d.logist, 'Logistique');
-    return p;
+  function alertes() {
+    const A = [], aj = auj(), pf = monPf() ? 'moi' : 'tous';
+    // 1. Documents de formation : une alerte par session (pas une par document), sessions de mon périmètre
+    //    qui commencent dans les 7 jours, en cours, ou finies depuis moins de 21 jours
+    for (const s of filtrerPf(E.sessions, pf)) {
+      if (exclue(s) || s.debut > ajoutJours(aj, 7) || (s.fin || s.debut) < ajoutJours(aj, -21)) continue;
+      const x = D(s), foc = FOCUS[E.profil.cle], todoK = DOCS.filter(([k]) => x.R[k].st === 'todo' && (!foc || foc.includes(k)));
+      if (!todoK.length) continue;
+      const libs = todoK.map(([, l]) => l.replace(' de l\'intervenant', ' intervenant').replace(' à chaud', ''));
+      const avant = x.ph === 'avant', rouge = avant ? x.d <= 2 : x.ph === 'pendant' ? false : x.e < -7;
+      A.push({ niv: rouge ? 'rouge' : 'orange', pic: '!', titre: (s.data.client || '') + ' · ' + (libs.length > 1 ? libs.length + ' documents à compléter' : libs[0].toLowerCase().replace(/^./, c => c.toUpperCase())),
+        sous: (libs.length > 1 ? libs.join(', ') + ' · ' : x.R[todoK[0][0]].txt + ' · ') + (s.data.titre || s.id),
+        quand: x.ph === 'apres' ? 'finie il y a ' + (-x.e) + ' j' : x.ph === 'pendant' ? 'en cours' : jx(x.d), ordre: avant ? x.d : x.ph === 'pendant' ? 0 : 10 - x.e, go: () => ficheSession(s.id) });
+    }
+    // 2. Conflits d'intervenant
+    for (const [id, y] of conflits()) { const s = E.sessions.find(z => z.id === id); if (!filtrerPf([s], pf).length || id > y.id) continue;
+      A.push({ niv: 'rouge', pic: '⚠', titre: 'Conflit : ' + s.data.formateur, sous: (s.data.client || '') + ' et ' + (y.data.client || '') + ' se chevauchent', quand: jx(ecart(s.debut)), ordre: ecart(s.debut), go: () => ficheSession(s.id) }); }
+    // 3. Mes tâches : en retard, pour aujourd'hui, bloquées
+    for (const t of mesTaches()) { const d = t.data; if (['fait', 'confirme'].includes(d.st)) continue;
+      const n = ecart(d.ech);
+      if (d.st === 'bloq') A.push({ niv: 'orange', pic: '⏸', titre: 'Tâche bloquée : ' + (d.titre || ''), sous: d.bloqMsg || 'Bloquée', quand: n === null ? '' : jx(n), ordre: 5, go: () => aller('taches') });
+      else if (n !== null && n <= 0) A.push({ niv: n < 0 ? 'rouge' : 'orange', pic: '✓', titre: (n < 0 ? 'Tâche en retard : ' : 'Tâche pour aujourd\'hui : ') + (d.titre || ''), sous: 'Confiée par ' + nomDe(d.parM || 'direction'), quand: n < 0 ? 'retard ' + (-n) + ' j' : 'aujourd\'hui', ordre: n, go: () => aller('taches') });
+    }
+    return A.sort((x, y) => (x.niv === 'rouge' ? 0 : 1) - (y.niv === 'rouge' ? 0 : 1) || x.ordre - y.ordre);
+  }
+  function nouveautes() {
+    const vu = localStorage.getItem(cleVu()) || '2000-01-01', N = [];
+    for (const t of mesTaches()) if ((t.data.cree || '') > vu) N.push({ le: t.data.cree, pic: '✓', titre: 'Nouvelle tâche confiée par ' + nomDe(t.data.parM || 'direction'), sous: t.data.titre || '', go: () => aller('taches') });
+    for (const r of E.retours) if (r.traite && r.traite > vu) N.push({ le: r.traite, pic: r.resultat && /refus/i.test(r.resultat) ? '✕' : '⟳', titre: /refus/i.test(r.resultat || '') ? 'Votre mise à jour n\'a pas été intégrée' : 'Votre mise à jour est intégrée dans l\'application',
+      sous: (LIB_RET[r.type] || r.type) + (r.texte ? ' · ' + r.texte : '') + (r.resultat ? ' · ' + r.resultat : ''), go: () => aller(r.type === 'remarque' ? 'sessions' : 'taches') });
+    { const nv = (E.evals || []).filter(r => (r.created_at || '') > vu), parS = {};
+      for (const r of nv) (parS[r.session] = parS[r.session] || []).push(r);
+      for (const [sid, L] of Object.entries(parS)) N.push({ le: L[0].created_at, pic: '★', titre: L.length + ' nouvelle(s) évaluation(s) à chaud', sous: [L[0].client, L[0].formation].filter(Boolean).join(' · '), go: () => ficheEval(sid) }); }
+    for (const r of E.rapports || []) if ((r.created_at || '') > vu) N.push({ le: r.created_at, pic: '✎', titre: 'Nouveau rapport d\'intervenant', sous: [r.client, r.formation || r.session, r.formateur].filter(Boolean).join(' · '), go: () => ficheRapport(r) });
+    return N.sort((x, y) => String(y.le).localeCompare(String(x.le)));
+  }
+  // Alertes de documents selon le poste (Loudmila : rapports et évaluations ; les autres : tout)
+  const FOCUS = { loudmila: ['rp', 'ev'] };
+  const LIB_RET = { tache_cours: 'Tâche commencée', tache_fait: 'Tâche achevée', tache_bloq: 'Tâche bloquée', tache_note: 'Note sur une tâche', remarque: 'Remarque de session' };
+
+  // ---------- Écrans et navigation ----------
+  function afficherConnexion(msg) {
+    $('ecran-portail').hidden = true; $('ecran-connexion').hidden = false;
+    $('c-msg').textContent = msg || ''; $('c-mdp').value = '';
+  }
+  async function demarrer() {
+    if (!auth) return afficherConnexion();
+    try { if (!(await charger())) return; }
+    catch (e) { if (e.message !== '401') afficherConnexion(e.message === 'session expirée' ? 'Votre session a expiré, reconnectez-vous.' : 'Connexion impossible : ' + e.message); return; }
+    $('ecran-connexion').hidden = true; $('ecran-portail').hidden = false;
+    const eq = EQUIPE[E.profil.cle] || [E.profil.nom, '#7281A4', ''];
+    vider($('moi')).append(avatar(E.profil.cle), h('div', {}, h('b', {}, E.profil.nom), h('small', {}, eq[2] + (monPf() ? ' · portefeuille ' + monPf() : ''))));
+    const voulu = (location.hash || '').slice(1);
+    aller(visible(voulu) ? voulu : MENU.map(m => m[0]).find(visible) || 'journee', true);
+  }
+  function lateral() {
+    cacheDocs.clear();
+    const s = E.sync && E.sync.dernier, frais = s && Date.now() - Date.parse(s) < 3 * 3600e3;
+    const es = $('etat-synchro'); es.className = 'etat-synchro' + (frais ? '' : ' vieux');
+    vider(es).append(h('i'), h('div', {}, h('b', {}, s ? (frais ? 'À jour' : 'Données anciennes') : 'En attente'), h('small', {}, s ? 'synchronisé ' + ilYa(s) : 'première synchronisation')));
+    const al = alertes(), rouges = al.filter(x => x.niv === 'rouge').length, nv = nouveautes().length;
+    const nb = $('nb-notif'); nb.textContent = nv + rouges; nb.className = 'compteur' + (nv + rouges ? ' rouge' : '');
+    $('nb-notif-m').textContent = nv + rouges; $('nb-notif-m').hidden = !(nv + rouges);
+    document.title = (nv + rouges ? '(' + (nv + rouges) + ') ' : '') + 'EVIDENCIA · Portail équipe';
+    const ouv = mesTaches().filter(t => !['fait', 'confirme'].includes(t.data.st)), retard = ouv.some(t => ecart(t.data.ech) < 0);
+    const docTodo = filtrerPf(E.sessions, monPf() ? 'moi' : 'tous').filter(x => !exclue(x) && x.debut <= ajoutJours(auj(), 14) && (x.fin || x.debut) >= ajoutJours(auj(), -7) && D(x).todo).length;
+    const cpt = { journee: [al.length, rouges ? 'rouge' : ''], taches: [ouv.length, retard ? 'rouge' : ''], documents: [docTodo, docTodo ? 'rouge' : ''], planning: [conflits().size, 'rouge'],
+      rapports: [(E.rapports || []).filter(r => (r.created_at || '') > (localStorage.getItem(cleVu()) || '')).length, 'orange'],
+      evaluations: [new Set((E.evals || []).filter(r => (r.created_at || '') > (localStorage.getItem(cleVu()) || '')).map(r => r.session)).size, 'orange'] };
+    const menu = vider($('menu'));
+    for (const [v, lib, ico] of MENU) if (visible(v)) {
+      if (v === 'logistique' || v === 'rapports' && !a('logistique') || v === 'evaluations' && !a('logistique') && !a('rapports') || v === 'repertoire' && !a('logistique') && !a('rapports') && !a('evaluations')) menu.append(h('div', { class: 'sep' }));
+      const c = cpt[v];
+      menu.append(h('button', { 'data-v': v, class: E.vue === v ? 'actif' : null, onclick: () => aller(v) }, h('span', {}, h('span', { class: 'ico' }, ico), lib), c && c[0] ? h('span', { class: 'compteur ' + c[1] }, c[0]) : null));
+    }
+  }
+  function aller(v, racine) {
+    if (!racine && E.vue && E.vue !== v) E.pile.push(E.vue);
+    if (racine) E.pile = [];
+    E.vue = v; history.replaceState(null, '', '#' + v);
+    $('ecran-portail').classList.remove('menu-ouvert');
+    lateral();
+    const c = vider($('contenu'));
+    ({ evaluations: vEvaluations, journee: vJournee, sessions: vSessions, documents: vDocuments, planning: vPlanning, taches: vTaches, equipe: vEquipe, repertoire: vRepertoire, logistique: vLogistique, rapports: vRapports }[v] || vJournee)(c);
+    window.scrollTo(0, 0);
+  }
+  function entete(c, titre, chapo, rubrique) {
+    const ret = E.pile.length ? h('button', { class: 'btn btn-petit', onclick: () => { const p = E.pile.pop(); aller(p, !E.pile.length); } }, '← Retour') : null;
+    ajout(c, h('div', { class: 'fil' }, ret, h('span', {}, rubrique || 'Formation continue', ' › ', h('b', {}, titre))), h('h1', {}, titre), chapo ? h('p', { class: 'chapo' }, chapo) : null);
+  }
+  const kpi = (n, lib, v, cls) => h('div', { class: 'kpi ' + (cls || ''), onclick: () => typeof v === 'function' ? v() : v && aller(v) }, h('b', {}, n), h('span', {}, lib));
+  function puce(x) {
+    if (exclue(x)) return h('span', { class: 'etat gris' }, x.data.statut || '—');
+    const r = D(x), n = x.debut > auj() ? jx(ecart(x.debut)) : enCours(x) ? 'en cours' : '';
+    if (r.todo) return h('span', { class: 'etat ' + (r.d !== null && r.d <= 2 || r.e < -7 ? 'rouge' : 'orange') }, h('i'), 'À faire · ' + r.todo, n ? h('small', {}, ' ' + n) : null);
+    if (r.faits === r.total && r.total) return h('span', { class: 'etat vert' }, '✓ OK', n ? h('small', {}, ' ' + n) : null);
+    return h('span', { class: 'etat bleu' }, h('i'), r.faits + '/' + r.total, n ? h('small', {}, ' ' + n) : null);
   }
   function ligneSession(s) {
-    const d = s.data, dt = new Date((s.debut || auj()) + 'T12:00:00');
-    return h('div', { class: 'ligne', onclick: () => ficheSession(s.id) },
-      h('div', { class: 'date' }, h('small', {}, JOURS[dt.getDay()]), dt.getDate(), h('small', {}, MOIS[dt.getMonth()])),
-      h('div', { class: 'corps' },
-        h('div', { class: 't' }, d.titre || d.ref || s.id),
-        h('div', { class: 's' }, [d.client, d.formateur, d.lieu ? String(d.lieu).split(/[;\n]/)[0].slice(0, 70) : ''].filter(Boolean).join(' · ')),
-        h('div', { class: 's' }, periode(s) + (s.pf ? ' · Portefeuille ' + s.pf : s.esp === 'mba' ? ' · MBA Corporate' : '')),
-        h('div', { class: 'puces' }, pucesDocs(d))),
-      puceStatut(d.statut));
+    const d = s.data, r = D(s), n = ecart(s.debut), pct = r.total ? Math.round(r.faits / r.total * 100) : 0, ex = exclue(s);
+    const quand = enCours(s) ? 'En cours' : n > 0 ? (n === 1 ? 'Demain' : 'Dans ' + n + ' j') : n === 0 ? 'Aujourd\'hui' : 'Finie ' + (s.fin && s.fin !== s.debut ? 'le ' + dCourt(s.fin) : '');
+    const manq = r.total - r.faits, rouge = r.todo && (n !== null && n <= 3 && n >= -1 || r.e < -7);
+    return h('div', { class: 'ls', style: { borderLeftColor: coulSession(s) }, onclick: () => ficheSession(s.id) },
+      h('div', { class: 'dt' }, dateFr(s.debut), h('small', {}, quand)),
+      h('div', { class: 'ti' },
+        h('div', { class: 'cl' }, logo(d.client), h('b', {}, d.client || '—'), h('span', { class: 'pt-pf', style: { background: coulSession(s) }, title: s.esp === 'mba' ? 'MBA Corporate' : s.pf ? 'Portefeuille ' + s.pf : 'Hors portefeuille' })),
+        h('div', { class: 'titre-s' }, d.titre || d.ref || s.id),
+        h('div', { class: 'sous-t' }, [d.formateur, d.lieu ? String(d.lieu).split(/[;\n]/)[0] : ''].filter(Boolean).join(' · '))),
+      h('div', { class: 'et' }, ex ? h('span', { class: 'etat gris' }, d.statut || '—') : manq ? h('span', { class: 'etat ' + (rouge ? 'rouge' : 'bleu') }, manq + ' manquant' + (manq > 1 ? 's' : '')) : h('span', { class: 'etat vert' }, '✓ Complet')),
+      h('div', { class: 'prog' }, ex ? null : [h('div', { class: 'barre-p' }, h('span', { style: { width: pct + '%' } })), h('small', {}, pct + ' %')]));
+  }
+  const tableSessions = L => L.length ? h('div', { class: 'tab-sessions' }, L.map(ligneSession)) : h('p', { class: 'vide' }, 'Aucune session.');
+  function pucesPf(courant, liste, chg) {
+    const p = E.profil, opts = [];
+    if (monPf()) return null; // accès par poste : un chargé de compte ne voit que son portefeuille
+    if (p.scope !== 'mba') opts.push(['tous', 'Tous', null], ['Sabrina', 'Sabrina', PF_COUL.Sabrina], ['Rahim', 'Rahim', PF_COUL.Rahim], ['hors', 'Hors portefeuille', PF_COUL.hors]);
+    if (p.scope === 'tout') opts.push(['mba', 'MBA Corporate', PF_COUL.mba]);
+    if (opts.length < 2) return null;
+    return h('div', { class: 'puces-filtre' }, h('span', { class: 'lib' }, 'Portefeuille'),
+      opts.map(([v, l, col]) => h('button', { class: 'chip' + (courant === v ? ' actif' : ''), onclick: () => chg(v) }, col ? h('span', { class: 'pt', style: { background: col } }) : null, l, h('small', {}, filtrerPf(liste, v).length))));
+  }
+
+  // ---------- Ma journée ----------
+  function vJournee(c) {
+    const p = E.profil, aj = auj(), h0 = new Date().getHours(), pf = E.filtres.pf;
+    const base = E.sessions.filter(s => !exclue(s));
+    const L = filtrerPf(base, pf), ajd = L.filter(enCours), sem = L.filter(s => s.debut > aj && s.debut <= ajoutJours(aj, 7));
+    const al = alertes(), rouges = al.filter(x => x.niv === 'rouge');
+    const ouv = mesTaches().filter(t => !['fait', 'confirme'].includes(t.data.st));
+    const docTodo = L.filter(x => x.debut <= ajoutJours(aj, 14) && (x.fin || x.debut) >= ajoutJours(aj, -7) && D(x).todo).length;
+    entete(c, (h0 < 18 ? 'Bonjour ' : 'Bonsoir ') + p.nom.split(' ')[0], 'ⓘ ' + JOURS_L[new Date().getDay()] + ' ' + dateFr(aj, true).replace(/^\S+ /, '') + ' · suivi des sessions de la formation continue depuis le 1er novembre et à venir · cliquez sur une ligne pour ouvrir la fiche.', 'Ma journée');
+    ajout(c, pucesPf(pf, base, v => { E.filtres.pf = v; aller('journee', true); }));
+    ajout(c, h('div', { class: 'kpis' },
+      kpi(rouges.length, 'urgentes ou en retard', () => document.querySelector('.alertes') && document.querySelector('.alertes').scrollIntoView({ behavior: 'smooth' }), rouges.length ? 'urgent' : 'ok'),
+      kpi(ajd.length, 'session(s) en cours aujourd\'hui', 'sessions'),
+      kpi(sem.length, 'session(s) dans les 7 jours', 'sessions'),
+      visible('documents') ? kpi(docTodo, 'documents ou envois à faire (15 jours)', 'documents', docTodo ? 'urgent' : 'ok') : null,
+      a('taches') ? kpi(ouv.length, 'tâche(s) à traiter', 'taches', ouv.some(t => ecart(t.data.ech) < 0) ? 'urgent' : '') : null));
+    const zA = h('div', {});
+    const voir = (n) => { vider(zA).append(...al.slice(0, n).map(ligneAlerte)); if (al.length > n) zA.append(h('button', { class: 'btn btn-petit', onclick: () => voir(al.length) }, 'Voir les ' + al.length + ' alertes')); };
+    ajout(c, h('div', { class: 'alertes' + (rouges.length ? ' rouges' : '') }, h('div', { class: 'bloc-titre' }, h('h3', {}, '🔔 À traiter maintenant', h('span', { class: 'nb' }, al.length))),
+      al.length ? zA : h('p', { class: 'vide-ok' }, '✓ Rien d\'urgent sur votre périmètre. Bonne journée !')));
+    if (al.length) voir(6);
+    ajout(c, h('div', { class: 'bloc' }, h('div', { class: 'bloc-titre' }, h('h3', {}, 'Aujourd\'hui', h('span', { class: 'nb' }, ajd.length))), ajd.length ? tableSessions(ajd) : h('p', { class: 'vide' }, 'Aucune session aujourd\'hui.')));
+    ajout(c, h('div', { class: 'bloc' }, h('div', { class: 'bloc-titre' }, h('h3', {}, 'Les 7 prochains jours', h('span', { class: 'nb' }, sem.length))), sem.length ? tableSessions(sem) : h('p', { class: 'vide' }, 'Aucune session prévue dans les 7 prochains jours.')));
+    if (a('taches')) ajout(c, h('div', { class: 'bloc' }, h('div', { class: 'bloc-titre' }, h('h3', {}, 'Mes tâches à traiter', h('span', { class: 'nb' }, ouv.length)), h('button', { class: 'btn btn-petit', onclick: () => aller('taches') }, 'Toutes mes tâches →')),
+      ouv.length ? h('div', { class: 'liste' }, trierTaches(ouv).slice(0, 5).map(t => carteTache(t))) : h('p', { class: 'vide-ok' }, '✓ Aucune tâche en attente.')));
+  }
+  const ligneAlerte = x => h('div', { class: 'alerte ' + x.niv, onclick: x.go }, h('span', { class: 'pic' }, x.pic), h('div', { class: 'txt' }, h('b', {}, x.titre), h('small', {}, x.sous)), h('span', { class: 'quand' }, x.quand));
+
+  // ---------- Sessions ----------
+  function bandeauPartenaires(c, base, choisir) {
+    const P = {};
+    for (const x of base) { const k = (x.data.client || '—').trim(); const kk = logoCle(k) || nrm(k); (P[kk] = P[kk] || { nom: k, L: [] }).L.push(x); }
+    const aj = auj(), liste = Object.values(P).map(p => ({ ...p, proch: p.L.filter(x => (x.fin || x.debut) >= aj).map(x => x.debut).sort()[0] || null }))
+      .sort((x, y) => (x.proch ? 0 : 1) - (y.proch ? 0 : 1) || String(x.proch || '').localeCompare(String(y.proch || '')) || y.L.length - x.L.length);
+    const q = h('input', { type: 'search', placeholder: 'Tapez le nom d\'un partenaire (ex. Djezzy, AGB, Biolux…)', value: E.filtres.q });
+    const piste = h('div', { class: 'piste' });
+    const remplir = () => { const t = nrm(q.value); vider(piste).append(...liste.filter(p => !t || nrm(p.nom).includes(t)).map(p => h('button', { class: 'tuile-p', onclick: () => choisir(p.nom) },
+      h('div', { class: 'tp-logo' }, logo(p.nom)), h('b', {}, p.nom), h('small', {}, p.L.length + ' session' + (p.L.length > 1 ? 's' : '') + (p.proch ? ' · Prochaine le ' + dateFr(p.proch, true).replace(/^\S+ /, '') : ''))))); };
+    q.addEventListener('input', () => { remplir(); E.filtres.q = q.value; if (E.majListe) E.majListe(q.value); });
+    const fl = n => h('button', { class: 'fleche', onclick: () => piste.scrollBy({ left: n * 520, behavior: 'smooth' }) }, n < 0 ? '‹' : '›');
+    ajout(c, h('div', { class: 'bandeau-p' }, h('div', { class: 'bp-haut' }, h('h3', {}, '🔎 Rechercher par partenaire'), q, fl(-1), fl(1)), piste,
+      h('p', {}, liste.length + ' partenaires · ceux qui ont une session à venir passent en premier · touchez un logo pour voir toutes ses sessions, y compris les précédentes.')));
+    remplir();
+  }
+  function vSessions(c) {
+    const f = E.filtres, base = E.sessions, aj = auj(), dl = new Date(aj + 'T12:00:00'), dim = ajoutJours(aj, -dl.getDay()), sam = ajoutJours(dim, 6);
+    const L0 = filtrerPf(base, f.pf);
+    entete(c, 'Sessions', 'ⓘ ' + L0.filter(s => s.debut >= '2026-11-01' || (s.fin || s.debut) >= aj).length + ' session(s) · depuis le 1er novembre 2026 et à venir' + (monPf() ? ' · portefeuille ' + monPf() : '') + '. Le point de couleur indique le portefeuille.');
+    ajout(c, pucesPf(f.pf, base.filter(s => (s.fin || s.debut) >= aj), v => { f.pf = v; aller('sessions', !E.pile.length); }));
+    bandeauPartenaires(c, L0, nom => { f.q = nom; f.per = 'toutes'; aller('sessions', !E.pile.length); });
+    // Sessions prioritaires de la semaine
+    const prio = L0.filter(s => !exclue(s) && s.debut <= sam && (s.fin || s.debut) >= aj);
+    const urg = prio.filter(s => D(s).todo && ecart(s.debut) <= 3).length;
+    ajout(c, h('div', { class: 'bloc' }, h('div', { class: 'bloc-titre' }, h('h2', {}, '🎯 Sessions prioritaires')),
+      h('p', { class: 'chapo' }, 'Ce qu\'il reste à préparer, session par session. Cliquez sur une ligne pour ouvrir la fiche. Rouge : début dans 3 jours ou moins avec des éléments manquants.'),
+      h('h3', {}, 'Cette semaine ', h('small', { class: 'gris' }, 'du ' + dCourt(dim) + ' au ' + dCourt(sam) + ' · ' + prio.length + ' session(s)'), urg ? h('small', { class: 'rouge-t' }, ' · ' + urg + ' urgente(s)') : null),
+      prio.length ? tableSessions(prio) : h('p', { class: 'vide' }, 'Aucune session cette semaine.')));
+    const q = h('input', { type: 'search', placeholder: 'Rechercher : partenaire, intitulé, intervenant, référence…', value: f.q });
+    const per = h('select', {}, [['avenir', 'En cours et à venir'], ['passees', 'Passées (depuis le 1er novembre)'], ['toutes', 'Toutes']].map(([v, l]) => h('option', { value: v, selected: f.per === v }, l)));
+    const zone = h('div', {}), compte = h('span', { class: 'nb' });
+    const maj = () => {
+      f.q = q.value; f.per = per.value;
+      let L = L0;
+      if (f.per === 'avenir') L = L.filter(s => (s.fin || s.debut) >= aj);
+      if (f.per === 'passees') L = L.filter(s => (s.fin || s.debut) < aj).reverse();
+      const t = nrm(f.q); if (t) L = L.filter(s => nrm([s.id, s.data.titre, s.data.client, s.data.formateur, s.data.lieu, s.data.parcours].join(' ')).includes(t));
+      vider(zone);
+      let mois = '';
+      const lignes = [];
+      for (const s of L) { const m = String(s.debut).slice(0, 7); if (m !== mois) { mois = m; const d = new Date(m + '-01T12:00:00'); lignes.push(h('div', { class: 'jour-sep' }, MOIS_L[d.getMonth()] + ' ' + d.getFullYear())); } lignes.push(ligneSession(s)); }
+      zone.append(L.length ? h('div', { class: 'tab-sessions' }, lignes) : h('p', { class: 'vide' }, 'Aucune session ne correspond.'));
+      compte.textContent = L.length;
+    };
+    E.majListe = v => { q.value = v; maj(); };
+    for (const e of [q, per]) e.addEventListener('input', maj);
+    ajout(c, h('div', { class: 'bloc', id: 'toutes' }, h('div', { class: 'bloc-titre' }, h('h2', {}, 'Toutes les sessions', compte), f.q ? h('button', { class: 'btn btn-petit', onclick: () => { f.q = ''; f.per = 'avenir'; aller('sessions', !E.pile.length); } }, '✕ ' + f.q) : null), h('div', { class: 'outils' }, q, per), zone,
+      h('div', { class: 'legende' }, [['Sabrina', PF_COUL.Sabrina], ['Rahim', PF_COUL.Rahim], ['Hors portefeuille', PF_COUL.hors], E.profil.scope !== 'fc' ? ['MBA Corporate', PF_COUL.mba] : null].filter(Boolean).map(([l, col]) => h('span', {}, h('i', { style: { background: col } }), l)))));
+    maj();
+    if (f.q) setTimeout(() => { const z = document.getElementById('toutes'); if (z) z.scrollIntoView({ behavior: 'smooth' }); }, 50);
   }
   function ficheSession(id) {
     const s = E.sessions.find(x => x.id === id); if (!s) return;
-    const d = s.data, c = vider($('p-corps'));
-    const ch = [['Référence', d.ref || s.id], ['Client', d.client], ['Dates', periode(s)], ['Lieu', d.lieu], ['Intervenant', d.formateur],
-      ['Parcours', d.parcours], ['Apprenants', d.nbapp], ['Chargé(e) de compte', s.pf || d.coord], ['Statut', d.statut], ['Documents', d.docs]];
-    ajout(c, h('h2', {}, d.titre || s.id),
-      h('dl', { class: 'champs' }, ch.filter(x => x[1] != null && x[1] !== '').map(([k, v]) => [h('dt', {}, k), h('dd', {}, String(v))])),
-      h('h3', {}, 'Suivi des documents'), h('div', { class: 'puces' }, pucesDocs(d).length ? pucesDocs(d) : h('span', { class: 'vide' }, 'Rien d\'enregistré pour le moment.')));
-    const rem = (d.remarques || []).map(r => h('div', { class: 'histo' }, h('small', {}, dateFr(r.le, true)), r.quoi));
-    const att = E.retours.filter(r => r.type === 'remarque' && r.cible === id && !r.traite).map(r =>
-      h('div', { class: 'histo' }, h('small', {}, dateFr(r.cree, true) + ' · en attente d\'intégration dans l\'application'), r.texte));
-    ajout(c, h('h3', { style: null }, 'Remarques de l\'équipe'), rem.length || att.length ? [...att, ...rem.reverse()] : h('p', { class: 'vide' }, 'Aucune remarque.'));
+    const d = s.data, c = vider($('p-corps')), r = D(s);
+    ajout(c, h('div', { class: 'tete-fiche' }, logo(d.client), h('div', {}, h('small', {}, d.client || ''), h('h2', {}, d.titre || s.id))),
+      h('div', { class: 'puces' }, h('span', { class: 'etat', style: { background: coulSession(s), color: '#fff' } }, s.esp === 'mba' ? 'MBA Corporate' : s.pf ? 'Portefeuille ' + s.pf : 'Hors portefeuille'), puce(s), d.statut ? h('span', { class: 'etat gris' }, d.statut) : null));
+    ajout(c, h('h3', { style: { marginTop: '18px' } }, 'Documents et envois', h('span', { class: 'nb' }, r.faits + '/' + r.total)),
+      h('div', { class: 'doc-lignes' }, DOCS.filter(([k]) => r.R[k].st !== 'na').map(([k, lib, sous]) => h('div', { class: 'doc-l ' + r.R[k].st },
+        h('span', { class: 'ic ' + r.R[k].st }, ICO[r.R[k].st]), h('div', { class: 'tx' }, h('b', {}, lib), h('small', {}, r.R[k].txt)),
+        h('span', { class: 'etat ' + { ok: 'vert', todo: 'rouge', part: 'bleu', wait: 'gris' }[r.R[k].st] }, { ok: 'Fait', todo: 'À faire', part: 'En cours', wait: 'Prévu' }[r.R[k].st])))),
+      h('p', { class: 'chapo' }, 'Les envois partent automatiquement de l\'application (adresse de la direction). Pour un renvoi ou une correction, laissez une remarque ci-dessous.'));
+    const ev = (E.evals || []).filter(x => x.session === id), rpp = (E.rapports || []).find(x => x.session === id);
+    if (ev.length || rpp) { const st = statsEval(ev);
+      ajout(c, h('div', { class: 'puces', style: { marginBottom: '12px' } }, ev.length ? h('button', { class: 'btn btn-petit', onclick: () => ficheEval(id) }, '★ Évaluations : ' + st.taux + ' % (' + st.n + ' rép.)') : null,
+        rpp ? h('button', { class: 'btn btn-petit', onclick: () => ficheRapport(rpp) }, '✎ Voir le rapport de l\'intervenant') : null)); }
+    const ch = [['Référence', d.ref || s.id], ['Dates', periode(s)], ['Lieu', d.lieu], ['Intervenant', d.formateur], ['Parcours', d.parcours], ['Apprenants', d.nbapp],
+      ['Chargé(e) de compte', s.pf || d.coord], ['Remise des documents', d.docs]];
+    ajout(c, h('h3', {}, 'Fiche'), h('dl', { class: 'champs' }, ch.filter(x => x[1] != null && x[1] !== '').map(([k, v]) => [h('dt', {}, k), h('dd', {}, String(v))])));
+    const taches = E.taches.filter(t => t.data.sess === id);
+    if (taches.length) ajout(c, h('h3', {}, 'Tâches liées', h('span', { class: 'nb' }, taches.length)), h('div', { class: 'liste' }, taches.map(t => carteTache(t, true))));
+    const rem = (d.remarques || []).map(x => h('div', { class: 'histo' }, h('small', {}, dateFr(x.le, true)), x.quoi));
+    const att = E.retours.filter(x => x.type === 'remarque' && x.cible === id && !x.traite).map(x =>
+      h('div', { class: 'histo' }, h('small', {}, dateFr(x.cree, true) + ' · en attente d\'intégration dans l\'application'), x.texte));
+    ajout(c, h('h3', { style: { marginTop: '16px' } }, 'Remarques de l\'équipe'), rem.length || att.length ? [...att, ...rem.reverse()] : h('p', { class: 'vide' }, 'Aucune remarque.'));
     const ta = h('textarea', { maxlength: '1000', placeholder: 'Votre remarque (elle sera ajoutée à l\'historique de la session dans l\'application)' });
     const b = h('button', { class: 'btn btn-plein', onclick: async () => {
       const t = ta.value.trim(); if (!t) return toast('Écrivez d\'abord votre remarque.');
@@ -172,87 +419,125 @@
       catch (e) { toast('Échec : ' + e.message); b.disabled = false; }
     } }, 'Ajouter la remarque');
     ajout(c, h('label', {}, 'Nouvelle remarque', ta), b);
-    $('voile').hidden = false;
+    ouvrirPanneau();
   }
-  function vJournee(c) {
-    const p = E.profil, aj = auj(), sem = ajoutJours(aj, 7);
-    let L = filtrerPf(E.sessions, monPf() ? 'moi' : 'tous');
-    const ajd = L.filter(enCours), prochaines = L.filter(s => s.debut > aj && s.debut <= sem);
-    const ouvertes = E.taches.filter(t => !['fait', 'confirme'].includes(t.data.st));
-    const h0 = new Date().getHours();
-    ajout(c, h('div', { class: 'bonjour' }, h('h2', {}, (h0 < 18 ? 'Bonjour ' : 'Bonsoir ') + p.nom.split(' ')[0]),
-      h('p', {}, dateFr(aj, true).replace(/^./, x => x.toUpperCase()) + (monPf() ? ' · Portefeuille ' + monPf() : ''))));
-    const tu = (n, lib, v) => h('div', { class: 'tuile', onclick: () => v && aller(v) }, h('b', {}, n), h('span', {}, lib));
-    ajout(c, h('div', { class: 'tuiles' },
-      tu(ajd.length, 'session(s) en cours aujourd\'hui', a('sessions') && 'sessions'),
-      tu(prochaines.length, 'session(s) dans les 7 jours', a('sessions') && 'sessions'),
-      a('taches') ? tu(ouvertes.length, 'tâche(s) à traiter', 'taches') : null));
-    const bloc = (titre, liste, vide) => h('div', { class: 'bloc' }, h('div', { class: 'bloc-titre' }, h('h3', {}, titre)),
-      liste.length ? h('div', { class: 'liste' }, liste) : h('p', { class: 'vide' }, vide));
-    ajout(c, bloc('Aujourd\'hui', ajd.map(ligneSession), 'Aucune session aujourd\'hui.'));
-    ajout(c, bloc('Les 7 prochains jours', prochaines.map(ligneSession), 'Aucune session prévue dans les 7 prochains jours.'));
-    if (a('taches')) ajout(c, bloc('Mes tâches à traiter', ouvertes.slice(0, 6).map(carteTache), 'Aucune tâche en attente.'));
-  }
-  function vSessions(c) {
-    const f = E.filtres;
-    const q = h('input', { type: 'search', placeholder: 'Rechercher : client, intitulé, intervenant, référence…', value: f.q });
-    const per = h('select', {}, [['avenir', 'En cours et à venir'], ['passees', 'Passées (depuis le 1er novembre)'], ['toutes', 'Toutes']].map(([v, l]) => h('option', { value: v, selected: f.per === v }, l)));
-    const opts = [['moi', monPf() ? 'Mon portefeuille (' + monPf() + ')' : 'Toutes'], ['tous', 'Tous les portefeuilles'], ['Sabrina', 'Sabrina'], ['Rahim', 'Rahim'], ['hors', 'Hors portefeuille'], ['mba', 'MBA Corporate']];
-    const pf = h('select', {}, opts.filter(o => monPf() || o[0] !== 'moi').map(([v, l]) => h('option', { value: v, selected: f.pf === v }, l)));
-    if (!monPf() && f.pf === 'moi') f.pf = 'tous';
-    const zone = h('div', { class: 'liste' }), compte = h('span', { class: 's' });
-    const maj = () => {
-      f.q = q.value; f.per = per.value; f.pf = pf.value;
-      let L = filtrerPf(E.sessions, f.pf);
-      if (f.per === 'avenir') L = L.filter(s => (s.fin || s.debut) >= auj());
-      if (f.per === 'passees') L = L.filter(s => (s.fin || s.debut) < auj()).reverse();
-      const t = nrm(f.q); if (t) L = L.filter(s => nrm([s.id, s.data.titre, s.data.client, s.data.formateur, s.data.lieu, s.data.parcours].join(' ')).includes(t));
-      vider(zone).append(...(L.length ? L.map(ligneSession) : [h('p', { class: 'vide' }, 'Aucune session ne correspond.')]));
-      compte.textContent = L.length + ' session(s)';
+
+  // ---------- Suivi des documents et des envois ----------
+  function vDocuments(c) {
+    const o = E.docs, aj = auj(), dl = new Date(aj + 'T12:00:00'), lundi = ajoutJours(aj, -((dl.getDay() + 6) % 7));
+    // Semaine de travail : du dimanche au samedi (comme dans l'application)
+    const dim = ajoutJours(aj, -dl.getDay()), sam = ajoutJours(dim, 6), dim2 = ajoutJours(dim, 7), sam2 = ajoutJours(dim, 13);
+    void lundi;
+    const base = filtrerPf(E.sessions.filter(s => !exclue(s) && s.esp === 'fc'), E.filtres.pf);
+    const T = {
+      sem: ['Cette semaine', base.filter(s => s.debut <= sam && (s.fin || s.debut) >= dim), 'du ' + dateFr(dim) + ' au ' + dateFr(sam, true)],
+      proch: ['Semaine prochaine', base.filter(s => s.debut >= dim2 && s.debut <= sam2), 'du ' + dateFr(dim2) + ' au ' + dateFr(sam2, true)],
+      fin: ['Terminées · à récupérer', base.filter(s => (s.fin || s.debut) < aj && s.debut >= '2026-11-01' && D(s).todo).reverse(), 'sessions finies dont un document manque'],
+      j30: ['30 prochains jours', base.filter(s => s.debut > aj && s.debut <= ajoutJours(aj, 30)), 'du ' + dateFr(ajoutJours(aj, 1)) + ' au ' + dateFr(ajoutJours(aj, 30), true)]
     };
-    for (const e of [q, per, pf]) e.addEventListener('input', maj);
-    ajout(c, h('div', { class: 'bloc' }, h('div', { class: 'bloc-titre' }, h('h2', {}, 'Sessions'), compte), h('div', { class: 'outils' }, q, per, E.profil.scope === 'mba' ? null : pf), zone));
+    const tous = [...new Set(Object.values(T).flatMap(x => x[1]))];
+    const enCoursS = T.sem[1], aFaire = tous.filter(s => D(s).todo);
+    entete(c, 'Suivi des documents', 'Vos sessions en un coup d\'œil : ce qui est parti aux intervenants, ce qui reste à recevoir et la prochaine action. Cliquez sur une ligne pour ouvrir la fiche.');
+    ajout(c, pucesPf(E.filtres.pf, E.sessions.filter(s => !exclue(s) && s.esp === 'fc' && (s.fin || s.debut) >= ajoutJours(aj, -30)), v => { E.filtres.pf = v; aller('documents', !E.pile.length); }));
+    ajout(c, h('div', { class: 'kpis' }, kpi(enCoursS.length, 'sessions cette semaine', () => { o.tab = 'sem'; aller('documents', !E.pile.length); }),
+      kpi(T.proch[1].length, 'semaine prochaine', () => { o.tab = 'proch'; aller('documents', !E.pile.length); }),
+      (n => kpi(n, 'envois aux intervenants à faire', () => { o.todo = true; aller('documents', !E.pile.length); }, n ? 'urgent' : 'ok'))(tous.filter(s => s.debut >= aj && D(s).R.j7.st === 'todo').length),
+      kpi(T.fin[1].length, 'dossiers à compléter (sessions finies)', () => { o.tab = 'fin'; aller('documents', !E.pile.length); }, T.fin[1].length ? 'urgent' : 'ok')));
+    ajout(c, h('div', { class: 'onglets' }, Object.entries(T).map(([k, [lib, L]]) => { const n = L.filter(s => D(s).todo).length;
+      return h('button', { class: 'chip' + (o.tab === k ? ' actif' : ''), onclick: () => { o.tab = k; aller('documents', !E.pile.length); } }, lib, h('small', {}, L.length), n ? h('span', { class: 'rouge' }, n + ' à faire') : null); })));
+    // Envois faits et prévus de la période
+    const [lib, L, sous] = T[o.tab];
+    const faits = [], prevus = [];
+    for (const s of L) { const x = s.data, r = D(s);
+      for (const [cle, l] of [['j7env', 'E-mail J-7'], ['fpenv', 'Feuille de présence'], ['qrenv', 'QR évaluation'], ['rpenv', 'Lien du rapport'], ['spenv', 'Rappel du support']]) if (x[cle]) faits.push([x[cle], l, s]);
+      if (r.R.j7.st === 'wait' || r.R.j7.st === 'todo') prevus.push([r.R.j7.st === 'todo' ? aj : ajoutJours(s.debut, -7), 'E-mail J-7', s, r.R.j7.st]);
+      if (r.R.rp.st === 'wait' && r.ph !== 'apres') prevus.push([s.fin || s.debut, 'Lien du rapport', s, 'wait']); }
+    faits.sort((x, y) => y[0].localeCompare(x[0])); prevus.sort((x, y) => x[0].localeCompare(y[0]));
+    const lEnv = (dt, l, s, st) => h('div', { class: 'alerte ' + (st === 'todo' ? 'rouge' : 'bleu'), onclick: () => ficheSession(s.id) }, h('span', { class: 'pic' }, st === 'todo' ? '!' : st === 'wait' ? '○' : '✓'),
+      h('div', { class: 'txt' }, h('b', {}, l), h('small', {}, (s.data.client || '') + ' · ' + (s.data.formateur || 'intervenant à renseigner'))), h('span', { class: 'quand' }, st === 'todo' ? 'à envoyer' : dateFr(dt)));
+    ajout(c, h('p', { class: 'chapo' }, h('b', {}, lib), ' · ' + sous));
+    ajout(c, h('div', { class: 'deux' },
+      h('div', { class: 'bloc' }, h('div', { class: 'bloc-titre' }, h('h3', {}, '✓ Envois faits', h('span', { class: 'nb' }, faits.length))), faits.length ? faits.slice(0, 12).map(x => lEnv(...x)) : h('p', { class: 'vide' }, 'Aucun envoi enregistré.')),
+      h('div', { class: 'bloc' }, h('div', { class: 'bloc-titre' }, h('h3', {}, '○ Envois prévus', h('span', { class: 'nb' }, prevus.length))), prevus.length ? prevus.slice(0, 12).map(x => lEnv(...x)) : h('p', { class: 'vide' }, 'Rien de prévu sur cette période.'))));
+    // Tableau par session
+    const q = h('input', { type: 'search', placeholder: 'Rechercher un partenaire, une formation, un intervenant…', value: o.q });
+    const cb = h('input', { type: 'checkbox', checked: o.todo });
+    const zone = h('div', { class: 'defile' });
+    const maj = () => {
+      o.q = q.value; o.todo = cb.checked; const t = nrm(o.q);
+      const M = L.filter(s => (!o.todo || D(s).todo) && (!t || nrm([s.id, s.data.titre, s.data.client, s.data.formateur].join(' ')).includes(t)));
+      const lignes = []; let jour = '';
+      for (const s of M) {
+        if (s.debut !== jour) { jour = s.debut; const d = new Date(jour + 'T12:00:00'); lignes.push(h('tr', { class: 'jour' }, h('td', { colspan: String(DOCS.length + 3) }, JOURS_L[d.getDay()] + ' ' + d.getDate() + ' ' + MOIS_L[d.getMonth()]))); }
+        const r = D(s);
+        lignes.push(h('tr', { onclick: () => ficheSession(s.id) },
+          h('td', {}, h('b', {}, dCourt(s.debut)), h('span', { class: 'ic-d' }, r.ph === 'apres' ? 'finie ' + (r.e < 0 ? 'il y a ' + (-r.e) + ' j' : '') : r.ph === 'pendant' ? 'en cours' : 'dans ' + r.d + ' j')),
+          h('td', {}, h('div', { class: 'sess-c' }, logo(s.data.client), h('div', {}, h('b', {}, s.data.client || '—'), h('small', {}, s.data.titre || s.id), h('small', {}, '👤 ' + (s.data.formateur || 'intervenant à renseigner'))))),
+          DOCS.map(([k]) => h('td', { title: r.R[k].txt }, h('span', { class: 'ic ' + r.R[k].st }, ICO[r.R[k].st]))),
+          h('td', {}, r.action ? h('span', { class: 'action' }, r.action) : h('span', { class: 'action ok' }, r.faits === r.total ? '✓ Dossier complet' : 'Rien à faire pour l\'instant'))));
+      }
+      vider(zone).append(M.length ? h('table', { class: 'docs-tab' }, h('thead', {}, h('tr', {}, h('th', {}, 'Date'), h('th', {}, 'Session'), DOCS.map(([, l]) => h('th', {}, l.replace(' de l\'intervenant', '').replace(' à chaud', ''))), h('th', {}, 'Prochaine action'))), h('tbody', {}, lignes)) : h('p', { class: 'vide' }, 'Aucune session.'));
+    };
+    q.addEventListener('input', maj); cb.addEventListener('input', maj);
+    ajout(c, h('div', { class: 'bloc' }, h('div', { class: 'outils' }, q, h('label', { class: 'case' }, cb, 'Seulement les sessions avec quelque chose à faire')), zone,
+      h('div', { class: 'legende' }, [['ok', 'fait'], ['todo', 'à faire maintenant'], ['part', 'en cours'], ['wait', 'prévu plus tard'], ['na', 'non concerné']].map(([k, l]) => h('span', {}, h('span', { class: 'ic ' + k }, ICO[k]), l)))));
     maj();
   }
+
+  // ---------- Planning ----------
   function vPlanning(c) {
     const now = new Date(); if (!E.mois) E.mois = [now.getFullYear(), now.getMonth()];
     const [an, mo] = E.mois, prem = new Date(an, mo, 1), nb = new Date(an, mo + 1, 0).getDate();
     const iso = j => an + '-' + String(mo + 1).padStart(2, '0') + '-' + String(j).padStart(2, '0');
-    const L = E.sessions.filter(s => s.debut && (s.fin || s.debut) >= iso(1) && s.debut <= iso(nb));
-    // Conflits : même intervenant sur deux sessions qui se chevauchent
+    const L = filtrerPf(E.sessions, E.filtres.pf).filter(s => !exclue(s) && (s.fin || s.debut) >= iso(1) && s.debut <= iso(nb));
     const conflit = new Set();
     for (const x of L) for (const y of L) if (x !== y && x.data.formateur && nrm(x.data.formateur) === nrm(y.data.formateur) && x.debut <= (y.fin || y.debut) && y.debut <= (x.fin || x.debut)) conflit.add(x.id);
+    entete(c, 'Planning · ' + MOIS_L[mo] + ' ' + an, 'Chaque session porte le logo du partenaire et la couleur de son portefeuille. En rouge : le même intervenant est prévu sur deux sessions en même temps.');
+    ajout(c, pucesPf(E.filtres.pf, E.sessions.filter(s => !exclue(s) && (s.fin || s.debut) >= iso(1) && s.debut <= iso(nb)), v => { E.filtres.pf = v; aller('planning', !E.pile.length); }));
     const cal = h('div', { class: 'cal' });
     const dec = (prem.getDay() + 6) % 7;
     for (let i = 0; i < dec; i++) cal.append(h('div', { class: 'j hors' }));
     for (let j = 1; j <= nb; j++) {
-      const d = iso(j), jour = L.filter(s => s.debut <= d && (s.fin || s.debut) >= d);
-      cal.append(h('div', { class: 'j' + (d === auj() ? ' auj' : '') }, h('div', { class: 'n' }, j),
-        jour.map(s => h('span', { class: 'ev' + (s.esp === 'mba' ? ' mba' : '') + (conflit.has(s.id) ? ' conflit' : ''), title: (s.data.titre || '') + ' · ' + (s.data.formateur || ''), onclick: () => ficheSession(s.id) }, s.data.client || s.data.titre || s.id))));
+      const d = iso(j), jour = L.filter(s => s.debut <= d && (s.fin || s.debut) >= d), wd = new Date(d + 'T12:00:00').getDay();
+      cal.append(h('div', { class: 'j' + (d === auj() ? ' auj' : '') + (wd === 5 || wd === 6 ? ' we' : '') }, h('div', { class: 'n' }, j),
+        jour.map(s => { const k = logoCle(s.data.client);
+          return h('span', { class: 'ev' + (conflit.has(s.id) ? ' conflit' : ''), style: { borderLeftColor: coulSession(s) }, title: (s.data.client || '') + ' · ' + (s.data.titre || '') + ' · ' + (s.data.formateur || ''), onclick: () => ficheSession(s.id) },
+            k ? h('img', { src: 'logos/' + k + '.' + LOGO_EXT[k], alt: '' }) : null, conflit.has(s.id) ? '⚠ ' : '', s.data.client || s.data.titre || s.id); })));
     }
-    const nav = n => { const d = new Date(an, mo + n, 1); E.mois = [d.getFullYear(), d.getMonth()]; aller('planning'); };
+    const nav = n => { const x = new Date(an, mo + n, 1); E.mois = [x.getFullYear(), x.getMonth()]; aller('planning', !E.pile.length); };
     ajout(c, h('div', { class: 'bloc' },
-      h('div', { class: 'bloc-titre' }, h('h2', {}, 'Planning · ' + MOIS_L[mo] + ' ' + an),
+      h('div', { class: 'bloc-titre' }, h('h3', {}, L.length + ' session(s) ce mois-ci'),
         h('div', {}, h('button', { class: 'btn btn-petit', onclick: () => nav(-1) }, '‹ Mois précédent'), ' ',
-          h('button', { class: 'btn btn-petit', onclick: () => { E.mois = null; aller('planning'); } }, 'Ce mois'), ' ',
+          h('button', { class: 'btn btn-petit', onclick: () => { E.mois = null; aller('planning', !E.pile.length); } }, 'Ce mois'), ' ',
           h('button', { class: 'btn btn-petit', onclick: () => nav(1) }, 'Mois suivant ›'))),
-      conflit.size ? h('p', { class: 'puce alerte' }, conflit.size + ' session(s) en rouge : le même intervenant est prévu sur deux sessions en même temps.') : null,
-      h('div', { class: 'cal-entete' }, ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'].map(x => h('div', {}, x))), cal));
+      conflit.size ? h('div', { class: 'alerte rouge' }, h('span', { class: 'pic' }, '⚠'), h('div', { class: 'txt' }, h('b', {}, conflit.size + ' session(s) en conflit d\'intervenant'), h('small', {}, 'Ouvrez la session pour voir le détail et prévenir le chargé de compte.'))) : null,
+      h('div', { class: 'cal-entete' }, ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'].map(x => h('div', {}, x))), cal,
+      h('div', { class: 'legende' }, [['Sabrina', PF_COUL.Sabrina], ['Rahim', PF_COUL.Rahim], ['Hors portefeuille', PF_COUL.hors], E.profil.scope !== 'fc' ? ['MBA Corporate', PF_COUL.mba] : null, ['Conflit', '#D63A2F']].filter(Boolean).map(([l, col]) => h('span', {}, h('i', { style: { background: col } }), l)))));
   }
 
   // ---------- Tâches ----------
-  const LIB_ST = { cours: 'En cours', fait: 'Achevée (à confirmer par la direction)', confirme: 'Achevée et confirmée', bloq: 'Bloquée' };
-  function carteTache(t) {
+  const LIB_ST = { cours: 'En cours', fait: 'Achevée · à confirmer par la direction', confirme: 'Achevée et confirmée', bloq: 'Bloquée' };
+  const estFini = t => ['fait', 'confirme'].includes(t.data.st);
+  const trierTaches = L => L.slice().sort((x, y) => (x.data.ech || '9').localeCompare(y.data.ech || '9'));
+  function etatTache(t) {
+    const d = t.data, n = ecart(d.ech), att = E.retours.filter(r => r.cible === t.id && r.type.startsWith('tache_') && !r.traite);
+    if (d.st === 'confirme') return ['fini', 'vert', '✓ Confirmée'];
+    if (d.st === 'fait' || att.some(r => r.type === 'tache_fait')) return ['fini', 'vert', '✓ Achevée'];
+    if (d.st === 'bloq' || att.some(r => r.type === 'tache_bloq')) return ['bloq', 'orange', '⏸ Bloquée'];
+    if (n !== null && n < 0) return ['retard', 'rouge', 'En retard de ' + (-n) + ' j'];
+    if (d.st === 'cours' || att.some(r => r.type === 'tache_cours')) return ['cours', 'bleu', 'En cours'];
+    if (n === 0) return ['', 'orange', 'Pour aujourd\'hui'];
+    return ['', 'gris', 'À faire'];
+  }
+  function carteTache(t, compacte) {
     const d = t.data, att = E.retours.filter(r => r.cible === t.id && r.type.startsWith('tache_') && !r.traite);
-    const fini = ['fait', 'confirme'].includes(d.st) || att.some(r => r.type === 'tache_fait');
+    const [cls, col, lib] = etatTache(t), moi = t.pour === E.profil.cle, fini = cls === 'fini';
     const s = E.sessions.find(x => x.id === d.sess);
-    const envoi = async texte => {
-      try { await envoyerRetour(type0, t.id, texte); $('voile').hidden = true; toast('C\'est noté. L\'application sera mise à jour à la prochaine synchronisation.'); aller(E.vue); }
-      catch (e) { toast('Échec : ' + e.message); }
-    };
-    let type0 = '';
     const act = (type, besoinTexte, question) => {
-      type0 = type;
+      const envoi = async texte => {
+        try { await envoyerRetour(type, t.id, texte); fermerPanneau(); toast('C\'est noté. L\'application sera mise à jour à la prochaine synchronisation (toutes les heures).'); aller(E.vue, !E.pile.length); }
+        catch (e) { toast('Échec : ' + e.message); }
+      };
       if (!besoinTexte && !question) return envoi('');
       const c = vider($('p-corps')), ta = h('textarea', { maxlength: '1000' }), msg = h('p', { class: 'msg' });
       const b = h('button', { class: 'btn btn-plein', onclick: () => {
@@ -260,52 +545,113 @@
         b.disabled = true; envoi(v);
       } }, 'Envoyer');
       ajout(c, h('h2', {}, d.titre || 'Tâche'), h('label', {}, question || 'Votre commentaire', ta), b, msg);
-      $('voile').hidden = false; ta.focus();
+      ouvrirPanneau(); ta.focus();
     };
-    return h('div', { class: 'tache' + (fini ? ' fini' : '') },
-      h('div', { class: 't' }, d.titre || t.id),
-      h('div', { class: 's' }, [d.ech ? 'Échéance : ' + dateFr(d.ech, true) : '', d.parM ? 'Confiée par : ' + (d.parM === 'direction' ? 'la direction' : d.parM) : '', LIB_ST[d.st] || 'À faire'].filter(Boolean).join(' · ')),
-      s ? h('div', { class: 's' }, h('a', { href: '#', onclick: e => { e.preventDefault(); ficheSession(s.id); } }, 'Voir la session : ' + (s.data.titre || s.id))) : null,
-      d.note ? h('div', { class: 's' }, 'Note : ' + d.note) : null,
-      att.length ? h('div', { class: 'attente' }, att.length + ' action(s) en attente d\'intégration dans l\'application') : null,
-      fini ? null : h('div', { class: 'actions' },
-        d.st === 'cours' ? null : h('button', { class: 'btn btn-petit', onclick: () => act('tache_cours') }, 'Je commence'),
-        h('button', { class: 'btn btn-petit btn-plein', onclick: () => act('tache_fait', false, 'Achevée : un commentaire pour la direction ? (facultatif)') }, 'Achevée'),
-        h('button', { class: 'btn btn-petit', onclick: () => act('tache_bloq', true, 'Qu\'est-ce qui bloque ?') }, 'Bloquée'),
-        h('button', { class: 'btn btn-petit btn-lien', onclick: () => act('tache_note', true, 'Votre note') }, 'Ajouter une note')));
+    return h('div', { class: 'tache ' + cls },
+      h('div', { class: 'haut' }, h('div', { class: 't' }, d.titre || t.id), h('span', { class: 'etat ' + col }, lib)),
+      h('div', { class: 's' }, [d.ech ? 'Échéance : ' + dateFr(d.ech, true) : 'Sans échéance', 'Confiée par ' + nomDe(d.parM || 'direction') + ' à ' + (moi ? 'vous' : nomDe(t.pour))].join(' · ')),
+      d.tags && d.tags.length ? h('div', { class: 'puces' }, d.tags.map(x => h('span', { class: 'tag' + (/urgent/i.test(x) ? ' urgent' : '') }, x))) : null,
+      s && !compacte ? h('div', { class: 's' }, h('a', { href: '#', onclick: e => { e.preventDefault(); ficheSession(s.id); } }, '↗ ' + (s.data.client || '') + ' · ' + (s.data.titre || s.id))) : null,
+      d.note && !compacte ? h('div', { class: 's' }, 'Note : ' + d.note) : null,
+      d.bloqMsg && d.st === 'bloq' ? h('div', { class: 's' }, 'Blocage : ' + d.bloqMsg) : null,
+      att.length ? h('div', { class: 'attente' }, '⟳ ' + att.length + ' mise(s) à jour en attente d\'intégration (synchronisation toutes les heures)') : null,
+      fini || !moi ? null : h('div', { class: 'actions' },
+        d.st === 'cours' || att.some(r => r.type === 'tache_cours') ? null : h('button', { class: 'btn btn-petit', onclick: () => act('tache_cours') }, '▶ Je commence'),
+        h('button', { class: 'btn btn-petit btn-plein', onclick: () => act('tache_fait', false, 'Achevée : un commentaire pour la direction ? (facultatif)') }, '✓ Achevée'),
+        h('button', { class: 'btn btn-petit', onclick: () => act('tache_bloq', true, 'Qu\'est-ce qui bloque ?') }, '⏸ Bloquée'),
+        h('button', { class: 'btn btn-petit btn-lien', onclick: () => act('tache_note', true, 'Votre note') }, '+ Ajouter une note')));
   }
+  function filtreStatut(L, st) {
+    if (st === 'ouvertes') return L.filter(t => !estFini(t));
+    if (st === 'retard') return L.filter(t => etatTache(t)[0] === 'retard');
+    if (st === 'bloq') return L.filter(t => etatTache(t)[0] === 'bloq');
+    if (st === 'cours') return L.filter(t => etatTache(t)[0] === 'cours');
+    if (st === 'finies') return L.filter(t => etatTache(t)[0] === 'fini');
+    return L;
+  }
+  const pucesStatut = (L, cur, chg) => h('div', { class: 'puces-filtre' }, h('span', { class: 'lib' }, 'État'),
+    [['ouvertes', 'À traiter'], ['retard', 'En retard'], ['cours', 'En cours'], ['bloq', 'Bloquées'], ['finies', 'Achevées'], ['toutes', 'Toutes']].map(([v, l]) =>
+      h('button', { class: 'chip' + (cur === v ? ' actif' : ''), onclick: () => chg(v) }, l, h('small', {}, filtreStatut(L, v).length))));
   function vTaches(c) {
-    const ouv = E.taches.filter(t => !['fait', 'confirme'].includes(t.data.st)).sort((x, y) => (x.data.ech || '9').localeCompare(y.data.ech || '9'));
-    const fin = E.taches.filter(t => ['fait', 'confirme'].includes(t.data.st)).sort((x, y) => (y.data.fait || '').localeCompare(x.data.fait || ''));
-    ajout(c, h('div', { class: 'bloc' }, h('h2', {}, 'Mes tâches à traiter'), ouv.length ? h('div', { class: 'liste' }, ouv.map(carteTache)) : h('p', { class: 'vide' }, 'Aucune tâche en attente.')),
-      h('div', { class: 'bloc' }, h('h3', {}, 'Tâches achevées'), fin.length ? h('div', { class: 'liste' }, fin.slice(0, 30).map(carteTache)) : h('p', { class: 'vide' }, 'Aucune.')));
+    const L = mesTaches(), st = E.tq.stMoi || 'ouvertes';
+    const ouv = L.filter(t => !estFini(t)), ret = L.filter(t => etatTache(t)[0] === 'retard');
+    entete(c, 'Mes tâches', 'Les tâches qui vous sont confiées dans l\'application. Indiquez quand vous commencez, quand c\'est achevé ou si quelque chose bloque : l\'application est mise à jour à la synchronisation suivante (toutes les heures, du dimanche au jeudi).');
+    ajout(c, h('div', { class: 'kpis' }, kpi(ouv.length, 'tâches à traiter', () => { E.tq.stMoi = 'ouvertes'; aller('taches', !E.pile.length); }),
+      kpi(ret.length, 'en retard', () => { E.tq.stMoi = 'retard'; aller('taches', !E.pile.length); }, ret.length ? 'urgent' : 'ok'),
+      kpi(filtreStatut(L, 'bloq').length, 'bloquées', () => { E.tq.stMoi = 'bloq'; aller('taches', !E.pile.length); }),
+      kpi(filtreStatut(L, 'finies').length, 'achevées', () => { E.tq.stMoi = 'finies'; aller('taches', !E.pile.length); })));
+    ajout(c, pucesStatut(L, st, v => { E.tq.stMoi = v; aller('taches', !E.pile.length); }));
+    const M = filtreStatut(L, st), M2 = st === 'finies' ? M.sort((x, y) => (y.data.fait || '').localeCompare(x.data.fait || '')) : trierTaches(M);
+    ajout(c, h('div', { class: 'bloc' }, M2.length ? h('div', { class: 'liste' }, M2.slice(0, 60).map(t => carteTache(t))) : h('p', { class: 'vide-ok' }, '✓ Aucune tâche dans cette catégorie.')));
+  }
+  function vEquipe(c) {
+    const L = E.taches, o = E.tq;
+    const qui = [...new Set(L.map(t => t.pour))].sort((x, y) => nomDe(x).localeCompare(nomDe(y)));
+    const parM = [...new Set(L.map(t => t.data.parM || 'direction'))];
+    entete(c, 'Tâches de l\'équipe', 'Vue d\'ensemble des tâches confiées dans l\'application, par collaborateur et par personne qui les a attribuées. Chacun met à jour ses propres tâches.');
+    const par = h('select', {}, [['tous', 'Attribuées par : tout le monde'], ...parM.map(p => [p, 'Attribuées par : ' + nomDe(p)])].map(([v, l]) => h('option', { value: v, selected: o.par === v }, l)));
+    const q = h('input', { type: 'search', placeholder: 'Rechercher une tâche, un partenaire…', value: o.q });
+    // Cartes par collaborateur (charge et retards)
+    ajout(c, h('div', { class: 'kpis' }, qui.map(k => { const M = L.filter(t => t.pour === k), ouv = M.filter(t => !estFini(t)), r = M.filter(t => etatTache(t)[0] === 'retard').length;
+      return h('div', { class: 'kpi' + (o.qui === k ? ' urgent' : ''), onclick: () => { o.qui = o.qui === k ? 'tous' : k; aller('equipe', !E.pile.length); } },
+        h('div', { style: { display: 'flex', alignItems: 'center', gap: '10px' } }, avatar(k), h('div', {}, h('b', { style: { fontSize: '1.6rem' } }, ouv.length), h('span', {}, nomDe(k) + ' · à traiter'))),
+        r ? h('span', { class: 'etat rouge', style: { marginTop: '8px' } }, r + ' en retard') : h('span', { class: 'etat vert', style: { marginTop: '8px' } }, 'à jour')); })));
+    const base = L.filter(t => (o.qui === 'tous' || t.pour === o.qui) && (!o.par || o.par === 'tous' || (t.data.parM || 'direction') === o.par));
+    ajout(c, pucesStatut(base, o.st, v => { o.st = v; aller('equipe', !E.pile.length); }));
+    const zone = h('div', {});
+    const maj = () => {
+      o.q = q.value; o.par = par.value; const t = nrm(o.q);
+      const b2 = L.filter(x => (o.qui === 'tous' || x.pour === o.qui) && (o.par === 'tous' || (x.data.parM || 'direction') === o.par));
+      const M = trierTaches(filtreStatut(b2, o.st)).filter(x => !t || nrm(JSON.stringify(x.data)).includes(t));
+      vider(zone);
+      if (!M.length) return zone.append(h('p', { class: 'vide-ok' }, '✓ Aucune tâche dans cette catégorie.'));
+      for (const k of qui) { const N = M.filter(x => x.pour === k); if (!N.length) continue;
+        zone.append(h('div', { class: 'bloc-titre', style: { marginTop: '12px' } }, h('h3', {}, avatar(k), EQUIPE[k] ? EQUIPE[k][0] : k, h('span', { class: 'nb' }, N.length))), h('div', { class: 'liste' }, N.slice(0, 40).map(x => carteTache(x)))); }
+    };
+    if (!o.par) o.par = 'tous';
+    q.addEventListener('input', maj); par.addEventListener('input', maj);
+    ajout(c, h('div', { class: 'bloc' }, h('div', { class: 'outils' }, q, par, o.qui !== 'tous' ? h('button', { class: 'btn btn-petit', onclick: () => { o.qui = 'tous'; aller('equipe', !E.pile.length); } }, '✕ ' + nomDe(o.qui)) : null), zone));
+    maj();
   }
   async function envoyerRetour(type, cible, texte) {
     await api('p_retours', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ cle: E.profil.cle, type, cible, texte: texte || '' }) });
     E.retours = await api('p_retours?select=id,type,cible,texte,cree,traite,resultat&order=id.desc&limit=300');
   }
 
+  // ---------- Notifications ----------
+  function ouvrirNotifications() {
+    const c = vider($('p-corps')), N = nouveautes(), al = alertes();
+    ajout(c, h('h2', {}, '🔔 Notifications'), h('p', { class: 'chapo' }, 'Ce qui a changé depuis votre dernière visite, puis les alertes en cours sur votre périmètre.'));
+    ajout(c, h('h3', {}, 'Nouveau', h('span', { class: 'nb' }, N.length)), N.length ? N.map(n => h('div', { class: 'notif nouv', onclick: () => { fermerPanneau(); n.go(); } },
+      h('span', { class: 'pic' }, n.pic), h('div', {}, h('b', {}, n.titre), h('small', {}, n.sous), h('small', {}, dateFr(n.le, true))))) : h('p', { class: 'vide' }, 'Rien de nouveau depuis votre dernière visite.'));
+    ajout(c, h('h3', { style: { marginTop: '16px' } }, 'Alertes en cours', h('span', { class: 'nb' }, al.length)), al.length ? al.map(ligneAlerte) : h('p', { class: 'vide-ok' }, '✓ Aucune alerte.'));
+    ouvrirPanneau();
+    localStorage.setItem(cleVu(), new Date().toISOString());
+    lateral();
+  }
+
   // ---------- Répertoire ----------
   async function vRepertoire(c) {
-    if (!E.rep) { ajout(c, h('p', { class: 'vide' }, 'Chargement…')); E.rep = await api('p_repertoire?select=id,cat,data'); return aller('repertoire'); }
+    if (!E.rep) { ajout(c, h('p', { class: 'vide' }, 'Chargement…')); E.rep = await api('p_repertoire?select=id,cat,data'); return aller('repertoire', !E.pile.length); }
+    entete(c, 'Répertoire', 'Intervenants, contacts des partenaires et prestataires, tels qu\'ils sont dans l\'application.', 'Ressources');
     const cats = [['intervenant', 'Intervenants'], ['contact', 'Contacts clients'], ['prestataire', 'Prestataires']];
     const q = h('input', { type: 'search', placeholder: 'Rechercher un nom, une entreprise, une ville…', value: E.repQ });
-    const sel = h('select', {}, cats.map(([v, l]) => h('option', { value: v, selected: E.repCat === v }, l)));
     const zone = h('div', { class: 'defile' });
     const lien = (pre, v) => v ? h('a', { href: pre + String(v).split(/[\/;,]/)[0].replace(/\s+/g, '') }, v) : '';
     const maj = () => {
-      E.repQ = q.value; E.repCat = sel.value; const t = nrm(q.value);
+      E.repQ = q.value; const t = nrm(q.value);
       const L = E.rep.filter(r => r.cat === E.repCat && (!t || nrm(Object.values(r.data).join(' ')).includes(t)))
         .sort((x, y) => nrm(x.data.entreprise || x.data.domaine || '').localeCompare(nrm(y.data.entreprise || y.data.domaine || '')) || nrm(x.data.nom).localeCompare(nrm(y.data.nom)));
       const intv = E.repCat === 'intervenant';
       vider(zone).append(L.length ? h('table', { class: 'table' },
         h('thead', {}, h('tr', {}, [intv ? 'Domaine' : 'Entreprise', 'Nom', intv ? 'Spécialités' : 'Fonction', 'Téléphone', 'E-mail', 'Ville'].map(x => h('th', {}, x)))),
-        h('tbody', {}, L.map(r => h('tr', {}, h('td', {}, (intv ? r.data.domaine : r.data.entreprise) || ''), h('td', {}, h('b', {}, r.data.nom || '')),
+        h('tbody', {}, L.map(r => h('tr', {}, h('td', {}, intv ? (r.data.domaine || '') : h('div', { class: 'sess-c' }, logo(r.data.entreprise, true), r.data.entreprise || '')), h('td', {}, h('b', {}, r.data.nom || '')),
           h('td', {}, (intv ? r.data.spec : r.data.fonction || r.data.note) || ''), h('td', {}, lien('tel:', r.data.tel)), h('td', {}, lien('mailto:', r.data.email)), h('td', {}, r.data.ville || ''))))) :
         h('p', { class: 'vide' }, 'Aucun résultat.'));
     };
-    q.addEventListener('input', maj); sel.addEventListener('input', maj);
-    ajout(c, h('div', { class: 'bloc' }, h('h2', {}, 'Répertoire'), h('div', { class: 'outils' }, sel, q), zone)); maj();
+    q.addEventListener('input', maj);
+    ajout(c, h('div', { class: 'puces-filtre' }, cats.map(([v, l]) => h('button', { class: 'chip' + (E.repCat === v ? ' actif' : ''), onclick: () => { E.repCat = v; aller('repertoire', !E.pile.length); } }, l, h('small', {}, E.rep.filter(r => r.cat === v).length)))),
+      h('div', { class: 'bloc' }, h('div', { class: 'outils' }, q), zone)); maj();
   }
 
   // ---------- Logistique ----------
@@ -313,49 +659,110 @@
     hotel: 'Hôtel', vol: 'Vol', four: 'Fournitures', mode: 'Mode de remise', trajet: 'Trajet', compagnie: 'Compagnie', heure: 'Heure',
     dateRetour: 'Date de retour', interv: 'Intervenant', suivi: 'Suivi', obs: 'Observations', client: 'Client', formation: 'Formation', cat: 'Catégorie' };
   async function vLogistique(c) {
-    if (!E.logi) { ajout(c, h('p', { class: 'vide' }, 'Chargement…')); E.logi = await api('p_logistique?select=id,sess,data'); return aller('logistique'); }
+    if (!E.logi) { ajout(c, h('p', { class: 'vide' }, 'Chargement…')); E.logi = await api('p_logistique?select=id,sess,data'); return aller('logistique', !E.pile.length); }
+    entete(c, 'Logistique', 'Hôtels, vols, fournitures et prestataires de chaque session.', 'Organisation');
     const q = h('input', { type: 'search', placeholder: 'Rechercher : session, prestataire, ville…' }), zone = h('div', { class: 'liste' });
-    const titreSess = id => { const s = E.sessions.find(x => x.id === id); return s ? (s.data.titre || id) + ' · ' + periode(s) : id; };
+    const sessDe = id => E.sessions.find(x => x.id === id);
     const maj = () => {
       const t = nrm(q.value);
-      const L = E.logi.filter(x => !t || nrm(JSON.stringify(x.data) + ' ' + (x.sess ? titreSess(x.sess) : '')).includes(t))
-        .sort((x, y) => String(y.data.date || y.sess || '').localeCompare(String(x.data.date || x.sess || '')));
-      vider(zone).append(...(L.length ? L.map(x => h('div', { class: 'ligne', onclick: () => ficheLogi(x, titreSess) },
-        h('div', { class: 'corps' }, h('div', { class: 't' }, x.sess ? titreSess(x.sess) : (x.data.designation || x.data.formation || x.id)),
-          h('div', { class: 's' }, [x.data.client, x.data.prestataire, x.data.ville, x.data.date ? dateFr(x.data.date, true) : ''].filter(Boolean).join(' · ')),
-          h('div', { class: 'puces' }, ['hotel', 'vol', 'four'].filter(k => x.data[k] === 'Oui').map(k => h('span', { class: 'puce' }, LIB_L[k])),
-            x.data.statut ? h('span', { class: 'puce nuit' }, x.data.statut) : null)))) : [h('p', { class: 'vide' }, 'Aucune fiche.')]));
+      const L = E.logi.filter(x => { const s = x.sess && sessDe(x.sess); return !t || nrm(JSON.stringify(x.data) + ' ' + (s ? s.data.titre + ' ' + s.data.client : '')).includes(t); })
+        .sort((x, y) => String((sessDe(y.sess) || {}).debut || y.data.date || '').localeCompare(String((sessDe(x.sess) || {}).debut || x.data.date || '')));
+      vider(zone).append(...(L.length ? [h('div', { class: 'tab-sessions' }, L.map(x => { const s = x.sess && sessDe(x.sess), cl = s ? s.data.client : x.data.client;
+        return h('div', { class: 'ls ls2', style: { borderLeftColor: s ? coulSession(s) : '#94A3BF' }, onclick: () => ficheLogi(x) },
+          h('div', { class: 'dt' }, s ? dCourt(s.debut) : x.data.date ? dCourt(x.data.date) : '—', h('small', {}, x.data.cat || '')), logo(cl || x.data.prestataire),
+          h('div', { class: 'ti' }, h('div', {}, h('b', {}, cl || x.data.designation || '—'), s ? ' · ' + (s.data.titre || '') : x.data.formation ? ' · ' + x.data.formation : ''), h('div', { class: 'sous-t' }, [x.data.prestataire, x.data.ville].filter(Boolean).join(' · '))),
+          h('div', { class: 'fo' }, ['hotel', 'vol', 'four'].filter(k => x.data[k] === 'Oui').map(k => LIB_L[k]).join(' · ')),
+          h('div', { class: 'et' }, x.data.statut ? h('span', { class: 'etat ' + (/pay|régl|ok|fait|confirm/i.test(x.data.statut) ? 'vert' : 'bleu') }, x.data.statut) : null)); }))] : [h('p', { class: 'vide' }, 'Aucune fiche.')]));
     };
     q.addEventListener('input', maj);
-    ajout(c, h('div', { class: 'bloc' }, h('h2', {}, 'Logistique'), h('div', { class: 'outils' }, q), zone)); maj();
+    ajout(c, h('div', { class: 'bloc' }, h('div', { class: 'outils' }, q), zone)); maj();
   }
-  function ficheLogi(x, titreSess) {
-    const c = vider($('p-corps'));
-    ajout(c, h('h2', {}, x.sess ? titreSess(x.sess) : (x.data.designation || x.id)),
-      h('dl', { class: 'champs' }, Object.entries(x.data).filter(([k, v]) => LIB_L[k] && v !== '' && v != null && typeof v !== 'object')
-        .map(([k, v]) => [h('dt', {}, LIB_L[k]), h('dd', {}, String(v))])),
-      x.sess ? h('button', { class: 'btn', onclick: () => ficheSession(x.sess) }, 'Ouvrir la session (et y laisser une remarque)') : null);
-    $('voile').hidden = false;
+  function ficheLogi(x) {
+    const c = vider($('p-corps')), s = x.sess && E.sessions.find(z => z.id === x.sess);
+    ajout(c, h('div', { class: 'tete-fiche' }, logo(s ? s.data.client : x.data.client), h('div', {}, h('small', {}, 'Logistique'), h('h2', {}, s ? (s.data.client || '') + ' · ' + (s.data.titre || '') : (x.data.designation || x.id)))),
+      h('dl', { class: 'champs' }, Object.entries(x.data).filter(([k, v]) => LIB_L[k] && v !== '' && v != null && typeof v !== 'object').map(([k, v]) => [h('dt', {}, LIB_L[k]), h('dd', {}, String(v))])),
+      s ? h('button', { class: 'btn', onclick: () => ficheSession(s.id) }, 'Ouvrir la session (et y laisser une remarque)') : null);
+    ouvrirPanneau();
   }
 
   // ---------- Rapports des intervenants ----------
   async function vRapports(c) {
-    if (!E.rapports) { ajout(c, h('p', { class: 'vide' }, 'Chargement…')); E.rapports = await api('rapports?select=*&order=created_at.desc&limit=200'); return aller('rapports'); }
-    const L = E.rapports;
-    ajout(c, h('div', { class: 'bloc' }, h('h2', {}, 'Rapports des intervenants'),
-      h('p', { class: 's' }, L.length + ' rapport(s) reçu(s), du plus récent au plus ancien.'),
-      L.length ? h('div', { class: 'liste' }, L.map(r => h('div', { class: 'ligne', onclick: () => ficheRapport(r) },
-        h('div', { class: 'corps' }, h('div', { class: 't' }, r.formation || r.session), h('div', { class: 's' }, [r.client, r.formateur, 'reçu le ' + dateFr(r.created_at, true)].filter(Boolean).join(' · ')))))) :
-        h('p', { class: 'vide' }, 'Aucun rapport pour le moment.')));
+    if (!E.rapports) { ajout(c, h('p', { class: 'vide' }, 'Chargement…')); E.rapports = await api('rapports?select=*&order=created_at.desc&limit=200'); return aller('rapports', !E.pile.length); }
+    const L = E.rapports, aj = auj();
+    const attendus = E.sessions.filter(s => s.esp === 'fc' && !exclue(s) && s.data.form !== 'N/A' && !s.data.rprecu && (s.fin || s.debut) <= aj && (s.data.rpenv || (s.fin || s.debut) >= ajoutJours(aj, -21)))
+      .sort((x, y) => (x.fin || x.debut).localeCompare(y.fin || y.debut));
+    const prochains = E.sessions.filter(s => s.esp === 'fc' && !exclue(s) && s.data.form !== 'N/A' && (s.fin || s.debut) > aj && (s.fin || s.debut) <= ajoutJours(aj, 7));
+    const mois = L.filter(r => String(r.created_at).slice(0, 7) === aj.slice(0, 7)).length;
+    entete(c, 'Rapports post-formation', 'Les rapports à chaud des intervenants : reçus, attendus et à venir. Le lien part automatiquement le dernier jour de la session ; relancez l\'intervenant si le rapport tarde.', 'Qualité');
+    ajout(c, h('div', { class: 'kpis' }, kpi(L.length, 'rapports reçus au total', null), kpi(mois, 'reçus ce mois-ci', null, 'ok'),
+      kpi(attendus.length, 'rapports attendus', () => document.getElementById('b-att') && document.getElementById('b-att').scrollIntoView({ behavior: 'smooth' }), attendus.length ? 'urgent' : 'ok'),
+      kpi(prochains.length, 'sessions qui finissent dans les 7 jours', null)));
+    const ligneAtt = s => { const r = D(s), retard = ecart(s.fin || s.debut) < -2;
+      return h('div', { class: 'ls ls2', style: { borderLeftColor: coulSession(s) }, onclick: () => ficheSession(s.id) },
+        h('div', { class: 'dt' }, dCourt(s.fin || s.debut), h('small', {}, 'fin de session')), logo(s.data.client),
+        h('div', { class: 'ti' }, h('div', {}, h('b', {}, s.data.client || '—'), ' · ', s.data.titre || s.id), h('div', { class: 'sous-t' }, r.R.rp.txt)),
+        h('div', { class: 'fo' }, s.data.formateur ? '👤 ' + s.data.formateur : 'intervenant à renseigner'),
+        h('div', { class: 'et' }, h('span', { class: 'etat ' + (retard ? 'rouge' : 'orange') }, h('i'), retard ? 'À relancer' : 'Attendu', h('small', {}, ' ' + jx(ecart(s.fin || s.debut)))))); };
+    ajout(c, h('div', { class: 'bloc', id: 'b-att' }, h('div', { class: 'bloc-titre' }, h('h3', {}, 'Rapports attendus', h('span', { class: 'nb' }, attendus.length))),
+      attendus.length ? h('div', { class: 'tab-sessions' }, attendus.map(ligneAtt)) : h('p', { class: 'vide-ok' }, '✓ Aucun rapport en attente.')));
+    if (prochains.length) ajout(c, h('div', { class: 'bloc' }, h('div', { class: 'bloc-titre' }, h('h3', {}, 'À venir (lien envoyé le dernier jour)', h('span', { class: 'nb' }, prochains.length))), tableSessions(prochains)));
+    ajout(c, h('div', { class: 'bloc' }, h('div', { class: 'bloc-titre' }, h('h3', {}, 'Rapports reçus', h('span', { class: 'nb' }, L.length))), L.length ? h('div', { class: 'tab-sessions' }, L.map(r => h('div', { class: 'ls ls2', onclick: () => ficheRapport(r) },
+      h('div', { class: 'dt' }, dCourt(r.created_at), h('small', {}, 'reçu')), logo(r.client),
+      h('div', { class: 'ti' }, h('div', {}, h('b', {}, r.client || '—'), ' · ', r.formation || r.session || ''), h('div', { class: 'sous-t' }, [r.atteinte ? 'Objectifs : ' + r.atteinte : '', r.qcm ? 'QCM : ' + r.qcm : ''].filter(Boolean).join(' · ') || r.session || '')),
+      h('div', { class: 'fo' }, r.formateur ? '👤 ' + r.formateur : ''), h('div', { class: 'et' }, h('span', { class: 'etat vert' }, '✓ Reçu'))))) :
+      h('p', { class: 'vide' }, 'Aucun rapport pour le moment.')));
+  }
+
+  // ---------- Évaluations à chaud (taux de satisfaction = moyenne des 5 critères sur 5, ramenée en %) ----------
+  const CRIT = [['q1', 'Appréciation globale de la formation'], ['q2', 'Réponse à vos attentes'], ['q3', 'Pédagogie de l\'animateur'], ['q4', 'Exemples utilisés'], ['q5', 'Interaction et participation']];
+  const NOTE_C = { 5: '#072F61', 4: '#1F5FA8', 3: '#38B6FF', 2: '#D07A00', 1: '#D63A2F' };
+  const fr1 = n => n.toFixed(1).replace('.', ',');
+  function statsEval(L) {
+    const crit = CRIT.map(([k, l]) => { const v = L.map(r => +r[k]).filter(n => n >= 1 && n <= 5); return { k, l, moy: v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0, nb: [5, 4, 3, 2, 1].map(n => [n, v.filter(x => x === n).length]) }; });
+    const ok = crit.filter(x => x.moy), moy = ok.length ? ok.reduce((a, b) => a + b.moy, 0) / ok.length : 0;
+    return { n: L.length, moy, taux: Math.round(moy / 5 * 100), crit };
+  }
+  function groupesEval() {
+    const G = {};
+    for (const r of E.evals || []) (G[r.session || '?'] = G[r.session || '?'] || []).push(r);
+    return Object.entries(G).map(([sid, L]) => ({ sid, L, s: E.sessions.find(x => x.id === sid), st: statsEval(L), der: L[0].created_at })).sort((x, y) => String(y.der).localeCompare(String(x.der)));
+  }
+  async function vEvaluations(c) {
+    if (!E.evals) { ajout(c, h('p', { class: 'vide' }, 'Chargement…')); E.evals = await api('evaluations?select=*&order=created_at.desc&limit=2000'); return aller('evaluations', !E.pile.length); }
+    const G = groupesEval(), tot = statsEval(E.evals);
+    entete(c, 'Évaluations à chaud', 'Une tuile par session, avec le logo du partenaire. Taux de satisfaction = moyenne des cinq critères sur 5, ramenée en pourcentage. Cliquez pour voir le détail et les commentaires.', 'Qualité');
+    ajout(c, h('div', { class: 'kpis' }, kpi(G.length, 'sessions évaluées', null), kpi(tot.n, 'réponses d\'apprenants', null), kpi(tot.n ? fr1(tot.moy) + ' / 5' : '—', 'note moyenne', null, 'ok'), kpi(tot.n ? tot.taux + ' %' : '—', 'taux de satisfaction', null, 'ok')));
+    ajout(c, h('div', { class: 'tuiles-eval' }, G.length ? G.map(g => { const d = g.L[0];
+      return h('div', { class: 'tuile-eval', onclick: () => ficheEval(g.sid) }, h('div', { class: 'te-logo' }, logo(d.client)),
+        h('div', { class: 'te-txt' }, h('b', {}, d.client || '—'), h('small', {}, d.formation || g.sid), h('small', {}, (d.formateur ? '👤 ' + d.formateur + ' · ' : '') + dateFr(g.der))),
+        h('div', { class: 'te-chiffres' }, h('span', { class: 'etat ' + (g.st.taux >= 80 ? 'vert' : g.st.taux >= 60 ? 'orange' : 'rouge') }, g.st.taux + ' %'), h('small', {}, fr1(g.st.moy) + ' / 5 · ' + g.st.n + ' rép.'))); }) : h('p', { class: 'vide' }, 'Aucune évaluation pour le moment.')));
+  }
+  function ficheEval(sid) {
+    if (!E.evals) return;
+    const L = (E.evals || []).filter(r => (r.session || '?') === sid); if (!L.length) return;
+    const st = statsEval(L), d = L[0], s = E.sessions.find(x => x.id === sid), c = vider($('p-corps'));
+    const nbApp = s && parseInt(s.data.nbapp, 10) > 0 ? parseInt(s.data.nbapp, 10) : 0;
+    ajout(c, h('div', { class: 'tete-fiche' }, logo(d.client), h('div', {}, h('small', {}, [d.client, d.dates, d.formateur].filter(Boolean).join(' · ')), h('h2', {}, d.formation || sid))),
+      h('div', { class: 'kpis' }, h('div', { class: 'kpi' }, h('b', {}, st.n + (nbApp ? ' / ' + nbApp : '')), h('span', {}, 'réponses')), h('div', { class: 'kpi' }, h('b', {}, fr1(st.moy)), h('span', {}, 'note moyenne / 5')),
+        h('div', { class: 'kpi ok' }, h('b', {}, st.taux + ' %'), h('span', {}, 'taux de satisfaction'))),
+      h('h3', {}, 'Les cinq critères'),
+      st.crit.map(x => h('div', { class: 'crit' }, h('div', { class: 'crit-t' }, h('span', {}, x.l), h('b', {}, x.moy ? fr1(x.moy) : '—')),
+        h('div', { class: 'barre' }, x.nb.filter(([, n]) => n).map(([note, n]) => h('span', { style: { flex: String(n), background: NOTE_C[note] }, title: 'note ' + note }, n))))),
+      h('div', { class: 'legende' }, [5, 4, 3, 2, 1].map(n => h('span', {}, h('i', { style: { background: NOTE_C[n] } }), 'note ' + n))));
+    const bloc = (titre, k) => { const T = L.map(r => String(r[k] || '').trim()).filter(t => t && !/^(ras|rien|néant|neant|-|\.)$/i.test(t));
+      return h('div', {}, h('h3', { style: { marginTop: '16px' } }, titre, h('span', { class: 'nb' }, T.length)), T.length ? T.map(t => h('div', { class: 'histo' }, t)) : h('p', { class: 'vide' }, 'Aucun.')); };
+    ajout(c, bloc('Suggestions d\'amélioration', 'suggestions'), bloc('Formations souhaitées', 'souhaits'), bloc('Commentaires', 'commentaires'),
+      s ? h('button', { class: 'btn', style: { marginTop: '14px' }, onclick: () => ficheSession(s.id) }, 'Ouvrir la fiche session') : null);
+    ouvrirPanneau();
   }
   function ficheRapport(r) {
     const c = vider($('p-corps'));
-    const ch = [['Session', r.session], ['Client', r.client], ['Intervenant', r.formateur], ['Dates', [r.date_debut, r.date_fin].filter(Boolean).join(' → ') || r.dates_prevues],
+    const ch = [['Session', r.session], ['Intervenant', r.formateur], ['Dates', [r.date_debut, r.date_fin].filter(Boolean).join(' → ') || r.dates_prevues],
       ['Objectifs', r.objectifs], ['Atteinte des objectifs', r.atteinte], ['Ateliers', r.ateliers], ['Approche', r.approche], ['Outils', r.outils],
       ['QCM', [r.qcm, r.qcm_detail].filter(Boolean).join(' · ')], ['Commentaires', r.commentaires], ['Recommandations', r.recommandations]];
-    ajout(c, h('h2', {}, r.formation || 'Rapport'), h('p', { class: 's' }, 'Reçu le ' + dateFr(r.created_at, true)),
+    ajout(c, h('div', { class: 'tete-fiche' }, logo(r.client), h('div', {}, h('small', {}, (r.client || '') + ' · reçu le ' + dateFr(r.created_at, true)), h('h2', {}, r.formation || 'Rapport'))),
       h('dl', { class: 'champs' }, ch.filter(x => x[1]).map(([k, v]) => [h('dt', {}, k), h('dd', {}, String(v))])));
-    $('voile').hidden = false;
+    ouvrirPanneau();
   }
 
   // ---------- Mot de passe ----------
@@ -371,14 +778,16 @@
         const t = await valide();
         const r = await fetch(C.url + '/auth/v1/user', { method: 'PUT', headers: enTetes(t), body: JSON.stringify({ password: m1.value }) });
         if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.msg || j.message || 'refusé'); }
-        $('voile').hidden = true; toast('Mot de passe changé.');
+        fermerPanneau(); toast('Mot de passe changé.');
       } catch (e) { msg.textContent = 'Échec : ' + e.message; b.disabled = false; }
     } }, 'Enregistrer');
     ajout(c, h('h2', {}, 'Changer mon mot de passe'), h('label', {}, 'Nouveau mot de passe (10 caractères minimum)', m1), h('label', {}, 'Confirmer', m2), b, msg);
-    $('voile').hidden = false;
+    ouvrirPanneau();
   }
 
   // ---------- Événements ----------
+  function ouvrirPanneau() { $('voile').hidden = false; $('p-corps').parentNode.scrollTop = 0; }
+  function fermerPanneau() { $('voile').hidden = true; }
   $('f-connexion').addEventListener('submit', async e => {
     e.preventDefault();
     const b = $('c-btn'); b.disabled = true; $('c-msg').textContent = '';
@@ -388,13 +797,21 @@
   });
   $('b-deco').addEventListener('click', async () => {
     try { const t = await valide(); await fetch(C.url + '/auth/v1/logout', { method: 'POST', headers: enTetes(t) }); } catch (e) {}
-    garder(null); location.hash = ''; afficherConnexion('Vous êtes déconnecté(e).');
+    garder(null); E.profil = null; E.vue = null; location.hash = ''; afficherConnexion('Vous êtes déconnecté(e).');
   });
   $('b-mdp').addEventListener('click', fenetreMdp);
-  $('p-fermer').addEventListener('click', () => $('voile').hidden = true);
-  $('voile').addEventListener('click', e => { if (e.target === $('voile')) $('voile').hidden = true; });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') $('voile').hidden = true; });
-  // Rafraîchissement discret toutes les 5 minutes si la page reste ouverte
-  setInterval(async () => { if (E.profil && document.visibilityState === 'visible' && $('voile').hidden) { try { await charger(); E.rep = null; E.logi = null; E.rapports = null; aller(E.vue); } catch (e) {} } }, 300000);
+  $('b-theme').addEventListener('click', () => theme(document.documentElement.classList.contains('sombre') ? 'clair' : 'sombre'));
+  $('b-notif').addEventListener('click', ouvrirNotifications);
+  $('b-notif-m').addEventListener('click', ouvrirNotifications);
+  $('b-menu').addEventListener('click', () => $('ecran-portail').classList.toggle('menu-ouvert'));
+  $('p-fermer').addEventListener('click', fermerPanneau);
+  $('voile').addEventListener('click', e => { if (e.target === $('voile')) fermerPanneau(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') fermerPanneau(); });
+  // Rafraîchissement discret toutes les 5 minutes si la page reste ouverte (avec avis s'il y a du nouveau)
+  setInterval(async () => {
+    if (!E.profil || document.visibilityState !== 'visible' || !$('voile').hidden) return;
+    const avant = nouveautes().length;
+    try { await charger(); E.rep = null; E.logi = null; aller(E.vue, !E.pile.length); const n = nouveautes().length - avant; if (n > 0) toast('🔔 ' + n + ' nouveauté(s) : ouvrez les notifications.'); } catch (e) {}
+  }, 300000);
   demarrer();
 })();
