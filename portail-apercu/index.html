@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src https://kmjmmyymmkczlaauyzlx.supabase.co; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>EVIDENCIA · Portail équipe</title>
+<link rel="icon" href="icone.png">
+<link rel="stylesheet" href="portail.css?v=3">
+</head>
+<body>
+<div id="app">
+  <section id="ecran-connexion" class="connexion" hidden>
+    <div class="carte-connexion">
+      <div class="bandeau-logo"><img src="logo.png" alt="EVIDENCIA" class="logo-connexion"><span>Suivi des formations</span></div>
+      <h1>Portail équipe</h1>
+      <p class="sous">Formation continue · MBA Corporate</p>
+      <form id="f-connexion" autocomplete="on" novalidate>
+        <label>Adresse e-mail<input id="c-email" type="email" autocomplete="username" required></label>
+        <label>Mot de passe<input id="c-mdp" type="password" autocomplete="current-password" required></label>
+        <button type="submit" class="btn btn-plein" id="c-btn">Se connecter</button>
+        <p id="c-msg" class="msg" role="alert"></p>
+      </form>
+      <p class="aide">Mot de passe oublié ? Demandez-le à la direction.</p>
+    </div>
+  </section>
+
+  <section id="ecran-portail" class="portail" hidden>
+    <aside class="lateral">
+      <div class="marque"><img src="logo.png" alt="EVIDENCIA"><span>Suivi des formations</span></div>
+      <div id="etat-synchro" class="etat-synchro"></div>
+      <div id="moi" class="moi-carte"></div>
+      <button class="cloche" id="b-notif"><span>🔔 Notifications</span><span id="nb-notif" class="compteur">0</span></button>
+      <nav id="menu" class="menu"></nav>
+      <div class="bas-lateral">
+        <button id="b-theme">◐ Mode clair / sombre</button>
+        <button id="b-mdp">🔑 Mot de passe</button>
+        <button id="b-deco">⎋ Déconnexion</button>
+      </div>
+    </aside>
+    <div class="principal">
+      <div class="barre-mobile">
+        <button id="b-menu" aria-label="Menu">☰</button>
+        <img src="logo.png" alt="EVIDENCIA"><span class="esp"></span>
+        <button id="b-notif-m" class="cl" aria-label="Notifications">🔔<span id="nb-notif-m" class="compteur rouge" hidden>0</span></button>
+      </div>
+      <main id="contenu" class="contenu"></main>
+      <footer class="pied">EVIDENCIA · Portail équipe · les données viennent de l'application et sont mises à jour toutes les heures</footer>
+    </div>
+  </section>
+
+  <div id="voile" class="voile" hidden>
+    <div class="panneau" role="dialog" aria-modal="true">
+      <button class="fermer" id="p-fermer" aria-label="Fermer">×</button>
+      <div id="p-corps"></div>
+    </div>
+  </div>
+  <div id="toast" class="toast" hidden></div>
+</div>
+<script src="config.js?v=3"></script>
+<script src="portail.js?v=3"></script>
+</body>
+</html>
