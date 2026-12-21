@@ -372,3 +372,7 @@ tr.dpdone td{background:rgba(14,159,110,.05)}tr.dplate td{background:rgba(214,58
 .estab td.es.ok b{color:var(--vert)}.estab td.es.ko b,.estab td.es.late b{color:var(--rouge)}.estab td.es.go b{color:var(--gauloise)}.estab td.es.na{color:var(--gris)}
 .at-tab td{vertical-align:middle}.at-tab td.at-c,.at-tab th{text-align:center}.at-tab td:nth-child(2){text-align:left}.at-tab tr.rouge td{background:rgba(214,58,47,.05)}
 .at-tab tr.at-ap td{background:var(--fond,#f4f7fb)}
+/* v10 : groupes du menu (Mon espace / École / Direction) */
+.menu .grp{font-size:.68rem;font-weight:900;letter-spacing:.06em;text-transform:uppercase;color:#9FD8FF;margin:14px 10px 4px;padding-top:10px;border-top:1px solid rgba(255,255,255,.12)}
+.menu .grp:first-child{border-top:0;margin-top:2px;padding-top:0}
+.alerte.bleu{background:#EAF6FF;border-left:4px solid #38B6FF}

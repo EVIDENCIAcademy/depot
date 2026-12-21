@@ -14,8 +14,8 @@
   const MOIS_L = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
   // Menu : [clé, libellé, icône, module requis]
   const MENU = [
-    ['journee', 'Ma journée', '🏠', 'journee'], ['sessions', 'Sessions', '📚', 'sessions'], ['documents', 'Suivi des documents', '📨', 'documents'],
-    ['planning', 'Planning', '🗓️', 'planning'], ['taches', 'Mes tâches', '✅', 'taches'], ['messages', 'Messagerie', '💬', '*'], ['equipe', 'Tâches de l\'équipe', '👥', 'equipe'],
+    ['journee', 'Ma journée', '🏠', 'journee'], ['monplanning', 'Mon planning', '📅', 'planning'], ['taches', 'Mes tâches', '✅', 'taches'], ['messages', 'Messagerie', '💬', '*'],
+    ['sessions', 'Programme commun', '📚', 'sessions'], ['planning', 'Planning commun', '🗓️', 'planning'], ['documents', 'Suivi des documents', '📨', 'documents'], ['equipe', 'Tâches de l\'équipe', '👥', 'equipe'],
     ['logistique', 'Logistique', '✈️', 'logistique'], ['rapports', 'Rapports post-formation', '📝', 'rapports'], ['evaluations', 'Évaluations à chaud', '⭐', 'evaluations'], ['dossiers', 'Dossiers post-formation', '🗂️', 'dossiers'], ['envois', 'Envois de la semaine', '📤', 'envois'], ['attestations', 'Attestations', '🎓', 'attestations'], ['repertoire', 'Répertoire', '📇', 'repertoire']];
   // Code couleur de l'application (option B) : collaborateurs et portefeuilles
   const EQUIPE = {
@@ -112,6 +112,7 @@
   const cleVu = () => 'evp-vu-' + E.profil.cle;
   // Périmètre du poste (sessions où l'on agit) ; le planning, lui, montre l'agenda complet
   const dansPerim = s => (E.profil.scope === 'tout' || s.esp === E.profil.scope) && (!E.profil.pf || s.pf === E.profil.pf);
+  const dansEcole = s => E.profil.scope === 'tout' || s.esp === E.profil.scope; // v10 : programme commun de l'école
   const sessionDe = id => E.tout.find(x => x.id === id) || E.sessions.find(x => x.id === id);
   const coupure = () => E.lus.get('tout') || localStorage.getItem(cleVu()) || new Date(Date.now() - 7 * 864e5).toISOString();
   const nomComplet = cle => cle === 'tous' ? 'toute l\'équipe' : EQUIPE[cle] ? EQUIPE[cle][0] : cle;
@@ -120,10 +121,10 @@
     const [p] = await api('p_profils?select=cle,nom,email,pf,scope,modules');
     if (!p) { garder(null); afficherConnexion("Votre compte n'est pas encore activé. Contactez la direction."); return false; }
     E.profil = p;
-    if (!E.filtres.pf) E.filtres.pf = p.pf ? 'moi' : 'tous';
+    if (!E.filtres.pf) E.filtres.pf = 'tous'; if (!E.filtres.pfj) E.filtres.pfj = p.pf ? 'moi' : 'tous';
     const att = [];
     att.push(api('p_sync?select=dernier,details').then(r => E.sync = r[0] || null));
-    if (a('sessions') || a('journee') || a('planning')) att.push(api('p_sessions?select=id,esp,pf,debut,fin,data&order=debut.asc').then(r => { E.tout = r; E.sessions = r.filter(dansPerim); }));
+    if (a('sessions') || a('journee') || a('planning')) att.push(api('p_sessions?select=id,esp,pf,debut,fin,data&order=debut.asc').then(r => { E.tout = r.filter(dansEcole); E.sessions = E.tout; }));
     att.push(chargerEchanges());
     if (a('taches') || a('journee') || a('equipe')) att.push(api('p_taches?select=id,pour,data').then(r => E.taches = r));
     att.push(api('p_retours?select=id,type,cible,texte,cree,traite,resultat&order=id.desc&limit=300').then(r => E.retours = r));
@@ -271,8 +272,9 @@
     $('ecran-connexion').hidden = true; $('ecran-portail').hidden = false;
     const eq = EQUIPE[E.profil.cle] || [E.profil.nom, '#7281A4', ''];
     vider($('moi')).append(avatar(E.profil.cle), h('div', {}, h('b', {}, E.profil.nom), h('small', {}, eq[2] + (monPf() ? ' · portefeuille ' + monPf() : ''))));
-    const voulu = (location.hash || '').slice(1);
+    const voulu = (location.hash || '').slice(1), sid = /^s-/.test(voulu) ? voulu.slice(2) : '';
     aller(visible(voulu) ? voulu : MENU.map(m => m[0]).find(visible) || 'journee', true);
+    if (sid && sessionDe(sid)) ficheSession(sid);
   }
   function lateral() {
     cacheDocs.clear();
@@ -293,12 +295,13 @@
     document.title = (nv + rouges ? '(' + (nv + rouges) + ') ' : '') + 'EVIDENCIA · Portail équipe';
     const ouv = mesTaches().filter(t => !['fait', 'confirme'].includes(t.data.st)), retard = ouv.some(t => ecart(t.data.ech) < 0);
     const docTodo = filtrerPf(E.sessions, monPf() ? 'moi' : 'tous').filter(x => !exclue(x) && x.debut <= ajoutJours(auj(), 14) && (x.fin || x.debut) >= ajoutJours(auj(), -7) && D(x).todo).length;
-    const cpt = { journee: [al.length, rouges ? 'rouge' : ''], taches: [ouv.length, retard ? 'rouge' : ''], documents: [docTodo, docTodo ? 'rouge' : ''], planning: [conflits().size, 'rouge'],
+    const cpt = { journee: [al.length, rouges ? 'rouge' : ''], taches: [ouv.length, retard ? 'rouge' : ''], documents: [docTodo, docTodo ? 'rouge' : ''], planning: [conflits().size, 'rouge'], monplanning: [mesSessions().filter(s => (s.fin || s.debut) >= auj() && s.debut <= ajoutJours(auj(), 7) && D(s).todo).length, 'orange'],
       rapports: [nvx.filter(n => n.nid.startsWith('rap:')).length, 'orange'], evaluations: [nvx.filter(n => n.nid.startsWith('ev:')).length, 'orange'],
       messages: [nvx.filter(n => n.nid.startsWith('msg:')).length, 'rouge'] };
     const menu = vider($('menu'));
+    const GR = { journee: '👤 Mon espace', sessions: E.profil.scope === 'mba' ? '🏫 École · MBA Corporate' : E.profil.scope === 'tout' ? '🏫 École · programme commun' : '🏫 École · Formation continue', equipe: '🔒 Direction' };
     for (const [v, lib, ico] of MENU) if (visible(v)) {
-      if (v === 'logistique' || v === 'rapports' && !a('logistique') || v === 'evaluations' && !a('logistique') && !a('rapports') || v === 'repertoire' && !a('logistique') && !a('rapports') && !a('evaluations')) menu.append(h('div', { class: 'sep' }));
+      if (GR[v]) menu.append(h('div', { class: 'grp' }, GR[v]));
       const c = cpt[v];
       menu.append(h('button', { 'data-v': v, class: E.vue === v ? 'actif' : null, onclick: () => aller(v) }, h('span', {}, h('span', { class: 'ico' }, ico), lib), c && c[0] ? h('span', { class: 'compteur ' + c[1] }, c[0]) : null));
     }
@@ -310,7 +313,7 @@
     $('ecran-portail').classList.remove('menu-ouvert');
     lateral();
     const c = vider($('contenu'));
-    ({ evaluations: vEvaluations, journee: vJournee, sessions: vSessions, documents: vDocuments, planning: vPlanning, taches: vTaches, messages: vMessages, equipe: vEquipe, repertoire: vRepertoire, logistique: vLogistique, rapports: vRapports, dossiers: vDossiers, envois: vEnvois, attestations: vAttestations }[v] || vJournee)(c);
+    ({ evaluations: vEvaluations, journee: vJournee, monplanning: vMonPlanning, sessions: vSessions, documents: vDocuments, planning: vPlanning, taches: vTaches, messages: vMessages, equipe: vEquipe, repertoire: vRepertoire, logistique: vLogistique, rapports: vRapports, dossiers: vDossiers, envois: vEnvois, attestations: vAttestations }[v] || vJournee)(c);
     window.scrollTo(0, 0);
   }
   function entete(c, titre, chapo, rubrique) {
@@ -341,8 +344,7 @@
   const tableSessions = L => L.length ? h('div', { class: 'tab-sessions' }, L.map(ligneSession)) : h('p', { class: 'vide' }, 'Aucune session.');
   function pucesPf(courant, liste, chg) {
     const p = E.profil, opts = [];
-    if (monPf()) return null; // accès par poste : un chargé de compte ne voit que son portefeuille
-    if (p.scope !== 'mba') opts.push(['tous', 'Tous', null], ['Sabrina', 'Sabrina', PF_COUL.Sabrina], ['Rahim', 'Rahim', PF_COUL.Rahim], ['hors', 'Hors portefeuille', PF_COUL.hors]);
+    if (p.scope !== 'mba') opts.push(['tous', 'Tous', null], ...(monPf() ? [['moi', 'Mon portefeuille', PF_COUL[monPf()]]] : []), ['Sabrina', 'Sabrina', PF_COUL.Sabrina], ['Rahim', 'Rahim', PF_COUL.Rahim], ['hors', 'Hors portefeuille', PF_COUL.hors]);
     if (p.scope === 'tout') opts.push(['mba', 'MBA Corporate', PF_COUL.mba]);
     if (opts.length < 2) return null;
     return h('div', { class: 'puces-filtre' }, h('span', { class: 'lib' }, 'Portefeuille'),
@@ -351,14 +353,14 @@
 
   // ---------- Ma journée ----------
   function vJournee(c) {
-    const p = E.profil, aj = auj(), h0 = new Date().getHours(), pf = E.filtres.pf;
+    const p = E.profil, aj = auj(), h0 = new Date().getHours(), pf = E.filtres.pfj;
     const base = E.sessions.filter(s => !exclue(s));
     const L = filtrerPf(base, pf), ajd = L.filter(enCours), sem = L.filter(s => s.debut > aj && s.debut <= ajoutJours(aj, 7));
     const al = alertes(), rouges = al.filter(x => x.niv === 'rouge');
     const ouv = mesTaches().filter(t => !['fait', 'confirme'].includes(t.data.st));
     const docTodo = L.filter(x => x.debut <= ajoutJours(aj, 14) && (x.fin || x.debut) >= ajoutJours(aj, -7) && D(x).todo).length;
     entete(c, (h0 < 18 ? 'Bonjour ' : 'Bonsoir ') + p.nom.split(' ')[0], 'ⓘ ' + JOURS_L[new Date().getDay()] + ' ' + dateFr(aj, true).replace(/^\S+ /, '') + ' · suivi des sessions de la formation continue depuis le 1er novembre et à venir · cliquez sur une ligne pour ouvrir la fiche.', 'Ma journée');
-    ajout(c, pucesPf(pf, base, v => { E.filtres.pf = v; aller('journee', true); }));
+    ajout(c, pucesPf(pf, base, v => { E.filtres.pfj = v; aller('journee', true); }));
     ajout(c, h('div', { class: 'kpis' },
       kpi(rouges.length, 'urgentes ou en retard', () => document.querySelector('.alertes') && document.querySelector('.alertes').scrollIntoView({ behavior: 'smooth' }), rouges.length ? 'urgent' : 'ok'),
       kpi(ajd.length, 'session(s) en cours aujourd\'hui', 'sessions'),
@@ -396,7 +398,7 @@
   function vSessions(c) {
     const f = E.filtres, base = E.sessions, aj = auj(), dl = new Date(aj + 'T12:00:00'), dim = ajoutJours(aj, -dl.getDay()), sam = ajoutJours(dim, 6);
     const L0 = filtrerPf(base, f.pf);
-    entete(c, 'Sessions', 'ⓘ ' + L0.filter(s => s.debut >= '2026-11-01' || (s.fin || s.debut) >= aj).length + ' session(s) · depuis le 1er novembre 2026 et à venir' + (monPf() ? ' · portefeuille ' + monPf() : '') + '. Le point de couleur indique le portefeuille.');
+    entete(c, 'Programme commun', 'ⓘ Toutes les sessions de l\'école, tous portefeuilles confondus : ' + L0.filter(s => s.debut >= '2026-11-01' || (s.fin || s.debut) >= aj).length + ' session(s) · depuis le 1er novembre 2026 et à venir' + '. Le point de couleur indique le portefeuille.');
     ajout(c, pucesPf(f.pf, base.filter(s => (s.fin || s.debut) >= aj), v => { f.pf = v; aller('sessions', !E.pile.length); }));
     bandeauPartenaires(c, L0, nom => { f.q = nom; f.per = 'toutes'; aller('sessions', !E.pile.length); });
     // Sessions prioritaires de la semaine
@@ -425,7 +427,7 @@
     E.majListe = v => { q.value = v; maj(); };
     for (const e of [q, per]) e.addEventListener('input', maj);
     ajout(c, h('div', { class: 'bloc', id: 'toutes' }, h('div', { class: 'bloc-titre' }, h('h2', {}, 'Toutes les sessions', compte), f.q ? h('button', { class: 'btn btn-petit', onclick: () => { f.q = ''; f.per = 'avenir'; aller('sessions', !E.pile.length); } }, '✕ ' + f.q) : null), h('div', { class: 'outils' }, q, per), zone,
-      h('div', { class: 'legende' }, [['Sabrina', PF_COUL.Sabrina], ['Rahim', PF_COUL.Rahim], ['Hors portefeuille', PF_COUL.hors], E.profil.scope !== 'fc' ? ['MBA Corporate', PF_COUL.mba] : null].filter(Boolean).map(([l, col]) => h('span', {}, h('i', { style: { background: col } }), l)))));
+      h('div', { class: 'legende' }, (E.profil.scope === 'mba' ? [['MBA Corporate', PF_COUL.mba]] : [['Sabrina', PF_COUL.Sabrina], ['Rahim', PF_COUL.Rahim], ['Hors portefeuille', PF_COUL.hors], E.profil.scope !== 'fc' ? ['MBA Corporate', PF_COUL.mba] : null]).filter(Boolean).map(([l, col]) => h('span', {}, h('i', { style: { background: col } }), l)))));
     maj();
     if (f.q) setTimeout(() => { const z = document.getElementById('toutes'); if (z) z.scrollIntoView({ behavior: 'smooth' }); }, 50);
   }
@@ -508,6 +510,7 @@
     ajout(c, h('div', { class: 'tete-fiche' }, logo(d.client), h('div', {}, h('small', {}, d.client || ''), h('h2', {}, d.titre || s.id))),
       h('div', { class: 'puces' }, h('span', { class: 'etat', style: { background: coulSession(s), color: '#fff' } }, s.esp === 'mba' ? 'MBA Corporate' : s.pf ? 'Portefeuille ' + s.pf : 'Hors portefeuille'), puce(s), d.statut ? h('span', { class: 'etat gris' }, d.statut) : null,
         h('button', { class: 'btn btn-petit', onclick: () => { E.fil = { a: 'tous', sess: s.id }; fermerPanneau(); aller('messages'); } }, '💬 Écrire à l\'équipe sur cette session')));
+    if (!peut) ajout(c, h('div', { class: 'alerte bleu' }, h('span', { class: 'pic' }, '👁'), h('div', { class: 'txt' }, h('b', {}, 'Consultation : session ' + (s.pf ? 'du portefeuille de ' + s.pf : 'hors de votre portefeuille')), h('small', {}, 'Vous voyez tout (documents, rapports, évaluations, présence) pour assurer la continuité. Les cases et les renvois restent au chargé de compte ; en cas d\'absence, la direction vous confie la session par une tâche.'))));
     ajout(c, blocEtapes(s));
     const renv = ['j7', 'fp', 'ev', 'rp'];
     ajout(c, h('h3', { style: { marginTop: '18px' } }, '📨 Documents et envois', h('span', { class: 'nb' }, r.faits + '/' + r.total)),
@@ -611,16 +614,32 @@
   }
 
   // ---------- Planning ----------
-  function vPlanning(c) {
+  // v10 : « Mon planning » = mes sessions (mon portefeuille, mes tâches, mes actions de poste) + mes échéances
+  function mesSessions() {
+    const ids = new Set(mesTaches().filter(t => !['fait', 'confirme'].includes(t.data.st) && t.data.sess).map(t => t.data.sess)), lim = ETAPES_POSTE[E.profil.cle];
+    return E.sessions.filter(s => !exclue(s) && (ids.has(s.id) || (monPf() ? s.pf === monPf() : dansPerim(s) && (!lim || lim.some(k => !faitEtape(k, valEtape(s, k).v) && valEtape(s, k).v !== 'N/A') && (s.fin || s.debut) <= auj() || !lim))));
+  }
+  function vMonPlanning(c) {
+    const aj = auj(), M = mesSessions(), avenir = M.filter(s => (s.fin || s.debut) >= aj), ech = mesTaches().filter(t => !['fait', 'confirme'].includes(t.data.st) && t.data.ech).sort((x, y) => String(x.data.ech).localeCompare(y.data.ech));
+    entete(c, 'Mon planning', 'ⓘ ' + (monPf() ? 'Les sessions de votre portefeuille (' + monPf() + ')' : ETAPES_POSTE[E.profil.cle] ? 'Les sessions où il vous reste une action (présence, rapport, attestations)' : 'Les sessions dont vous assurez le suivi') + ', celles liées à vos tâches, et vos échéances. L\'agenda de toute l\'école est dans « Planning commun ».', 'Mon espace');
+    ajout(c, h('div', { class: 'kpis' }, kpi(avenir.filter(enCours).length, 'en cours'), kpi(avenir.filter(s => s.debut > aj && s.debut <= ajoutJours(aj, 7)).length, 'dans les 7 jours'), kpi(avenir.filter(s => D(s).todo).length, 'avec des éléments manquants', null, avenir.some(s => D(s).todo) ? 'rouge' : ''), kpi(ech.length, 'échéance(s) de tâches', 'taches')));
+    E.planListe = M; vPlanning(c, true); E.planListe = null;
+    ajout(c, h('div', { class: 'bloc' }, h('div', { class: 'bloc-titre' }, h('h2', {}, '📌 Mes prochaines échéances')),
+      ech.length ? h('div', { class: 'tab-sessions' }, ech.slice(0, 15).map(t => { const s = t.data.sess && sessionDe(t.data.sess), n = ecart(t.data.ech);
+        return h('div', { class: 'ls', style: { borderLeftColor: n < 0 ? '#D63A2F' : '#38B6FF' }, onclick: () => s ? ficheSession(s.id) : aller('taches') }, h('div', { class: 'dt' }, dateFr(t.data.ech), h('small', {}, n < 0 ? 'en retard' : n === 0 ? 'aujourd\'hui' : 'dans ' + n + ' j')), h('div', { class: 'ti' }, h('div', { class: 'titre-s' }, '✅ ' + (t.data.titre || t.id)), h('div', { class: 'sous-t' }, s ? (s.data.client || '') + ' · ' + (s.data.titre || '') : 'Tâche')), h('div', { class: 'et' }), h('div', { class: 'prog' })); }))
+        : h('p', { class: 'vide' }, 'Aucune échéance en cours.')),
+      h('div', { class: 'bloc' }, h('div', { class: 'bloc-titre' }, h('h2', {}, '📚 Mes sessions en cours et à venir'), h('span', { class: 'nb' }, avenir.length)), tableSessions(avenir)));
+  }
+  function vPlanning(c, mien) {
     const now = new Date(); if (!E.mois) E.mois = [now.getFullYear(), now.getMonth()];
     const [an, mo] = E.mois, prem = new Date(an, mo, 1), nb = new Date(an, mo + 1, 0).getDate();
     const iso = j => an + '-' + String(mo + 1).padStart(2, '0') + '-' + String(j).padStart(2, '0');
-    const pl = E.filtres.plan || 'tous', T0 = E.tout.filter(s => !exclue(s) && (s.fin || s.debut) >= iso(1) && s.debut <= iso(nb)), L = filtrerPf(T0, pl);
+    const pl = mien ? 'tous' : E.filtres.plan || 'tous', T0 = (mien ? E.planListe : E.tout).filter(s => !exclue(s) && (s.fin || s.debut) >= iso(1) && s.debut <= iso(nb)), L = filtrerPf(T0, pl);
     const conflit = new Set();
     for (const x of L) for (const y of L) if (x !== y && x.data.formateur && nrm(x.data.formateur) === nrm(y.data.formateur) && x.debut <= (y.fin || y.debut) && y.debut <= (x.fin || x.debut)) conflit.add(x.id);
-    entete(c, 'Planning · ' + MOIS_L[mo] + ' ' + an, 'Agenda complet de l\'équipe, ou par portefeuille client. Chaque session porte le logo du partenaire et la couleur de son portefeuille. En rouge : le même intervenant est prévu sur deux sessions en même temps.');
-    const oP = [['tous', 'Agenda complet', null], ...(monPf() ? [['moi', 'Mon portefeuille', PF_COUL[monPf()]]] : []), ['Sabrina', 'Sabrina', PF_COUL.Sabrina], ['Rahim', 'Rahim', PF_COUL.Rahim], ['hors', 'Hors portefeuille', PF_COUL.hors], ['mba', 'MBA Corporate', PF_COUL.mba]];
-    ajout(c, h('div', { class: 'puces-filtre' }, h('span', { class: 'lib' }, 'Agenda'), oP.map(([v, l, col]) => h('button', { class: 'chip' + (pl === v ? ' actif' : ''), onclick: () => { E.filtres.plan = v; aller('planning', !E.pile.length); } }, col ? h('span', { class: 'pt', style: { background: col } }) : null, l, h('small', {}, filtrerPf(T0, v).length)))));
+    if (!mien) entete(c, 'Planning commun · ' + MOIS_L[mo] + ' ' + an, 'Agenda de toute l\'école, ou par portefeuille client. Chaque session porte le logo du partenaire et la couleur de son portefeuille. En rouge : le même intervenant est prévu sur deux sessions en même temps.');
+    const oP = E.profil.scope === 'mba' ? [['tous', 'Agenda complet', null]] : [['tous', 'Agenda complet', null], ...(monPf() ? [['moi', 'Mon portefeuille', PF_COUL[monPf()]]] : []), ['Sabrina', 'Sabrina', PF_COUL.Sabrina], ['Rahim', 'Rahim', PF_COUL.Rahim], ['hors', 'Hors portefeuille', PF_COUL.hors], ...(E.profil.scope === 'tout' ? [['mba', 'MBA Corporate', PF_COUL.mba]] : [])];
+    if (!mien) ajout(c, h('div', { class: 'puces-filtre' }, h('span', { class: 'lib' }, 'Agenda'), oP.map(([v, l, col]) => h('button', { class: 'chip' + (pl === v ? ' actif' : ''), onclick: () => { E.filtres.plan = v; aller('planning', !E.pile.length); } }, col ? h('span', { class: 'pt', style: { background: col } }) : null, l, h('small', {}, filtrerPf(T0, v).length)))));
     const cal = h('div', { class: 'cal' });
     const dec = (prem.getDay() + 6) % 7;
     for (let i = 0; i < dec; i++) cal.append(h('div', { class: 'j hors' }));
@@ -631,11 +650,11 @@
           return h('span', { class: 'ev' + (conflit.has(s.id) ? ' conflit' : ''), style: { borderLeftColor: coulSession(s) }, title: (s.data.client || '') + ' · ' + (s.data.titre || '') + ' · ' + (s.data.formateur || ''), onclick: () => ficheSession(s.id) },
             k ? h('img', { src: 'logos/' + k + '.' + LOGO_EXT[k], alt: '' }) : null, conflit.has(s.id) ? '⚠ ' : '', s.data.client || s.data.titre || s.id); })));
     }
-    const nav = n => { const x = new Date(an, mo + n, 1); E.mois = [x.getFullYear(), x.getMonth()]; aller('planning', !E.pile.length); };
+    const vv = mien ? 'monplanning' : 'planning', nav = n => { const x = new Date(an, mo + n, 1); E.mois = [x.getFullYear(), x.getMonth()]; aller(vv, !E.pile.length); };
     ajout(c, h('div', { class: 'bloc' },
       h('div', { class: 'bloc-titre' }, h('h3', {}, L.length + ' session(s) ce mois-ci'),
         h('div', {}, h('button', { class: 'btn btn-petit', onclick: () => nav(-1) }, '‹ Mois précédent'), ' ',
-          h('button', { class: 'btn btn-petit', onclick: () => { E.mois = null; aller('planning', !E.pile.length); } }, 'Ce mois'), ' ',
+          h('button', { class: 'btn btn-petit', onclick: () => { E.mois = null; aller(vv, !E.pile.length); } }, 'Ce mois'), ' ',
           h('button', { class: 'btn btn-petit', onclick: () => nav(1) }, 'Mois suivant ›'))),
       conflit.size ? h('div', { class: 'alerte rouge' }, h('span', { class: 'pic' }, '⚠'), h('div', { class: 'txt' }, h('b', {}, conflit.size + ' session(s) en conflit d\'intervenant'), h('small', {}, 'Ouvrez la session pour voir le détail et prévenir le chargé de compte.'))) : null,
       h('div', { class: 'cal-entete' }, ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'].map(x => h('div', {}, x))), cal,
@@ -1193,7 +1212,7 @@
   }
   function vAttestations(c) {
     const o = E.at = E.at || { q: '', cli: '', st: '', avenir: false, open: new Set(), lim: 60 };
-    const tous = filtrerPf(lignesAttest().map(r => Object.assign(r, { pf: r.s ? r.s.pf : null, esp: 'fc' })), E.filtres.pf === 'moi' && !monPf() ? 'tous' : E.filtres.pf).filter(r => !monPf() || !r.s || r.s.pf === monPf());
+    const tous = filtrerPf(lignesAttest().map(r => Object.assign(r, { pf: r.s ? r.s.pf : null, esp: 'fc' })), E.filtres.pf === 'moi' && !monPf() ? 'tous' : E.filtres.pf);
     const K = [['tot', 'Total des attestations', r => !r.fut, r => r.nb], ['aenv', 'Formations terminées, attestations à envoyer', r => !r.fut && r.fin && r.fin < auj() && !['env', 'recu'].includes(r.st), () => 1],
       ['prep', 'Préparées', r => r.et.prep, r => r.nb], ['imp', 'Imprimées', r => r.et.imp, r => r.nb], ['envcli', 'Envoyées au client', r => r.et.envcli || r.et.fedex, r => r.nb], ['recu', 'Reçues par les clients', r => r.et.recu, r => r.nb]];
     entete(c, 'Attestations', 'Le suivi des attestations, session par session : numéros attribués, préparation, impression, expédition et réception par le client. Cliquez sur ▸ pour voir les apprenants. Consultation : les étapes se cochent dans l\'application de la direction.', 'Qualité');
@@ -1283,7 +1302,7 @@
   }, 60000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 9;
+  const VERSION_PORTAIL = 10;
   const occupe = () => { const a = document.activeElement; return !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
