@@ -637,18 +637,37 @@
     const pl = mien ? 'tous' : E.filtres.plan || 'tous', T0 = (mien ? E.planListe : E.tout).filter(s => !exclue(s) && (s.fin || s.debut) >= iso(1) && s.debut <= iso(nb)), L = filtrerPf(T0, pl);
     const conflit = new Set();
     for (const x of L) for (const y of L) if (x !== y && x.data.formateur && nrm(x.data.formateur) === nrm(y.data.formateur) && x.debut <= (y.fin || y.debut) && y.debut <= (x.fin || x.debut)) conflit.add(x.id);
-    if (!mien) entete(c, 'Planning commun · ' + MOIS_L[mo] + ' ' + an, 'Agenda de toute l\'école, ou par portefeuille client. Chaque session porte le logo du partenaire et la couleur de son portefeuille. En rouge : le même intervenant est prévu sur deux sessions en même temps.');
+    if (!mien) entete(c, 'Planning commun · ' + MOIS_L[mo] + ' ' + an, 'Agenda de toute l\'école, ou par portefeuille client. Chaque session porte le logo du partenaire et la couleur de son portefeuille ; une session de plusieurs jours forme une seule barre, avec son nombre de jours. En rouge : le même intervenant est prévu sur deux sessions en même temps.');
     const oP = E.profil.scope === 'mba' ? [['tous', 'Agenda complet', null]] : [['tous', 'Agenda complet', null], ...(monPf() ? [['moi', 'Mon portefeuille', PF_COUL[monPf()]]] : []), ['Sabrina', 'Sabrina', PF_COUL.Sabrina], ['Rahim', 'Rahim', PF_COUL.Rahim], ['hors', 'Hors portefeuille', PF_COUL.hors], ...(E.profil.scope === 'tout' ? [['mba', 'MBA Corporate', PF_COUL.mba]] : [])];
     if (!mien) ajout(c, h('div', { class: 'puces-filtre' }, h('span', { class: 'lib' }, 'Agenda'), oP.map(([v, l, col]) => h('button', { class: 'chip' + (pl === v ? ' actif' : ''), onclick: () => { E.filtres.plan = v; aller('planning', !E.pile.length); } }, col ? h('span', { class: 'pt', style: { background: col } }) : null, l, h('small', {}, filtrerPf(T0, v).length)))));
-    const cal = h('div', { class: 'cal' });
-    const dec = (prem.getDay() + 6) % 7;
-    for (let i = 0; i < dec; i++) cal.append(h('div', { class: 'j hors' }));
-    for (let j = 1; j <= nb; j++) {
-      const d = iso(j), jour = L.filter(s => s.debut <= d && (s.fin || s.debut) >= d), wd = new Date(d + 'T12:00:00').getDay();
-      cal.append(h('div', { class: 'j' + (d === auj() ? ' auj' : '') + (wd === 5 || wd === 6 ? ' we' : '') }, h('div', { class: 'n' }, j),
-        jour.map(s => { const k = logoCle(s.data.client);
-          return h('span', { class: 'ev' + (conflit.has(s.id) ? ' conflit' : ''), style: { borderLeftColor: coulSession(s) }, title: (s.data.client || '') + ' · ' + (s.data.titre || '') + ' · ' + (s.data.formateur || ''), onclick: () => ficheSession(s.id) },
-            k ? h('img', { src: 'logos/' + k + '.' + LOGO_EXT[k], alt: '' }) : null, conflit.has(s.id) ? '⚠ ' : '', s.data.client || s.data.titre || s.id); })));
+    // v11 (21/12) : une session de plusieurs jours = UNE seule barre (logo + « n jours »), coupée en fin de semaine avec ◂ / ▸
+    const cal = h('div', { class: 'cal cal-barres' });
+    const dec = (prem.getDay() + 6) % 7, nSem = Math.ceil((dec + nb) / 7), MAXL = 4;
+    const nbJ = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5) + 1;
+    for (let w = 0; w < nSem; w++) {
+      const K = Array.from({ length: 7 }, (_, x) => { const n = w * 7 + x - dec + 1; return n >= 1 && n <= nb ? iso(n) : null; });
+      const ks = K.filter(Boolean), a = ks[0], b = ks[ks.length - 1];
+      const segs = L.map(s => { const f = s.fin && s.fin > s.debut ? s.fin : s.debut; if (s.debut > b || f < a) return null;
+        const c0 = K.indexOf(s.debut < a ? a : s.debut), c1 = K.indexOf(f > b ? b : f);
+        return c0 < 0 || c1 < c0 ? null : { s, c0, c1, g: s.debut < a, d: f > b, n: nbJ(s.debut, f), f }; }).filter(Boolean)
+        .sort((x, y) => x.c0 - y.c0 || (y.c1 - y.c0) - (x.c1 - x.c0) || String(x.s.data.client || '').localeCompare(String(y.s.data.client || '')));
+      const lanes = [], cache = [0, 0, 0, 0, 0, 0, 0];
+      for (const g of segs) { let l = lanes.findIndex(u => !u.some(c => c >= g.c0 && c <= g.c1)); if (l < 0) { l = lanes.length; lanes.push([]); }
+        if (l >= MAXL) { g.l = -1; for (let c = g.c0; c <= g.c1; c++) cache[c]++; continue; } g.l = l; for (let c = g.c0; c <= g.c1; c++) lanes[l].push(c); }
+      const NL = Math.min(lanes.length, MAXL);
+      const sem = h('div', { class: 'sem', style: { gridTemplateRows: '22px repeat(' + NL + ', auto) auto minmax(0, 1fr)' } });
+      K.forEach((d, x) => { const pos = { gridColumn: String(x + 1), gridRow: '1 / -1' };
+        if (!d) { sem.append(h('div', { class: 'j hors', style: pos })); return; }
+        const wd = new Date(d + 'T12:00:00').getDay();
+        sem.append(h('div', { class: 'j' + (d === auj() ? ' auj' : '') + (wd === 5 || wd === 6 ? ' we' : ''), style: pos }, h('div', { class: 'n' }, +d.slice(8)))); });
+      for (const g of segs) { if (g.l < 0) continue; const s = g.s, k = logoCle(s.data.client), cf = conflit.has(s.id);
+        sem.append(h('span', { class: 'ev barre' + (cf ? ' conflit' : '') + (g.g ? ' suite-g' : '') + (g.d ? ' suite-d' : ''), style: { borderLeftColor: coulSession(s), gridColumn: (g.c0 + 1) + ' / ' + (g.c1 + 2), gridRow: String(g.l + 2) },
+          title: (s.data.client || '') + ' · ' + (s.data.titre || '') + ' · ' + (s.data.formateur || '') + ' · ' + (g.n > 1 ? 'du ' + dateFr(s.debut) + ' au ' + dateFr(g.f) + ' (' + g.n + ' jours)' : dateFr(s.debut)), onclick: () => ficheSession(s.id) },
+          g.g ? h('span', { class: 'b-fl' }, '◂') : null, k ? h('img', { src: 'logos/' + k + '.' + LOGO_EXT[k], alt: '' }) : null, cf ? '⚠ ' : '',
+          h('span', { class: 'b-cl' }, s.data.client || s.data.titre || s.id), g.n > 1 ? h('span', { class: 'b-nj', title: g.n + ' jours d\'intervention' }, g.n, h('span', { class: 'b-nj-l' }, ' jours')) : null,
+          h('span', { class: 'b-ti' }, s.data.titre ? ' · ' + s.data.titre : ''), g.d ? h('span', { class: 'b-fl' }, '▸') : null)); }
+      cache.forEach((n, x) => { if (n) sem.append(h('span', { class: 'plus', style: { gridColumn: String(x + 1), gridRow: String(NL + 2) } }, '+ ' + n + ' autre(s)')); });
+      cal.append(sem);
     }
     const vv = mien ? 'monplanning' : 'planning', nav = n => { const x = new Date(an, mo + n, 1); E.mois = [x.getFullYear(), x.getMonth()]; aller(vv, !E.pile.length); };
     ajout(c, h('div', { class: 'bloc' },
@@ -1302,7 +1321,7 @@
   }, 60000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 10;
+  const VERSION_PORTAIL = 11;
   const occupe = () => { const a = document.activeElement; return !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
