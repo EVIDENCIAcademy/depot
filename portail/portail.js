@@ -258,7 +258,7 @@
   }
   // Alertes de documents selon le poste (Loudmila : rapports et évaluations ; les autres : tout)
   const FOCUS = { loudmila: ['rp', 'ev'] };
-  const LIB_RET = { tache_cours: 'Tâche commencée', tache_fait: 'Tâche achevée', tache_bloq: 'Tâche bloquée', tache_note: 'Note sur une tâche', tache_recu: 'Tâche bien reçue', remarque: 'Remarque de session', etape: 'Action de session cochée', renvoi: 'Renvoi à l\'intervenant' };
+  const LIB_RET = { tache_cours: 'Tâche commencée', tache_fait: 'Tâche achevée', tache_bloq: 'Tâche bloquée', tache_note: 'Note sur une tâche', tache_recu: 'Tâche bien reçue', remarque: 'Remarque de session', etape: 'Action de session cochée', doc: 'Document marqué envoyé ou reçu', renvoi: 'Renvoi à l\'intervenant' };
 
   // ---------- Écrans et navigation ----------
   function afficherConnexion(msg) {
@@ -284,7 +284,7 @@
     es.onclick = () => { const c = vider($('p-corps'));
       ajout(c, h('h2', {}, '☁ Synchronisation avec l\'application'), h('dl', { class: 'champs' },
         [['Dernière mise à jour', s ? dateFr(s, true) + ' (' + ilYa(s) + ')' : 'en attente'], ['Fréquence', 'toutes les heures, du dimanche au jeudi, de 8 h 17 à 18 h 17 (heure d\'Alger)'],
-         ['Ce qui descend', 'sessions, planning, documents et envois, tâches, logistique, répertoire'], ['Ce qui remonte', 'tâches (bien reçue, commencée, achevée, bloquée, note), actions de session cochées, renvois aux intervenants et remarques : intégrés à la synchronisation suivante'], ['Messagerie et notifications', 'en direct, sans attendre la synchronisation'],
+         ['Ce qui descend', 'sessions, planning, documents et envois, tâches, logistique, répertoire'], ['Ce qui remonte', 'tâches (bien reçue, commencée, achevée, bloquée, note), actions de session cochées, documents marqués envoyés ou reçus, rapport transmis au client, renvois aux intervenants et remarques : intégrés à la synchronisation suivante'], ['Messagerie et notifications', 'en direct, sans attendre la synchronisation'],
          ['Envois automatiques', 'faits par l\'application chaque matin : e-mail J-7, rappel J-2, feuille de présence, QR d\'évaluation, lien du rapport le dernier jour'],
          ['Rapports et évaluations', 'lus en direct dès qu\'un intervenant ou un apprenant répond']].map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
         h('button', { class: 'btn btn-plein', onclick: async () => { try { await charger(); fermerPanneau(); aller(E.vue, !E.pile.length); toast('Données rechargées.'); } catch (e) { toast('Échec : ' + e.message); } } }, '⟳ Recharger maintenant'));
@@ -479,6 +479,21 @@
   const renvoiBloque = (s, k) => (Array.isArray(s.data.renvdem) ? s.data.renvdem : []).filter(x => x && x.k === k && x.bloque && !x.fait).pop() || null;
   const dernierRenvoi = (s, k) => (Array.isArray(s.data.renvois) ? s.data.renvois : []).filter(x => x && x.k === k && x.le).sort((x, y) => String(y.le).localeCompare(String(x.le)))[0] || null;
   const TXT_RENVOI = 'Votre confirmation remonte à la synchronisation suivante (toutes les heures, du dimanche au jeudi). L\'application de la direction fait alors le contrôle qualité et envoie l\'e-mail depuis hkeddari@evidencia.dz, avec les copies habituelles, exactement comme un renvoi demandé dans l\'application.';
+  // v12 : marquer un document « envoyé » ou « reçu » à la main (même champ que l'appli : j7env, fprecu, qrenv, rprecu…)
+  const MARQ = { j7: ['j7env', 'Marquer envoyé', 'E-mail J-7 envoyé'], fp: ['fprecu', 'Marquer la feuille signée reçue', 'Feuille de présence signée reçue'], ev: ['qrenv', 'Marquer le QR envoyé', 'QR d\'évaluation envoyé'], rp: ['rprecu', 'Marquer le rapport reçu', 'Rapport de l\'intervenant reçu'] };
+  const DOC_POSTE = { loudmila: ['fprecu', 'rprecu', 'qrenv', 'rpenv'] };
+  const docEnAttente = (s, champ) => E.retours.find(x => x.type === 'doc' && x.cible === s.id && !x.traite && lireJ(x.texte).k === champ) || null;
+  const peutMarquer = (s, champ) => dansPerim(s) && s.esp !== 'mba' && (!DOC_POSTE[E.profil.cle] || DOC_POSTE[E.profil.cle].includes(champ));
+  function boutonMarquer(s, k) {
+    const m = MARQ[k]; if (!m || !peutMarquer(s, m[0])) return null;
+    const att = docEnAttente(s, m[0]), v = att ? lireJ(att.texte).v : s.data[m[0]];
+    if (att) return h('small', { class: 'att' }, '⟳ ' + (v ? m[2] + ' (' + dateFr(v) + ')' : 'annulation') + ' · en attente de synchronisation');
+    const go = async (val, b) => { b.disabled = true;
+      try { await envoyerRetour('doc', s.id, JSON.stringify({ k: m[0], v: val })); toast('C\'est noté : « ' + m[2] + ' » ' + (val ? 'le ' + dateFr(val, true) : 'annulé') + '. L\'application sera mise à jour à la synchronisation (une minute si elle est ouverte).'); lateral(); if (!$('voile').hidden) ficheSession(s.id); else aller(E.vue, !E.pile.length); }
+      catch (e) { toast('Échec : ' + e.message); b.disabled = false; } };
+    const conf = (lib, val) => h('button', { class: 'btn btn-petit' + (val ? ' btn-plein' : ''), onclick: e => { e.stopPropagation(); const b = e.currentTarget; if (b.dataset.ok) return go(val, b); b.dataset.ok = '1'; b.textContent = val ? 'Confirmer : ' + m[2].toLowerCase() + ' aujourd\'hui ?' : (k === 'rp' || k === 'fp' ? 'Confirmer : pas encore reçu ?' : 'Confirmer : pas encore envoyé ?'); } }, lib);
+    return v ? conf('Annuler', '') : conf('✓ ' + m[1], auj());
+  }
   async function renvoyer(s, k) {
     const c = vider($('p-corps')), d = s.data;
     ajout(c, h('p', { class: 'vide' }, 'Vérification de l\'intervenant…')); ouvrirPanneau();
@@ -520,8 +535,9 @@
             !att && renvoiBloque(s, k) ? h('small', { class: 'att' }, '⚠ Renvoi bloqué par le contrôle qualité : ' + renvoiBloque(s, k).bloque) : null,
             dernierRenvoi(s, k) ? h('small', {}, '↻ Dernier renvoi le ' + dateFr(dernierRenvoi(s, k).le, true) + (dernierRenvoi(s, k).par ? ' (demandé par ' + dernierRenvoi(s, k).par + ')' : '')) : null),
           h('span', { class: 'etat ' + { ok: 'vert', todo: 'rouge', part: 'bleu', wait: 'gris' }[r.R[k].st] }, { ok: 'Fait', todo: 'À faire', part: 'En cours', wait: 'Prévu' }[r.R[k].st]),
-          peut && s.esp !== 'mba' && renv.includes(k) && r.R[k].st !== 'wait' ? h('button', { class: 'btn btn-petit', onclick: () => renvoyer(s, k) }, '↻ ' + (d[DEJA[k]] ? 'Renvoyer' : 'Envoyer')) : null); })),
-      h('p', { class: 'chapo' }, 'Les envois partent automatiquement de l\'application (adresse de la direction). « Renvoyer » demande votre confirmation, puis suit le même circuit qu\'un renvoi demandé dans l\'application.'));
+          h('span', { class: 'acts-doc' }, k === 'at' ? null : boutonMarquer(s, k),
+            peut && s.esp !== 'mba' && renv.includes(k) && r.R[k].st !== 'wait' ? h('button', { class: 'btn btn-petit', onclick: () => renvoyer(s, k) }, '↻ ' + (d[DEJA[k]] ? 'Renvoyer' : 'Envoyer')) : null)); })),
+      h('p', { class: 'chapo' }, 'Les envois partent automatiquement de l\'application (adresse de la direction). « Renvoyer » demande votre confirmation, puis suit le même circuit qu\'un renvoi demandé dans l\'application. « Marquer » note un envoi ou une réception faits en dehors (date du jour), comme dans l\'application.'));
     ajout(c, blocResultats(s));
     const ch = [['Référence', d.ref || s.id], ['Dates', periode(s)], ['Lieu', d.lieu], ['Intervenant', d.formateur], ['Coordinateur', d.coord], ['Parcours', d.parcours], ['Nombre d\'apprenants', d.nbapp],
       ['Chargé(e) de compte', s.pf || (s.esp === 'mba' ? 'MBA Corporate' : 'Hors portefeuille')], ['Statut', d.statut], ['Remise des documents', d.docs], ['Documents préparés', d.prep], ['Logistique validée', d.logist],
@@ -942,14 +958,15 @@
         h('div', { class: 'dt' }, dCourt(s.fin || s.debut), h('small', {}, 'fin de session')), logo(s.data.client),
         h('div', { class: 'ti' }, h('div', {}, h('b', {}, s.data.client || '—'), ' · ', s.data.titre || s.id), h('div', { class: 'sous-t' }, r.R.rp.txt)),
         h('div', { class: 'fo' }, s.data.formateur ? '👤 ' + s.data.formateur : 'intervenant à renseigner'),
-        h('div', { class: 'et' }, h('span', { class: 'etat ' + (retard ? 'rouge' : 'orange') }, h('i'), retard ? 'À relancer' : 'Attendu', h('small', {}, ' ' + jx(ecart(s.fin || s.debut)))))); };
+        h('div', { class: 'et' }, h('span', { class: 'etat ' + (retard ? 'rouge' : 'orange') }, h('i'), retard ? 'À relancer' : 'Attendu', h('small', {}, ' ' + jx(ecart(s.fin || s.debut)))),
+          dansPerim(s) ? h('div', { class: 'acts-ligne' }, boutonMarquer(s, 'rp'), h('button', { class: 'btn btn-petit', onclick: e => { e.stopPropagation(); renvoyer(s, 'rp'); } }, s.data.rpenv ? '↻ Relancer' : '↻ Envoyer le lien')) : null)); };
     ajout(c, h('div', { class: 'bloc', id: 'b-att' }, h('div', { class: 'bloc-titre' }, h('h3', {}, 'Rapports attendus', h('span', { class: 'nb' }, attendus.length))),
       attendus.length ? h('div', { class: 'tab-sessions' }, attendus.map(ligneAtt)) : h('p', { class: 'vide-ok' }, '✓ Aucun rapport en attente.')));
     if (prochains.length) ajout(c, h('div', { class: 'bloc' }, h('div', { class: 'bloc-titre' }, h('h3', {}, 'À venir (lien envoyé le dernier jour)', h('span', { class: 'nb' }, prochains.length))), tableSessions(prochains)));
     ajout(c, h('div', { class: 'bloc' }, h('div', { class: 'bloc-titre' }, h('h3', {}, 'Rapports reçus', h('span', { class: 'nb' }, L.length))), L.length ? h('div', { class: 'tab-sessions' }, L.map(r => h('div', { class: 'ls ls2', onclick: () => ficheRapport(r) },
       h('div', { class: 'dt' }, dCourt(r.created_at), h('small', {}, 'reçu')), logo(r.client),
       h('div', { class: 'ti' }, h('div', {}, h('b', {}, r.client || '—'), ' · ', r.formation || r.session || ''), h('div', { class: 'sous-t' }, [r.atteinte ? 'Objectifs : ' + r.atteinte : '', r.qcm ? 'QCM : ' + r.qcm : ''].filter(Boolean).join(' · ') || r.session || '')),
-      h('div', { class: 'fo' }, r.formateur ? '👤 ' + r.formateur : ''), h('div', { class: 'et' }, h('span', { class: 'etat vert' }, '✓ Reçu'))))) :
+      h('div', { class: 'fo' }, r.formateur ? '👤 ' + r.formateur : ''), h('div', { class: 'et' }, h('span', { class: 'etat vert' }, '✓ Reçu'), boutonTransmis(sessionDe(r.session)))))) :
       h('p', { class: 'vide' }, 'Aucun rapport pour le moment.')));
   }
 
@@ -993,8 +1010,20 @@
       return h('div', {}, h('h3', { style: { marginTop: '16px' } }, titre, h('span', { class: 'nb' }, T.length)), T.length ? T.map(t => h('div', { class: 'histo' }, t)) : h('p', { class: 'vide' }, 'Aucun.')); };
     ajout(c, bloc('Suggestions d\'amélioration', 'suggestions'), bloc('Formations souhaitées', 'souhaits'), bloc('Commentaires', 'commentaires'),
       h('div', { class: 'puces', style: { marginTop: '14px' } }, h('button', { class: 'btn', onclick: () => pdfEval(sid) }, '⬇ Télécharger en PDF'), h('button', { class: 'btn btn-petit', onclick: () => csvEval(sid) }, '⬇ Excel (CSV)'),
-        s ? h('button', { class: 'btn btn-petit', onclick: () => ficheSession(s.id) }, 'Ouvrir la fiche session') : null));
+        s ? h('button', { class: 'btn btn-petit', onclick: () => ficheSession(s.id) }, 'Ouvrir la fiche session') : null,
+        s && dansPerim(s) && s.esp !== 'mba' ? h('button', { class: 'btn btn-petit', onclick: () => renvoyer(s, 'ev') }, '↻ Renvoyer le QR à l\'intervenant') : null));
+    if (s && dansPerim(s)) ajout(c, blocEtapes(s));
     ouvrirPanneau();
+  }
+  // « Rapport final transmis au client » = étape « rapport » de la session (comme la case de l'appli)
+  function boutonTransmis(s) {
+    if (!s || !dansPerim(s) || exclue(s)) return null;
+    const lim = ETAPES_POSTE[E.profil.cle]; if (lim && !lim.includes('rapport')) return null;
+    const { v, attente } = valEtape(s, 'rapport');
+    if (attente) return h('small', { class: 'att' }, '⟳ en attente de synchronisation');
+    const go = async (val, b) => { b.disabled = true; try { await envoyerRetour('etape', s.id, JSON.stringify({ k: 'rapport', v: val })); toast(val ? 'C\'est noté : rapport transmis au client.' : 'C\'est noté : rapport remis à faire.'); aller(E.vue, !E.pile.length); } catch (e) { toast('Échec : ' + e.message); b.disabled = false; } };
+    return v === 'Oui' ? h('span', { class: 'etat vert', title: 'Rapport final transmis au client' }, '📤 Transmis au client')
+      : h('button', { class: 'btn btn-petit btn-plein', onclick: e => { e.stopPropagation(); const b = e.currentTarget; if (b.dataset.ok) return go('Oui', b); b.dataset.ok = '1'; b.textContent = 'Confirmer : transmis au client ?'; } }, '📤 Marquer transmis au client');
   }
   function ficheRapport(r) {
     const c = vider($('p-corps'));
@@ -1004,7 +1033,8 @@
     ajout(c, h('div', { class: 'tete-fiche' }, logo(r.client), h('div', {}, h('small', {}, (r.client || '') + ' · reçu le ' + dateFr(r.created_at, true)), h('h2', {}, r.formation || 'Rapport'))),
       h('dl', { class: 'champs' }, ch.filter(x => x[1]).map(([k, v]) => [h('dt', {}, k), h('dd', {}, String(v))])),
       h('div', { class: 'puces', style: { marginTop: '14px' } }, h('button', { class: 'btn', onclick: () => pdfRapport(r) }, '⬇ Télécharger en PDF'),
-        sessionDe(r.session) ? h('button', { class: 'btn btn-petit', onclick: () => ficheSession(r.session) }, 'Ouvrir la fiche session') : null));
+        sessionDe(r.session) ? h('button', { class: 'btn btn-petit', onclick: () => ficheSession(r.session) }, 'Ouvrir la fiche session') : null,
+        boutonTransmis(sessionDe(r.session)), sessionDe(r.session) && dansPerim(sessionDe(r.session)) ? h('button', { class: 'btn btn-petit', onclick: () => renvoyer(sessionDe(r.session), 'rp') }, '↻ Renvoyer le lien à l\'intervenant') : null));
     ouvrirPanneau();
   }
 
@@ -1034,11 +1064,13 @@
     return h('div', { class: 'bloc-res' }, h('h3', { style: { marginTop: '18px' } }, '📂 Résultats de la session', h('span', { class: 'nb' }, 'consulter et télécharger')),
       h('div', { class: 'doc-lignes' },
         R.length ? ligne('✓', 'ok', 'Rapport de l\'intervenant', ['Reçu ' + dateFr(R[0].created_at, true) + (R[0].formateur ? ' · ' + R[0].formateur : ''), R.length > 1 ? R.length + ' versions reçues : la plus récente est affichée en premier' : null],
-            R.map((r, i) => [h('button', { class: 'btn btn-petit', onclick: () => ficheRapport(r) }, '👁 Voir' + (R.length > 1 ? ' v' + (R.length - i) : '')), h('button', { class: 'btn btn-petit', onclick: () => pdfRapport(r) }, '⬇ PDF' + (R.length > 1 ? ' v' + (R.length - i) : ''))]))
-          : ligne('○', finie ? 'todo' : 'wait', 'Rapport de l\'intervenant', [finie ? 'Pas encore reçu : le lien part le dernier jour de la session.' : 'Le lien part automatiquement le dernier jour de la session.']),
+            R.map((r, i) => [h('button', { class: 'btn btn-petit', onclick: () => ficheRapport(r) }, '👁 Voir' + (R.length > 1 ? ' v' + (R.length - i) : '')), h('button', { class: 'btn btn-petit', onclick: () => pdfRapport(r) }, '⬇ PDF' + (R.length > 1 ? ' v' + (R.length - i) : ''))]), boutonTransmis(s))
+          : ligne('○', finie ? 'todo' : 'wait', 'Rapport de l\'intervenant', [finie ? 'Pas encore reçu : le lien part le dernier jour de la session.' : 'Le lien part automatiquement le dernier jour de la session.'],
+            finie ? boutonMarquer(s, 'rp') : null, finie && dansPerim(s) && s.esp !== 'mba' ? h('button', { class: 'btn btn-petit', onclick: () => renvoyer(s, 'rp') }, d.rpenv ? '↻ Relancer l\'intervenant' : '↻ Envoyer le lien') : null),
         ev.length ? ligne('✓', 'ok', 'Évaluations à chaud (questionnaire en ligne)', [st.n + (nbApp ? ' / ' + nbApp : '') + ' réponse' + (st.n > 1 ? 's' : '') + ' · satisfaction ' + st.taux + ' % (' + fr1(st.moy) + ' / 5)'],
             h('button', { class: 'btn btn-petit', onclick: () => ficheEval(id) }, '👁 Voir'), h('button', { class: 'btn btn-petit', onclick: () => pdfEval(id) }, '⬇ PDF'), h('button', { class: 'btn btn-petit', onclick: () => csvEval(id) }, '⬇ Excel'))
-          : ligne('○', finie ? 'todo' : 'wait', 'Évaluations à chaud (questionnaire en ligne)', [finie ? 'Aucune réponse en ligne pour cette session.' : 'Les apprenants répondent le dernier jour (QR de l\'évaluation).']),
+          : ligne('○', finie ? 'todo' : 'wait', 'Évaluations à chaud (questionnaire en ligne)', [finie ? 'Aucune réponse en ligne pour cette session.' : 'Les apprenants répondent le dernier jour (QR de l\'évaluation).'],
+            dansPerim(s) && s.esp !== 'mba' ? h('button', { class: 'btn btn-petit', onclick: () => renvoyer(s, 'ev') }, '↻ ' + (d.qrenv ? 'Renvoyer' : 'Envoyer') + ' le QR') : null),
         zPres));
   }
   async function fichePresence(s) {
@@ -1300,6 +1332,34 @@
     garder(null); E.profil = null; E.vue = null; location.hash = ''; afficherConnexion('Vous êtes déconnecté(e).');
   });
   $('b-mdp').addEventListener('click', fenetreMdp);
+  // v12 : installer le portail comme une application (Dock du Mac, Safari ou Chrome), sans frais
+  let invite = null;
+  const installe = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); invite = e; });
+  addEventListener('appinstalled', () => { invite = null; toast('EVIDENCIA est installée : retrouvez-la dans le Dock et le Launchpad.'); majInstall(); });
+  function majInstall() { for (const id of ['b-install', 'b-install-c']) if ($(id)) $(id).hidden = installe(); }
+  function aideInstall() {
+    const ua = navigator.userAgent, mac = /Macintosh|Mac OS X/.test(ua) && !/iPhone|iPad/.test(ua);
+    const nav = /Edg\//.test(ua) ? 'edge' : /Chrome\//.test(ua) ? 'chrome' : /Firefox\//.test(ua) ? 'firefox' : /Safari\//.test(ua) ? 'safari' : 'autre';
+    const vSaf = (ua.match(/Version\/(\d+)/) || [])[1] | 0;
+    const c = vider($('p-corps'));
+    const etapes = (L) => h('ol', { class: 'etapes-install' }, L.map(x => h('li', {}, x)));
+    ajout(c, h('h2', {}, '💻 Installer EVIDENCIA sur mon Mac'),
+      h('p', { class: 'chapo' }, 'Gratuit, en une minute : l\'icône EVIDENCIA s\'ajoute au Dock et s\'ouvre dans sa propre fenêtre, comme une application. Votre connexion est gardée, et les mises à jour arrivent toutes seules.'));
+    if (installe()) ajout(c, h('div', { class: 'alerte vert' }, h('span', { class: 'pic' }, '✓'), h('div', { class: 'txt' }, h('b', {}, 'C\'est déjà installé.'), h('small', {}, 'Vous utilisez l\'application EVIDENCIA.'))));
+    else if (invite) ajout(c, h('button', { class: 'btn btn-plein', onclick: async () => { const e = invite; invite = null; e.prompt(); const r = await e.userChoice.catch(() => ({})); if (r.outcome === 'accepted') { fermerPanneau(); } else aideInstall(); } }, '📥 Installer maintenant'),
+      h('p', { class: 'vide' }, 'Cliquez, puis « Installer » dans la fenêtre qui s\'ouvre.'));
+    else if (nav === 'safari' && mac && vSaf >= 17) ajout(c, h('h3', {}, 'Avec Safari'), etapes(['Gardez cette page ouverte dans Safari.', 'Dans la barre de menus, cliquez sur « Fichier », puis « Ajouter au Dock… ».', 'Laissez le nom « EVIDENCIA » et cliquez sur « Ajouter ». L\'icône apparaît dans le Dock.']));
+    else if (nav === 'safari') ajout(c, h('div', { class: 'alerte orange' }, h('span', { class: 'pic' }, '⚠'), h('div', { class: 'txt' }, h('b', {}, 'Votre Safari est trop ancien pour « Ajouter au Dock ».'), h('small', {}, 'Mettez à jour macOS (Sonoma ou plus récent), ou ouvrez cette page dans Google Chrome et suivez les étapes Chrome.'))));
+    else if (nav === 'chrome' || nav === 'edge') ajout(c, h('h3', {}, nav === 'edge' ? 'Avec Microsoft Edge' : 'Avec Google Chrome'), etapes([nav === 'edge' ? 'Cliquez sur « … » en haut à droite de la fenêtre.' : 'Cliquez sur « ⋮ » en haut à droite de la fenêtre (ou sur l\'icône d\'installation dans la barre d\'adresse, si elle apparaît).',
+      nav === 'edge' ? 'Choisissez « Applications », puis « Installer EVIDENCIA ».' : 'Choisissez « Caster, enregistrer et partager », puis « Installer la page en tant qu\'application… » (selon la version : « Installer EVIDENCIA… »).', 'Confirmez avec « Installer ». L\'application s\'ouvre ; pour la garder dans le Dock : clic droit sur l\'icône, « Options », « Garder dans le Dock ».']));
+    else ajout(c, h('div', { class: 'alerte orange' }, h('span', { class: 'pic' }, '⚠'), h('div', { class: 'txt' }, h('b', {}, 'Ce navigateur ne sait pas installer d\'application web.'), h('small', {}, 'Ouvrez cette même adresse dans Safari (macOS Sonoma ou plus récent) ou dans Google Chrome.'))));
+    ajout(c, h('h3', {}, 'Bon à savoir'), h('ul', { class: 'etapes-install' }, h('li', {}, 'Adresse à utiliser : ' + location.origin + location.pathname.replace(/index\.html$/, '')), h('li', {}, 'Pour retirer l\'application : clic droit sur l\'icône dans le Dock, « Options », « Retirer du Dock » (Safari), ou menu de l\'application, « Désinstaller » (Chrome).'), h('li', {}, 'Rien n\'est installé en dehors de cette icône : aucun fichier à télécharger, aucun droit d\'administrateur.')));
+    ouvrirPanneau();
+  }
+  for (const id of ['b-install', 'b-install-c']) if ($(id)) $(id).addEventListener('click', aideInstall);
+  majInstall();
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   $('b-theme').addEventListener('click', () => theme(document.documentElement.classList.contains('sombre') ? 'clair' : 'sombre'));
   $('b-notif').addEventListener('click', ouvrirNotifications);
   $('b-notif-m').addEventListener('click', ouvrirNotifications);
@@ -1321,7 +1381,7 @@
   }, 60000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 11;
+  const VERSION_PORTAIL = 12;
   const occupe = () => { const a = document.activeElement; return !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {

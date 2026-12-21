@@ -8,7 +8,14 @@
 <meta name="robots" content="noindex, nofollow">
 <title>EVIDENCIA · Portail équipe</title>
 <link rel="icon" href="icone.png">
-<link rel="stylesheet" href="portail.css?v=11">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#072F61">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="EVIDENCIA">
+<meta name="application-name" content="EVIDENCIA">
+<link rel="stylesheet" href="portail.css?v=12">
 </head>
 <body>
 <div id="app">
@@ -24,6 +31,7 @@
         <p id="c-msg" class="msg" role="alert"></p>
       </form>
       <p class="aide">Mot de passe oublié ? Demandez-le à la direction.</p>
+      <p class="aide"><button type="button" class="lien-install" id="b-install-c">💻 Installer l'application sur mon Mac</button></p>
     </div>
   </section>
 
@@ -35,6 +43,7 @@
       <button class="cloche" id="b-notif"><span>🔔 Notifications</span><span id="nb-notif" class="compteur">0</span></button>
       <nav id="menu" class="menu"></nav>
       <div class="bas-lateral">
+        <button id="b-install">💻 Installer sur mon Mac</button>
         <button id="b-theme">◐ Mode clair / sombre</button>
         <button id="b-mdp">🔑 Mot de passe</button>
         <button id="b-deco">⎋ Déconnexion</button>
@@ -59,7 +68,7 @@
   </div>
   <div id="toast" class="toast" hidden></div>
 </div>
-<script src="config.js?v=11"></script>
-<script src="portail.js?v=11"></script>
+<script src="config.js?v=12"></script>
+<script src="portail.js?v=12"></script>
 </body>
 </html>

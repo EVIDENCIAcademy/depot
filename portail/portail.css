@@ -389,3 +389,11 @@ tr.dpdone td{background:rgba(14,159,110,.05)}tr.dplate td{background:rgba(214,58
 .cal-barres .ev .b-fl{flex:none;font-weight:900;color:var(--gris)}
 .cal-barres .plus{position:relative;z-index:1;font-size:.7rem;color:var(--gris);padding:1px 6px}
 @media(max-width:700px){.cal-barres .sem{min-height:64px}.cal-barres .ev.barre{margin:0 2px;padding:2px 2px 2px 3px;border-left-width:3px}.cal-barres .ev .b-ti,.cal-barres .ev .b-fl{display:none}.cal-barres .ev .b-nj{font-size:.58rem;padding:0 3px}.cal-barres .ev .b-nj-l{display:none}.cal-barres .ev .b-nj::after{content:' j'}}
+/* v12 : boutons « Marquer » dans les lignes de documents et les listes */
+.acts-doc{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end;margin-left:auto}
+.acts-ligne{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.acts-doc .att,.acts-ligne .att{display:inline}
+/* v12 : installation sur Mac */
+.lien-install{background:none;border:0;color:var(--gauloise);font-weight:800;cursor:pointer;font:inherit;text-decoration:underline}
+.etapes-install{margin:8px 0 14px 1.2em;padding:0;display:flex;flex-direction:column;gap:7px;line-height:1.45}
+.alerte.vert{background:var(--vert-pale);border-color:var(--vert)}

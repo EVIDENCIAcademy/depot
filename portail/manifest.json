@@ -1,0 +1,17 @@
+{
+  "name": "EVIDENCIA · Suivi des formations",
+  "short_name": "EVIDENCIA",
+  "description": "Portail de l'équipe EVIDENCIA : sessions, planning, documents, rapports et évaluations.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#072F61",
+  "theme_color": "#072F61",
+  "lang": "fr",
+  "icons": [
+    { "src": "icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icone-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
