@@ -303,7 +303,7 @@
     const al = alertes(), rouges = al.filter(x => x.niv === 'rouge').length, nvx = nouveautes(), nv = nvx.length;
     const nb = $('nb-notif'); nb.textContent = nv + rouges; nb.className = 'compteur' + (nv + rouges ? ' rouge' : '');
     $('nb-notif-m').textContent = nv + rouges; $('nb-notif-m').hidden = !(nv + rouges);
-    document.title = (nv + rouges ? '(' + (nv + rouges) + ') ' : '') + 'EVIDENCIA · Portail équipe';
+    document.title = (nv + rouges ? '(' + (nv + rouges) + ') ' : '') + 'Application EVIDENCIA';
     const ouv = mesTaches().filter(t => !['fait', 'confirme'].includes(t.data.st)), retard = ouv.some(t => ecart(t.data.ech) < 0);
     const docTodo = filtrerPf(E.sessions, monPf() ? 'moi' : 'tous').filter(x => !exclue(x) && x.debut <= ajoutJours(auj(), 14) && (x.fin || x.debut) >= ajoutJours(auj(), -7) && D(x).todo).length;
     const cpt = { journee: [al.length, rouges ? 'rouge' : ''], taches: [ouv.length, retard ? 'rouge' : ''], documents: [docTodo, docTodo ? 'rouge' : ''], planning: [conflits().size, 'rouge'], monplanning: [mesSessions().filter(s => (s.fin || s.debut) >= auj() && s.debut <= ajoutJours(auj(), 7) && D(s).todo).length, 'orange'],
@@ -1352,7 +1352,7 @@
   function imprimer(titre, s, client, ...contenu) {
     let z = $('impression'); if (!z) { z = h('div', { id: 'impression' }); document.body.append(z); }
     ajout(vider(z), h('div', { class: 'imp-tete' }, h('img', { src: 'logos/evidencia.png', alt: 'EVIDENCIA' }), h('div', { class: 'imp-t' }, h('b', {}, titre), h('small', {}, [client, s ? periode(s) : null].filter(Boolean).join(' · '))), logo(client, true)),
-      contenu, h('p', { class: 'imp-pied' }, 'EVIDENCIA Business Academy · document généré depuis le portail équipe le ' + dateFr(new Date().toISOString(), true)));
+      contenu, h('p', { class: 'imp-pied' }, 'EVIDENCIA Business Academy · document généré depuis l\'application EVIDENCIA le ' + dateFr(new Date().toISOString(), true)));
     const t0 = document.title; document.title = titre.replace(/[\\/:*?"<>|]+/g, '-');
     document.body.classList.add('imprime');
     const fin = () => { document.body.classList.remove('imprime'); document.title = t0; window.removeEventListener('afterprint', fin); };
@@ -1610,13 +1610,13 @@
     ajout(c, h('h2', {}, '💻 Installer EVIDENCIA sur mon Mac'),
       h('p', { class: 'chapo' }, 'Gratuit, en une minute : l\'icône EVIDENCIA s\'ajoute au Dock et s\'ouvre dans sa propre fenêtre, comme une application. Votre connexion est gardée, et les mises à jour arrivent toutes seules.'));
     if (installe()) ajout(c, h('div', { class: 'alerte vert' }, h('span', { class: 'pic' }, '✓'), h('div', { class: 'txt' }, h('b', {}, 'C\'est déjà installé.'), h('small', {}, 'Vous utilisez l\'application EVIDENCIA.'))));
-    else if (invite) ajout(c, h('button', { class: 'btn btn-plein', onclick: async () => { const e = invite; invite = null; e.prompt(); const r = await e.userChoice.catch(() => ({})); if (r.outcome === 'accepted') { fermerPanneau(); } else aideInstall(); } }, '📥 Installer maintenant'),
-      h('p', { class: 'vide' }, 'Cliquez, puis « Installer » dans la fenêtre qui s\'ouvre.'));
-    else if (nav === 'safari' && mac && vSaf >= 17) ajout(c, h('h3', {}, 'Avec Safari'), etapes(['Gardez cette page ouverte dans Safari.', 'Dans la barre de menus, cliquez sur « Fichier », puis « Ajouter au Dock… ».', 'Laissez le nom « EVIDENCIA » et cliquez sur « Ajouter ». L\'icône apparaît dans le Dock.']));
-    else if (nav === 'safari') ajout(c, h('div', { class: 'alerte orange' }, h('span', { class: 'pic' }, '⚠'), h('div', { class: 'txt' }, h('b', {}, 'Votre Safari est trop ancien pour « Ajouter au Dock ».'), h('small', {}, 'Mettez à jour macOS (Sonoma ou plus récent), ou ouvrez cette page dans Google Chrome et suivez les étapes Chrome.'))));
-    else if (nav === 'chrome' || nav === 'edge') ajout(c, h('h3', {}, nav === 'edge' ? 'Avec Microsoft Edge' : 'Avec Google Chrome'), etapes([nav === 'edge' ? 'Cliquez sur « … » en haut à droite de la fenêtre.' : 'Cliquez sur « ⋮ » en haut à droite de la fenêtre (ou sur l\'icône d\'installation dans la barre d\'adresse, si elle apparaît).',
-      nav === 'edge' ? 'Choisissez « Applications », puis « Installer EVIDENCIA ».' : 'Choisissez « Caster, enregistrer et partager », puis « Installer la page en tant qu\'application… » (selon la version : « Installer EVIDENCIA… »).', 'Confirmez avec « Installer ». L\'application s\'ouvre ; pour la garder dans le Dock : clic droit sur l\'icône, « Options », « Garder dans le Dock ».']));
-    else ajout(c, h('div', { class: 'alerte orange' }, h('span', { class: 'pic' }, '⚠'), h('div', { class: 'txt' }, h('b', {}, 'Ce navigateur ne sait pas installer d\'application web.'), h('small', {}, 'Ouvrez cette même adresse dans Safari (macOS Sonoma ou plus récent) ou dans Google Chrome.'))));
+    else {
+      if (invite) ajout(c, h('button', { class: 'btn btn-plein', onclick: async () => { const e = invite; invite = null; e.prompt(); const r = await e.userChoice.catch(() => ({})); if (r.outcome === 'accepted') { fermerPanneau(); } else aideInstall(); } }, '📥 Installer maintenant'), h('p', { class: 'vide' }, 'Cliquez, puis « Installer » dans la fenêtre qui s\'ouvre.'));
+      // v20 : toujours les deux méthodes, Safari puis Chrome, en trois étapes chacune
+      ajout(c, h('h3', {}, '1. Avec Safari' + (nav === 'safari' ? ' (votre navigateur)' : '')), etapes(['Ouvrez ' + location.origin + location.pathname.replace(/index\.html$/, '') + ' dans Safari et connectez-vous.', 'Menu « Fichier », puis « Ajouter au Dock… ».', 'Cliquez sur « Ajouter ». L\'icône EVIDENCIA apparaît dans le Dock.']),
+        nav === 'safari' && mac && vSaf && vSaf < 17 ? h('p', { class: 'vide' }, '⚠ Votre Safari est trop ancien pour « Ajouter au Dock » : utilisez Chrome ci-dessous.') : null);
+      ajout(c, h('h3', {}, '2. Ou avec Google Chrome' + (nav === 'chrome' ? ' (votre navigateur)' : '')), etapes(['Ouvrez la même adresse dans Chrome et connectez-vous.', 'Cliquez sur « ⋮ » en haut à droite, puis « Caster, enregistrer et partager » et « Installer la page en tant qu\'application… ».', 'Cliquez sur « Installer ». Pour la garder : clic droit sur l\'icône du Dock, « Options », « Garder dans le Dock ».']));
+    }
     ajout(c, h('h3', {}, 'Bon à savoir'), h('ul', { class: 'etapes-install' }, h('li', {}, 'Adresse à utiliser : ' + location.origin + location.pathname.replace(/index\.html$/, '')), h('li', {}, 'Pour retirer l\'application : clic droit sur l\'icône dans le Dock, « Options », « Retirer du Dock » (Safari), ou menu de l\'application, « Désinstaller » (Chrome).'), h('li', {}, 'Rien n\'est installé en dehors de cette icône : aucun fichier à télécharger, aucun droit d\'administrateur.')));
     ouvrirPanneau();
   }
@@ -1684,14 +1684,14 @@
   }, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 19;
+  const VERSION_PORTAIL = 20;
   const occupe = () => { const a = document.activeElement; return !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
     if (!E.profil) return;
     try {
       const [v] = await api('p_portail?select=version');
-      if (v && v.version > VERSION_PORTAIL && !occupe()) { toast('Nouvelle version du portail : mise à jour…'); setTimeout(() => location.replace(location.pathname + '?v=' + v.version), 800); return; }
+      if (v && v.version > VERSION_PORTAIL && !occupe()) { toast('Nouvelle version de l\'application EVIDENCIA : mise à jour…'); setTimeout(() => location.replace(location.pathname + '?v=' + v.version), 800); return; }
       const [sy] = await api('p_sync?select=dernier,details');
       if (sy && E.sync && sy.dernier !== E.sync.dernier && $('voile').hidden && !occupe()) {
         const avant = nouveautes().length; await charger(); aller(E.vue, !E.pile.length);
