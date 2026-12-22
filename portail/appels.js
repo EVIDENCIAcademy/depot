@@ -206,6 +206,14 @@
       if (!tic) { try { tic = new Worker('appels-tic.js'); tic.onmessage = pas; tic.onerror = () => { tic.onerror = null; setInterval(pas, 2000); }; } catch (e) { tic = setInterval(pas, 2000); } } },
     arreter() { if (A) { if (A.etat !== 'recu') raccrocher(); if (A) liberer(A); A = null; dessiner(); } generation++; dispo = false; wsOk = false; if (ws) { const s = ws; ws = null; s.close(); } O = null; },
     dispo: () => dispo, enAppel: () => !!A && A.etat !== 'fini', appeler,
+    // Lien venant de l'application de la direction : attend que les appels soient prêts (12 s au plus), puis appelle ou décroche seul.
+    async lancer(cle, repondre) {
+      const g = generation, t0 = Date.now(); while (!dispo && Date.now() - t0 < 12000 && g === generation) await attendre(200);
+      if (g !== generation || !O) return; if (!dispo) return O.toast('Les appels ne répondent pas pour l\'instant : réessayez avec « 📞 Appeler ».');
+      if (!repondre) { if (!A) appeler(cle); return; }
+      while (g === generation && Date.now() - t0 < 12000) { if (A && A.etat === 'recu' && A.avec === cle) return decrocher(); if (A && A.etat !== 'fini') return; await tour(); await attendre(700); }
+      if (O && !A) O.toast('Cet appel n\'est plus en attente. Cliquez sur « 📞 Appeler » pour rappeler.');
+    },
     proposer(cle) { if (!dispo) return setTimeout(() => O && dispo && window.EVA.proposer(cle), 2500); if (A) return; const x = A = { sens: 'sortant', avec: cle, etat: 'fini', texte: 'Prêt à appeler', garder: 0 }; dessiner(); const b = boite && boite.querySelector('.ap-bt.oui span'); if (b) b.textContent = 'Appeler'; }
   };
 })();

@@ -308,8 +308,10 @@
     const eq = EQUIPE[E.profil.cle] || [E.profil.nom, '#7281A4', ''];
     vider($('moi')).append(avatar(E.profil.cle), h('div', {}, h('b', {}, E.profil.nom), h('small', {}, eq[2] + (monPf() ? ' · portefeuille ' + monPf() : ''))));
     const voulu = (location.hash || '').slice(1), sid = /^s-/.test(voulu) ? voulu.slice(2) : '';
-    const lien = /^msg=([^&]+)(&voc=1|&app=1)?$/.exec(voulu); // v27
+    const lien = /^msg=([^&]+)(&voc=1|&app=1|&(?:app|rep)=\d{13})?$/.exec(voulu); // v27, v31
     if (lien) { const k = decodeURIComponent(lien[1]); if (/^(equipe|p:[a-z]+|g:\d+)$/.test(k) && !(k.startsWith('g:') && !groupeDe(k.slice(2))) && !(k.startsWith('p:') && (!EQUIPE[k.slice(2)] || estMoi(k.slice(2))))) { E.wa = { k, q: '', mode: '' }; aller('messages', true);
+      const vif = /^&(app|rep)=(\d{13})$/.exec(lien[2] || ''); // v31 : lien daté, valable 2 min ; un vieux lien propose l'appel sans le lancer
+      if (vif && k.startsWith('p:') && window.EVA) { if (Math.abs(Date.now() - +vif[2]) < 120000) EVA.lancer(k.slice(2), vif[1] === 'rep'); else if (vif[1] === 'app') EVA.proposer(k.slice(2)); }
       if (lien[2] === '&app=1' && k.startsWith('p:') && window.EVA) EVA.proposer(k.slice(2));
       if (lien[2] === '&voc=1') setTimeout(() => { const b = document.querySelector('.wa-outils button[aria-label="Enregistrer un message vocal"]'); if (b) { b.classList.add('voc-appel'); b.focus(); toast('🎤 Cliquez sur le micro pour enregistrer votre message vocal.'); } }, 400);
       history.replaceState(null, '', location.pathname + location.search); return; } }
@@ -2119,7 +2121,7 @@
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 30;
+  const VERSION_PORTAIL = 31;
   const occupe = () => { const a = document.activeElement; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
