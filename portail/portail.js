@@ -103,7 +103,9 @@
     const r = await fetch(C.url + '/rest/v1/' + chemin, Object.assign({ headers: Object.assign(enTetes(t), (opts && opts.headers) || {}) }, opts && { method: opts.method, body: opts.body }));
     if (r.status === 401) { garder(null); afficherConnexion('Votre session a expiré, reconnectez-vous.'); throw new Error('401'); }
     if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.message || ('Erreur ' + r.status)); }
-    return r.status === 204 || r.status === 201 ? null : r.json();
+    if (r.status === 204) return null;
+    if (r.status === 201) { const x = await r.text().catch(() => ''); try { return x ? JSON.parse(x) : null; } catch (e) { return null; } } // v21 : 201 + return=representation renvoie la ligne créée
+    return r.json();
   }
 
   // ---------- État ----------
@@ -150,7 +152,7 @@
     const [l, m] = await Promise.all([api('p_lus?select=nid,lu').catch(() => null), api('p_messages?select=id,de,a,sess,tache,texte,cree,tags,conv,repond&order=id.desc&limit=500').catch(() => null), chargerGroupes()]);
     if (l) E.lus = new Map(l.map(x => [x.nid, x.lu]));
     if (m) E.msgs = m;
-    await chargerReac(); await chargerVu();
+    await chargerReac(); await chargerVu(); await chargerPj();
     if (!E.annu) api('p_equipe?select=cle,nom,fonction,tel,photo').then(a => { E.annu = new Map(a.map(x => [x.cle, x])); rafraichirPhotos(); }).catch(() => {});
   }
   async function marquerLu(nids) {
@@ -981,7 +983,8 @@
         (m.tags || []).length ? h('div', { class: 'tags-msg' }, m.tags.map(x => h('span', { class: 'tag-m' + (estMoi(x) ? ' moi' : '') }, '@' + (estMoi(x) ? 'vous' : nomDe(x))))) : null,
         s ? h('a', { href: '#', class: 'lien-s', style: { borderLeftColor: coulSession(s) }, onclick: e => { e.preventDefault(); ficheSession(s.id); } }, logo(s.data.client, true), h('span', {}, (s.data.client || '') + ' · ' + (s.data.titre || s.id) + ' · ' + dateFr(s.debut))) : null,
         t ? h('div', { class: 'lien-t' }, '✅ Tâche : ' + (t.data.titre || t.id)) : null,
-        stk || h('div', { class: 'mt' }, m.texte),
+        stk || (pjDe(m).length && /^📎 /.test(m.texte) ? null : h('div', { class: 'mt' }, m.texte)),
+        lignePj(m),
         ligneReac(m),
         h('div', { class: 'wa-pied' }, k === 'mentions' || (k !== 'equipe' && !k.startsWith('p:') && !moi) ? h('button', { class: 'btn-lien', title: 'Répondre en privé', onclick: () => { E.wa.k = 'p:' + m.de; aller('messages', !E.pile.length); } }, '↩ en privé') : null,
           h('small', {}, new Date(m.cree).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })), moi && k !== 'mentions' ? coches(m, k) : null));
@@ -1001,6 +1004,29 @@
     return h('button', { type: 'button', class: 'cite', title: 'Voir le message cité', onclick: () => { const z = document.getElementById('m-' + c.id); if (z) { z.scrollIntoView({ block: 'center', behavior: 'smooth' }); const bc = z.querySelector('.wa-bc'); bc.classList.remove('wa-flash'); void bc.offsetWidth; bc.classList.add('wa-flash'); } } },
       h('b', {}, estMoi(c.de) ? 'Vous' : nomComplet(c.de)), h('span', {}, apercu(c.texte).slice(0, 120)));
   }
+  // ---------- v21 (22/12) : pièces jointes ----------
+  const PJ_MAX = 8 * 1024 * 1024, PJ_NB = 5;
+  async function chargerPj() { try { const L = await api('p_pj?select=id,msg,nom,type,taille&order=id.asc&limit=4000'); const M = new Map(); for (const r of L || []) { if (!M.has(r.msg)) M.set(r.msg, []); M.get(r.msg).push(r); } E.pj = M; } catch (e) { E.pj = E.pj || new Map(); } }
+  const pjDe = m => (E.pj && E.pj.get(m.id)) || [];
+  const taillePj = n => n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' Mo' : Math.max(1, Math.round(n / 1024)) + ' Ko';
+  const iconePj = (ty, nom) => /^image\//.test(ty) ? '🖼' : /pdf/.test(ty) || /\.pdf$/i.test(nom) ? '📕' : /sheet|excel|csv/.test(ty) || /\.(xlsx?|csv)$/i.test(nom) ? '📗' : /word|document/.test(ty) || /\.docx?$/i.test(nom) ? '📘' : /presentation|powerpoint/.test(ty) || /\.pptx?$/i.test(nom) ? '📙' : /zip|compressed/.test(ty) ? '🗜' : /^audio\//.test(ty) ? '🎵' : /^video\//.test(ty) ? '🎬' : '📄';
+  const PJ_DATA = new Map();
+  async function dataPj(p) { if (PJ_DATA.has(p.id)) return PJ_DATA.get(p.id); const L = await api('p_pj?select=data&id=eq.' + p.id); if (!L || !L[0]) throw new Error('Fichier introuvable'); PJ_DATA.set(p.id, L[0].data); return L[0].data; }
+  async function telechargerPj(p, bt) {
+    const av = bt && bt.textContent; if (bt) { bt.disabled = true; bt.textContent = '⏳'; }
+    try { const d = await dataPj(p), b64 = d.slice(d.indexOf(',') + 1), bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([u8], { type: p.type || 'application/octet-stream' })), a = h('a', { href: url, download: p.nom }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); toast('📥 « ' + p.nom + ' » enregistré dans vos Téléchargements.'); }
+    catch (e) { toast('Téléchargement impossible : ' + e.message); } finally { if (bt) { bt.disabled = false; bt.textContent = av; } }
+  }
+  function lignePj(m) {
+    const L = pjDe(m); if (!L.length) return null;
+    return h('div', { class: 'pj-l' }, L.map(p => { const img = /^image\/(png|jpe?g|gif|webp)$/.test(p.type) && p.taille <= 3 * 1048576;
+      const dl = h('button', { type: 'button', class: 'pj-dl', title: 'Télécharger « ' + p.nom + ' »' }, '⬇'); dl.addEventListener('click', e => { e.stopPropagation(); telechargerPj(p, dl); });
+      const carte = h('div', { class: 'pj-c' + (img ? ' pj-img' : '') }, img ? h('div', { class: 'pj-ap' }, '⏳') : h('span', { class: 'pj-ic' }, iconePj(p.type, p.nom)), h('div', { class: 'pj-t' }, h('b', { title: p.nom }, p.nom), h('small', {}, taillePj(p.taille))), dl);
+      if (img) dataPj(p).then(d => { const z = carte.querySelector('.pj-ap'); if (z) { vider(z); z.append(h('img', { src: d, alt: p.nom })); z.title = 'Agrandir'; z.addEventListener('click', e => { e.stopPropagation(); const fond = h('div', { class: 'pj-zoom', title: 'Fermer' }, h('img', { src: d, alt: p.nom })); fond.addEventListener('click', () => fond.remove()); document.body.append(fond); }); } }).catch(() => { const z = carte.querySelector('.pj-ap'); if (z) z.textContent = '🖼'; });
+      return carte; }));
+  }
+  function lirePj(f) { return new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ko(new Error('lecture impossible')); r.readAsDataURL(f); }); }
   async function chargerReac() { try { const L = await api('p_reac?select=msg,cle,emoji,cree&order=cree.asc&limit=4000'); const M = new Map(); for (const r of L || []) { if (!M.has(r.msg)) M.set(r.msg, []); M.get(r.msg).push(r); } E.reac = M; } catch (e) { E.reac = E.reac || new Map(); } }
   function ligneReac(m) {
     const L = (E.reac && E.reac.get(m.id)) || [], G = new Map();
@@ -1098,25 +1124,41 @@
     const tSel = h('select', { 'aria-label': 'Tâche liée' }, [['', 'Aucune tâche liée'], ...tt.map(t => [t.id, (t.data.titre || t.id) + (t.pour !== E.profil.cle ? ' (' + nomDe(t.pour) + ')' : '')])].map(([v, l]) => h('option', { value: v }, l.slice(0, 110))));
     const lier = h('details', { class: 'wa-lier' }, h('summary', {}, '📎 Lier à une session ou une tâche'), h('div', { class: 'outils' }, sSel, tSel));
     const rep = E.wa.rep && E.msgs.find(x => x.id === E.wa.rep && cleConv(x) === k);
+    const fichiers = [], zPj = h('div', { class: 'pj-choix' });
+    const majPj = () => { vider(zPj); fichiers.forEach((f, i) => zPj.append(h('span', { class: 'pj-chip' }, iconePj(f.type, f.name) + ' ' + f.name + ' · ' + taillePj(f.size), h('button', { type: 'button', title: 'Retirer', onclick: () => { fichiers.splice(i, 1); majPj(); } }, '✕')))); };
+    const ajouterPj = L => { for (const f of L) { if (fichiers.length >= PJ_NB) { msg.textContent = PJ_NB + ' fichiers au maximum par message.'; break; } if (f.size > PJ_MAX) { msg.textContent = '« ' + f.name + ' » dépasse 8 Mo : envoyez-le par e-mail ou réduisez-le.'; continue; } if (!f.size) continue; fichiers.push(f); } majPj(); ta.focus(); };
     const envoyer = async (texteForce) => {
-      const t = typeof texteForce === 'string' ? texteForce : ta.value.trim(); if (!t || b.disabled) return; b.disabled = true; msg.textContent = '';
+      let t = typeof texteForce === 'string' ? texteForce : ta.value.trim(); const pj = typeof texteForce === 'string' ? [] : fichiers.slice();
+      if (!t && pj.length) t = '📎 ' + pj.map(f => f.name).join(', ');
+      if (!t || b.disabled) return; b.disabled = true; msg.textContent = pj.length ? 'Envoi de ' + pj.length + ' fichier(s)…' : '';
       const corps = { de: E.profil.cle, texte: t, tags: [...tags], sess: sSel.value || null, tache: tSel.value || null };
       if (rep) corps.repond = rep.id;
       if (k === 'equipe') corps.a = 'tous'; else if (k.startsWith('g:')) { corps.a = 'groupe'; corps.conv = +k.slice(2); } else corps.a = k.slice(2);
-      try { await api('p_messages', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(corps) }); E.wa.rep = null; await chargerEchanges(); aller('messages', !E.pile.length); setTimeout(() => { const z = document.querySelector('.wa-fil textarea'); z && z.focus(); }, 50); }
+      try { const cree = await api('p_messages', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(corps) }), id = cree && cree[0] && cree[0].id;
+        if (pj.length) { if (!id) throw new Error('message créé sans numéro'); const rates = [];
+          for (const f of pj) { try { await api('p_pj', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ msg: id, cle: E.profil.cle, nom: f.name.slice(0, 200), type: (f.type || 'application/octet-stream').slice(0, 120), taille: f.size, data: await lirePj(f) }) }); } catch (e) { rates.push(f.name); } }
+          if (rates.length) toast('⚠ Non joint(s) : ' + rates.join(', ') + '. Réessayez.'); fichiers.length = 0; }
+        E.wa.rep = null; await chargerEchanges(); aller('messages', !E.pile.length); setTimeout(() => { const z = document.querySelector('.wa-fil textarea'); z && z.focus(); }, 50); }
       catch (e) { msg.textContent = 'Message non envoyé : ' + e.message; b.disabled = false; }
     };
     const b = h('button', { class: 'btn btn-plein wa-env', title: 'Envoyer', onclick: () => envoyer() }, '➤');
     ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); envoyer(); } });
     const zPan = h('div', {});
     const insererEmo = em => { const d = ta.selectionStart ?? ta.value.length, f = ta.selectionEnd ?? d; ta.value = ta.value.slice(0, d) + em + ta.value.slice(f); ta.focus(); ta.setSelectionRange(d + em.length, d + em.length); };
+    const inPj = h('input', { type: 'file', multiple: true, hidden: true }); inPj.addEventListener('change', () => { ajouterPj([...inPj.files]); inPj.value = ''; });
+    const bPj = h('button', { type: 'button', title: 'Joindre un fichier (Bureau, Téléchargements…), 8 Mo maximum', 'aria-label': 'Joindre un fichier' }, '📎'); bPj.addEventListener('click', () => inPj.click());
     const bEmo = h('button', { type: 'button', title: 'Émojis', 'aria-label': 'Émojis' }, '😊'), bStk = h('button', { type: 'button', title: 'Autocollants animés (GIF)', 'aria-label': 'Autocollants animés' }, '🎞');
     const ouvrir = (bt, fab) => { const on = !bt.classList.contains('on'); vider(zPan); bEmo.classList.remove('on'); bStk.classList.remove('on'); if (on) { zPan.append(fab()); bt.classList.add('on'); } };
     bEmo.addEventListener('click', () => ouvrir(bEmo, () => panneauEmo(insererEmo)));
     bStk.addEventListener('click', () => ouvrir(bStk, () => panneauStk(tx => envoyer(tx))));
     const banRep = rep ? h('div', { class: 'rep-ban' }, h('span', {}, '↩'), citation(rep), h('button', { type: 'button', title: 'Annuler la réponse', onclick: () => { E.wa.rep = null; banRep.remove(); } }, '✕')) : null;
     if (rep) setTimeout(() => ta.focus(), 60);
-    return h('div', { class: 'wa-comp', id: 'composeur' }, banRep, zTags, lier, zPan, h('div', { class: 'wa-saisie' }, h('div', { class: 'wa-outils' }, bEmo, bStk), ta, b), msg);
+    const comp = h('div', { class: 'wa-comp', id: 'composeur' }, banRep, zTags, lier, zPan, zPj, h('div', { class: 'wa-saisie' }, h('div', { class: 'wa-outils' }, bPj, bEmo, bStk), inPj, ta, b), msg);
+    comp.addEventListener('dragover', e => { if ([...(e.dataTransfer.types || [])].includes('Files')) { e.preventDefault(); comp.classList.add('pj-survol'); } });
+    comp.addEventListener('dragleave', e => { if (!comp.contains(e.relatedTarget)) comp.classList.remove('pj-survol'); });
+    comp.addEventListener('drop', e => { if (e.dataTransfer.files.length) { e.preventDefault(); comp.classList.remove('pj-survol'); ajouterPj([...e.dataTransfer.files]); } });
+    ta.addEventListener('paste', e => { const L = [...(e.clipboardData && e.clipboardData.files || [])]; if (L.length) { e.preventDefault(); ajouterPj(L); } });
+    return comp;
   }
   async function chargerGroupes() { try { E.groupes = await api('p_conv?select=id,nom,membres,cree_par,cree,maj&order=id'); } catch (e) { E.groupes = E.groupes || []; } }
 
@@ -1674,7 +1716,7 @@
       const max = E.msgs.reduce((x, m) => Math.max(x, +m.id || 0), 0);
       const L = await api('p_messages?select=id,de,a,sess,tache,texte,cree,tags,conv,repond&order=id.desc&limit=50&id=gt.' + max);
       if (!L.length) return;
-      E.msgs = [...L, ...E.msgs]; if (L.some(m => m.conv && !groupeDe(m.conv))) await chargerGroupes();
+      E.msgs = [...L, ...E.msgs]; if (L.some(m => m.conv && !groupeDe(m.conv))) await chargerGroupes(); await chargerPj();
       const nv = L.filter(m => !estMoi(m.de)); // v16 : la base ne renvoie que les messages qui vous concernent (privés, groupes, équipe, tags)
       lateral();
       if (E.vue === 'messages' && !cache && !(document.activeElement && /TEXTAREA|INPUT|SELECT/.test(document.activeElement.tagName))) aller('messages', !E.pile.length);
@@ -1684,7 +1726,7 @@
   }, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 20;
+  const VERSION_PORTAIL = 21;
   const occupe = () => { const a = document.activeElement; return !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
