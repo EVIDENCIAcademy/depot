@@ -532,3 +532,9 @@ tr.dpdone td{background:rgba(14,159,110,.05)}tr.dplate td{background:rgba(214,58
 .form-fiche{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin:12px 0}.form-fiche .large{grid-column:1/-1}
 .recap{border:1px solid var(--ciel-ligne);background:var(--ciel-pale);border-radius:12px;padding:10px 14px;margin:10px 0}.recap ul{margin:6px 0 0;padding-left:20px}.recap li{word-break:break-word}
 @media (max-width:640px){.form-fiche{grid-template-columns:1fr}}
+
+/* v25 (22/12) : attestations, un numéro de série par attestation */
+.at-cpt{display:flex;gap:12px 28px;flex-wrap:wrap;align-items:center;background:#072F61;color:#fff;border-radius:16px;padding:14px 18px;margin:0 0 16px}
+.at-cpt span{display:block;font-weight:700;font-size:.85rem;color:#9FD8FF}.at-cpt b{font-size:1.6rem;font-weight:900;font-variant-numeric:tabular-nums}.at-cpt p{margin:0;flex:1 1 260px;font-size:.88rem;color:#dbeafe}
+.at-no{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}.at-tab td.at-no{white-space:normal;min-width:120px}.at-no .btn{margin-top:4px}
+.at-num{max-width:720px}.at-num input[type=text]{margin:0;min-width:120px}.at-num input[type=checkbox]{width:auto;margin:0}.at-num tr.at-ann td{opacity:.6}

@@ -272,7 +272,7 @@
     for (const t of mesTaches()) if (t.data.cree) N.push({ nid: 'tache:' + t.id, le: t.data.cree, pic: '✓', titre: 'Nouvelle tâche confiée par ' + nomDe(t.data.parM || 'direction'), sous: t.data.titre || '', go: () => aller('taches'),
       reagir: !t.data.recu && !E.retours.some(r => r.cible === t.id && r.type === 'tache_recu') && !estFini(t) ? ['👍 Bien reçue', async () => { await envoyerRetour('tache_recu', t.id, ''); }] : null });
     for (const r of E.retours) if (r.traite) N.push({ nid: 'ret:' + r.id, le: r.traite, pic: /refus/i.test(r.resultat || '') ? '✕' : '⟳', titre: /refus/i.test(r.resultat || '') ? 'Votre mise à jour n\'a pas été intégrée' : 'Votre mise à jour est intégrée dans l\'application',
-      sous: (LIB_RET[r.type] || r.type) + (['etape', 'renvoi', 'doc', 'champ'].includes(r.type) ? (x => x && x.data ? ' · ' + (x.data.client || '') + ' · ' + (x.data.titre || '') : '')(sessionDe(r.cible)) : r.texte ? ' · ' + r.texte : '') + (r.resultat ? ' · ' + r.resultat : ''), go: () => r.type.startsWith('tache_') ? aller('taches') : ficheSession(r.cible) });
+      sous: (r.type === 'champ' && lireJ(r.texte).at ? 'Attestations' : LIB_RET[r.type] || r.type) + (['etape', 'renvoi', 'doc', 'champ'].includes(r.type) ? (x => x && x.data ? ' · ' + (x.data.client || '') + ' · ' + (x.data.titre || '') : '')(sessionDe(r.cible)) : r.texte ? ' · ' + r.texte : '') + (r.resultat ? ' · ' + r.resultat : ''), go: () => r.type.startsWith('tache_') ? aller('taches') : ficheSession(r.cible) });
     for (const m of E.msgs) if (!estMoi(m.de)) { const s = m.sess && sessionDe(m.sess), tag = (m.tags || []).some(estMoi), g = m.conv && groupeDe(m.conv);
       N.push({ nid: 'msg:' + m.id, le: m.cree, pic: tag ? '🏷' : '💬', titre: tag ? nomComplet(m.de) + ' vous a tagué' + (g ? ' dans « ' + g.nom + ' »' : m.a === 'tous' ? ' dans un message à l\'équipe' : '') : 'Message de ' + nomComplet(m.de) + (g ? ' dans « ' + g.nom + ' »' : m.a === 'tous' ? ' à l\'équipe' : estMoi(m.a) ? ' (privé)' : ' à ' + nomComplet(m.a)), sous: (s ? (s.data.client || '') + ' · ' : '') + apercu(m.texte).slice(0, 140),
         go: () => { (E.wa || (E.wa = { q: '', mode: '' })).k = cleConv(m); aller('messages'); }, reagir: ['↩ Répondre', () => repondre(m)] }); }
@@ -598,7 +598,7 @@
     ['attdeb', 'N° de la 1re attestation', 'text', 20], ['attfin', 'N° de la dernière attestation', 'text', 20], ['dateatt', 'Date d\'envoi des attestations', 'date'], ['obs', 'Observations', 'long', 5000]];
   const LIB_CHAMP = Object.fromEntries(CHAMPS_MOD.map(x => [x[0], x[1]]));
   const ST_MAIN = ['À programmer', 'Reportée', 'Annulée', 'Clôturée'];
-  const champsEnAttente = s => E.retours.filter(r => r.type === 'champ' && r.cible === s.id && !r.traite).map(r => lireJ(r.texte).m || {});
+  const champsEnAttente = s => E.retours.filter(r => r.type === 'champ' && r.cible === s.id && !r.traite).map(r => lireJ(r.texte).m).filter(Boolean);
   const numAtt = x => { const m = /^\s*(\d{4})\s*[|\/-]\s*(\d{1,6})\s*$/.exec(x || ''); return m ? [+m[1], +m[2]] : null; };
   function controleFiche(f) { // mêmes contrôles que l'application de la direction
     const dOk = x => !x || (/^\d{4}-\d{2}-\d{2}$/.test(x) && x >= '2020-01-01' && x <= '2035-12-31');
@@ -725,6 +725,7 @@
         return ligne; })),
       h('p', { class: 'chapo' }, 'Les envois partent automatiquement de l\'application (adresse de la direction). « Envoyer » et « Renvoyer » servent en plus, à la main, avec votre confirmation : un document envoyé à la main ne repart pas en double. « Marquer » note un envoi ou une réception faits en dehors ; « Dates » permet de choisir un autre jour ou de corriger.'));
     ajout(c, blocResultats(s));
+    ajout(c, blocAttestations(s));
     const ch = [['Référence', d.ref || s.id], ['Dates', periode(s)], ['Lieu', d.lieu], ['Intervenant', d.formateur], ['Coordinateur', d.coord], ['Parcours', d.parcours], ['Nombre d\'apprenants', d.nbapp],
       ['Chargé(e) de compte', s.pf || (s.esp === 'mba' ? 'MBA Corporate' : 'Hors portefeuille')], ['Statut', d.statut], ['Remise des documents', d.docs], ['Documents préparés', d.prep], ['Logistique validée', d.logist],
       ['Rapport rédigé', d.rapred], ['Date d\'envoi du rapport', d.daterap ? dateFr(d.daterap, true) : ''], ['1re attestation', d.attdeb], ['Dernière attestation', d.attfin], ['Date d\'envoi des attestations', d.dateatt ? dateFr(d.dateatt, true) : ''],
@@ -1765,31 +1766,112 @@
       : h('p', { class: 'vide' }, 'Aucune session dans cette période.')));
   }
 
-  // ---------- Attestations (comme l'appli, en consultation) ----------
+  // ---------- Attestations : un numéro de série par attestation (v25) ----------
+  // Les numéros sont attribués par l'application de la direction seulement (compteur unique) : ici on demande, on voit, on suit.
   const AT_ET = [['prep', 'Préparées', 'Prép.'], ['envimp', 'Envoyées à l\'impression', 'Envoi impr.'], ['imp', 'Imprimées', 'Impr.'], ['fedex', 'Envoyées via FedEx', 'FedEx'], ['envcli', 'Envoyées au client', 'Client'], ['recu', 'Reçues par le client', 'Reçues']];
   const AT_ST = { non: ['Non traitées', 'gris'], prep: ['En préparation', 'orange'], envimp: ['À l\'impression', 'violet'], imp: ['Imprimées', 'bleu'], env: ['Envoyées', 'nuit'], recu: ['Réception confirmée', 'vert'] };
   const refTxt = (an, n) => n == null ? '' : (an ? an + '|' : 'n° ') + String(n).padStart(3, '0');
+  const refLit = v => { const m = String(v || '').trim().match(/^(?:(20\d\d)\s*[|/-]\s*)?(\d{1,6})$/); return m ? { an: m[1] || '', n: +m[2] } : null; };
+  const plageTxt = (an, a, b) => a == null ? '' : a === b ? refTxt(an, a) : refTxt(an, a) + ' à ' + refTxt(an, b);
   function lignesAttest() {
     const out = [], vus = new Set(), aj = auj();
     for (const a of E.attest || []) { const d = a.data || {}, s = sessionDe(d.sid || a.sid) || (d.liees || []).map(sessionDe).find(Boolean), et = d.et || {};
-      const v = k => !!(et[k] && et[k].v);
-      const st = v('recu') ? 'recu' : v('envcli') || v('fedex') ? 'env' : v('imp') ? 'imp' : v('envimp') ? 'envimp' : v('prep') ? 'prep' : 'non';
-      const ap = (d.ap || []).filter(x => x && !x.ann);
+      const tousAp = (d.ap || []).filter(Boolean), ap = tousAp.filter(x => !x.ann), v = k => ap.length ? ap.every(x => x.et && x.et[k]) : !!(et[k] && et[k].v);
+      const vc = v('envcli') || !!(s && s.data.attest === 'Oui');
+      const st = v('recu') ? 'recu' : vc || v('fedex') ? 'env' : v('imp') ? 'imp' : v('envimp') ? 'envimp' : v('prep') ? 'prep' : 'non';
+      const nums = ap.map(x => refLit(x.ref)).filter(Boolean).sort((x, y) => x.n - y.n), f1 = s && (d.liees || []).length <= 1 ? refLit(s.data.attdeb) || refLit(s.data.attfin) : null, f2 = f1 && (refLit(s.data.attfin) || f1);
+      const an = nums.length ? nums[0].an : f1 ? f1.an : d.an || '', rmin = nums.length ? nums[0].n : f1 ? f1.n : d.deb, rmax = nums.length ? nums[nums.length - 1].n : f1 ? f2.n : d.fin_n;
+      const suivis = nums.length && rmax - rmin + 1 !== nums.length;
       (d.liees || [a.id]).forEach(x => vus.add(x)); vus.add(a.id);
-      out.push({ id: a.id, s, client: s ? s.data.client : (d.pdf && d.pdf.client) || '', titre: s ? s.data.titre : (d.pdf && d.pdf.titre) || a.id, debut: s ? s.debut : '', fin: s ? s.fin || s.debut : '',
-        nb: ap.length || d.nb || (s && +s.data.nbapp) || 0, refs: d.deb != null && d.fin_n != null ? (d.deb === d.fin_n ? refTxt(d.an, d.deb) : refTxt(d.an, d.deb) + ' à ' + refTxt(d.an, d.fin_n)) : '',
-        rmin: d.deb, rmax: d.fin_n, et: Object.fromEntries(AT_ET.map(([k]) => [k, v(k)])), st, an: d.anom ? [d.anom] : [], ap, hist: d.src === 'pdf', liees: d.liees || [] }); }
-    for (const s of E.sessions.filter(x => x.esp === 'fc' && !exclue(x) && !vus.has(x.id)))
-      out.push({ id: s.id, s, client: s.data.client, titre: s.data.titre, debut: s.debut, fin: s.fin || s.debut, nb: +s.data.nbapp || 0, refs: s.data.attdeb ? s.data.attdeb + (s.data.attfin && s.data.attfin !== s.data.attdeb ? ' à ' + s.data.attfin : '') : '',
-        et: Object.fromEntries(AT_ET.map(([k]) => [k, k === 'envcli' && s.data.attest === 'Oui'])), st: s.data.attest === 'Oui' ? 'env' : 'non', an: [], ap: [], fut: (s.fin || s.debut) >= aj, liees: [] });
+      out.push({ id: a.id, s, d, client: s ? s.data.client : (d.pdf && d.pdf.client) || '', titre: s ? s.data.titre : (d.pdf && d.pdf.titre) || a.id, debut: s ? s.debut : '', fin: s ? s.fin || s.debut : '',
+        nb: ap.length || d.nb || (s && +s.data.nbapp) || 0, refs: suivis ? nums.map(x => refTxt(x.an, x.n)).join(', ') : plageTxt(an, rmin, rmax), an, rmin, rmax, numerotes: nums.length > 0,
+        et: Object.fromEntries(AT_ET.map(([k]) => [k, k === 'envcli' ? vc : v(k)])), st, an_: d.anom ? [d.anom] : [], ap, tousAp, hist: d.src === 'pdf', liees: d.liees || [] }); }
+    for (const s of E.sessions.filter(x => x.esp === 'fc' && !exclue(x) && !vus.has(x.id))) { const a = refLit(s.data.attdeb) || refLit(s.data.attfin), b = a && (refLit(s.data.attfin) || a);
+      out.push({ id: s.id, s, d: {}, client: s.data.client, titre: s.data.titre, debut: s.debut, fin: s.fin || s.debut, nb: +s.data.nbapp || 0, refs: a ? plageTxt(a.an, a.n, b.n) : '', an: a ? a.an : '', rmin: a ? a.n : null, rmax: b ? b.n : null, numerotes: false,
+        et: Object.fromEntries(AT_ET.map(([k]) => [k, k === 'envcli' && s.data.attest === 'Oui'])), st: s.data.attest === 'Oui' ? 'env' : 'non', an_: [], ap: [], tousAp: [], fut: (s.fin || s.debut) >= aj, liees: [] }); }
     return out;
+  }
+  // Lot déjà numéroté (reprise du tableau PDF ou plage saisie dans la fiche) : un numéro par ligne, avec le nom s'il est connu
+  function lotNumeros(r) {
+    if (r.numerotes || r.rmin == null || r.rmax == null || r.rmax < r.rmin || r.rmax - r.rmin >= 400) return [];
+    const N = r.d.noms || {}; return Array.from({ length: r.rmax - r.rmin + 1 }, (_, i) => { const n = r.rmin + i, x = N[n] || {}; return { n, ref: refTxt(r.an, n), nom: x.nom || '', pre: x.pre || '' }; });
+  }
+  const dernierNumero = L => { let m = +(E.sync && E.sync.details && E.sync.details.compteur) || 0; for (const r of L) { if (r.rmax > m) m = r.rmax; if (r.d.fin_n > m) m = r.d.fin_n; for (const a of r.tousAp) { const x = refLit(a.ref); if (x && x.n > m) m = x.n; } } return m; };
+  const attEnAttente = sid => E.retours.filter(x => x.type === 'champ' && x.cible === sid && !x.traite).map(x => lireJ(x.texte).at).filter(Boolean);
+  const attRefus = sid => E.retours.filter(x => x.type === 'champ' && x.cible === sid && x.traite && Date.now() - Date.parse(x.traite) < 2 * 864e5 && lireJ(x.texte).at && /refusé|non attribués/.test(x.resultat || ''));
+  const attModifiable = r => !!(r.s && r.s.esp === 'fc' && dansPerim(r.s) && r.s.data.attest !== 'N/A');
+  const rangAttest = sid => { const L = lignesAttest(); return L.find(r => r.id === sid || (r.s && r.s.id === sid)) || L.find(r => r.liees.includes(sid)); };
+  const LIB_AT = { ap: x => (x.l || []).length + ' apprenant(s)' + (x.num ? ', numéros à attribuer' : ''), num: () => 'numéros à attribuer', nom: x => 'nom du n° ' + x.n, corr: () => 'nom corrigé', ann: () => 'apprenant retiré', et: x => (AT_ET.find(e => e[0] === x.k) || [])[1] + (x.v ? ' : oui' : ' : non'), champ: x => x.f === 'fedex' ? 'n° FedEx' : 'observations' };
+  const noteAttente = sid => { const A = attEnAttente(sid); return A.length ? h('p', { class: 'att' }, '⟳ Enregistrement en cours : ' + A.map(x => (LIB_AT[x.op] || (() => 'modification'))(x)).join(' · ') + '. Le résultat s\'affiche dans la minute si l\'application de la direction est ouverte, sinon dès son ouverture.') : null; };
+  function tableNumeros(r, modif) { // modif(type, élément) : boutons d'action, facultatifs
+    const L = lotNumeros(r);
+    if (r.tousAp.length) return h('table', { class: 'tab-pres at-num' }, h('thead', {}, h('tr', {}, ['N° de série', 'Nom', 'Prénom', ''].map(x => h('th', {}, x)))), h('tbody', {}, r.tousAp.map(a => h('tr', { class: a.ann ? 'at-ann' : '' },
+      h('td', { class: 'at-no' }, a.ref || h('small', {}, 'à attribuer')), h('td', {}, String(a.nom || '').toUpperCase()), h('td', {}, a.pre || ''), h('td', {}, a.ann ? h('small', {}, 'annulée · numéro conservé') : modif ? modif('ap', a) : null)))));
+    if (L.length) return h('table', { class: 'tab-pres at-num' }, h('thead', {}, h('tr', {}, ['N° de série', 'Nom', 'Prénom', ''].map(x => h('th', {}, x)))), h('tbody', {}, L.map(x => h('tr', {},
+      h('td', { class: 'at-no' }, x.ref), h('td', {}, x.nom || h('small', {}, 'nom non renseigné')), h('td', {}, x.pre), h('td', {}, modif ? modif('lot', x) : null)))));
+    return h('p', { class: 'vide' }, r.refs ? 'Numéros ' + r.refs + ' : plage à confirmer.' : 'Aucun numéro attribué pour le moment.');
+  }
+  function lireListe(txt) { // un apprenant par ligne : « NOM Prénom », « Nom ; Prénom » ou deux colonnes copiées d'Excel
+    const out = [], cap = w => w.toLowerCase().replace(/(^|[\s'’-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+    for (const l0 of txt.split(/\r?\n/)) { const l = l0.replace(/\u00a0/g, ' ').replace(/^\s*(?:n°\s*)?\d{1,3}\s*[.)\-–:]?\s+/i, '').trim(); if (!l || !/\p{L}/u.test(l) || /^(nom|noms|pr[ée]nom|liste|n°)\b/i.test(l) && /pr[ée]nom|liste|apprenant/i.test(l)) continue;
+      let P = l.split(/\t|;|,|\s{3,}/).map(x => x.trim()).filter(Boolean);
+      if (P.length < 2) { const w = l.split(/\s+/), up = x => x.length > 1 && x === x.toUpperCase() && /\p{Lu}/u.test(x), N = w.filter(up), Q = w.filter(x => !up(x)); P = N.length && Q.length ? [N.join(' '), Q.join(' ')] : [w[0], w.slice(1).join(' ')]; }
+      out.push({ nom: P[0].toUpperCase().slice(0, 60), pre: cap(P[1] || '').slice(0, 60) }); }
+    return out;
+  }
+  const canonAp = (n, p) => (nrm(n) + ' ' + nrm(p)).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').sort().join(' ');
+  async function envoyerAttest(sid, o, dit) { try { await envoyerRetour('champ', sid, JSON.stringify({ at: o })); toast(dit || 'C\'est noté.'); lateral(); return true; } catch (e) { toast('Échec : ' + e.message); return false; } }
+  function ficheAttest(sid) {
+    const r = rangAttest(sid); if (!r) return; const cible = r.s && r.s.id, c = vider($('p-corps')), peut = attModifiable(r), L = lotNumeros(r), rouvrir = () => ficheAttest(sid);
+    const commence = r.debut && r.debut <= auj(), sans = r.ap.filter(a => !a.ref), attente = cible ? attEnAttente(cible) : [], numAtt = attente.some(x => x.num || x.op === 'num');
+    ajout(c, h('div', { class: 'tete-fiche' }, logo(r.client), h('div', {}, h('small', {}, r.client || ''), h('h2', {}, 'Attestations · ' + (r.titre || r.id)))),
+      h('div', { class: 'puces' }, h('span', { class: 'etat ' + AT_ST[r.st][1] }, AT_ST[r.st][0]), r.debut ? h('span', { class: 'etat gris' }, periode({ debut: r.debut, fin: r.fin })) : null, cible ? h('button', { class: 'btn btn-petit', onclick: () => ficheSession(cible) }, '📋 Fiche de la session') : null));
+    if (!peut) ajout(c, h('div', { class: 'alerte bleu' }, h('span', { class: 'pic' }, '👁'), h('div', { class: 'txt' }, h('b', {}, 'Consultation'), h('small', {}, !r.s ? 'Lot archivé, antérieur aux sessions suivies ici : il se complète dans l\'application de la direction.' : r.s.data.attest === 'N/A' ? 'Cette session est notée « sans attestation ».' : 'Cette session relève de l\'autre espace.'))));
+    ajout(c, cible ? noteAttente(cible) : null, cible ? attRefus(cible).slice(0, 3).map(x => h('p', { class: 'msg' }, '⚠ ' + x.resultat)) : null);
+    // 1) Numéros
+    const edNom = (tr, x, envoi) => { const n = h('input', { type: 'text', maxlength: '60', value: x.nom || '', placeholder: 'NOM', 'aria-label': 'Nom' }), p = h('input', { type: 'text', maxlength: '60', value: x.pre || '', placeholder: 'Prénom', 'aria-label': 'Prénom' });
+      const t = h('tr', { class: 'at-ed' }, h('td', { colspan: '4' }, h('div', { class: 'outils' }, n, p, h('button', { class: 'btn btn-plein btn-petit', onclick: async e => { if (!n.value.trim() && envoi !== 'nom') return toast('Indiquez le nom.'); e.target.disabled = true;
+        if (await envoyerAttest(cible, envoi === 'nom' ? { op: 'nom', n: x.n, nom: n.value.trim(), pre: p.value.trim() } : { op: 'corr', k: x.k, nom: n.value.trim(), pre: p.value.trim() }, 'C\'est noté. Le numéro ne change pas.')) rouvrir(); else e.target.disabled = false; } }, 'Enregistrer'), h('button', { class: 'btn btn-petit', onclick: () => t.remove() }, 'Annuler')))); tr.after(t); n.focus(); };
+    const modif = !peut ? null : (ty, x) => ty === 'lot' ? h('button', { class: 'btn btn-petit', onclick: e => edNom(e.target.closest('tr'), x, 'nom') }, x.nom ? '✏️ Corriger' : '＋ Nom')
+      : [h('button', { class: 'btn btn-petit', onclick: e => edNom(e.target.closest('tr'), x, 'corr') }, '✏️ Corriger'), ' ', h('button', { class: 'btn btn-petit', onclick: async e => { const b = e.target; if (!b.dataset.ok) { b.dataset.ok = '1'; b.textContent = x.ref ? 'Confirmer : annuler le n° ' + x.ref + ' (jamais réutilisé)' : 'Confirmer le retrait'; return; } b.disabled = true; if (await envoyerAttest(cible, { op: 'ann', k: x.k })) rouvrir(); } }, x.ref ? 'Annuler' : 'Retirer')];
+    ajout(c, h('h3', { style: { marginTop: '16px' } }, '🔢 Numéros de série', h('span', { class: 'nb' }, String(r.tousAp.length || L.length))), r.refs ? h('p', { class: 'chapo' }, (L.length ? L.length + ' numéro(s) déjà attribué(s) : ' : 'Attribués : ') + r.refs + (L.length && r.nb && r.nb !== L.length ? ' · ' + r.nb + ' attestation(s) indiquée(s), écart à vérifier' : '')) : null, h('div', { class: 'defile' }, tableNumeros(r, modif)));
+    // 2) Apprenants et attribution
+    if (peut && !L.length) {
+      if (sans.length && commence && !numAtt) { let ok = false; ajout(c, h('button', { class: 'btn btn-plein', onclick: async e => { const b = e.target; if (!ok) { ok = true; b.textContent = 'Confirmer : ' + sans.length + ' numéro(s) définitif(s)'; return; } b.disabled = true; if (await envoyerAttest(cible, { op: 'num' }, 'Demande enregistrée : les numéros arrivent.')) rouvrir(); else b.disabled = false; } }, 'Attribuer les numéros (' + sans.length + ')')); }
+      const ta = h('textarea', { rows: '6', placeholder: 'BENALI Amina\nKHIATI Djilali\n…', 'aria-label': 'Liste des apprenants' }), zone = h('div', {});
+      const voir = () => { const deja = new Set(r.tousAp.map(a => canonAp(a.nom, a.pre))), vu = new Set(), P = lireListe(ta.value).map(x => { const k = canonAp(x.nom, x.pre), dup = deja.has(k) ? 'déjà dans la liste' : vu.has(k) ? 'en double' : ''; vu.add(k); return { ...x, dup }; }); vider(zone);
+        if (!P.length) return ajout(zone, h('p', { class: 'msg' }, 'Aucun nom reconnu. Écrivez un apprenant par ligne.')); if (P.length > 120) return ajout(zone, h('p', { class: 'msg' }, '120 apprenants au maximum à la fois.'));
+        const I = P.map(x => ({ x, n: h('input', { type: 'text', value: x.nom, maxlength: '60', 'aria-label': 'Nom' }), p: h('input', { type: 'text', value: x.pre, maxlength: '60', 'aria-label': 'Prénom' }), g: h('input', { type: 'checkbox', checked: !x.dup, 'aria-label': 'Garder' }) }));
+        const lire = () => I.filter(i => i.g.checked && i.n.value.trim()).map(i => [i.n.value.trim(), i.p.value.trim()]); let sur = '';
+        const go = num => async e => { const l = lire(), b = e.target; if (!l.length) return toast('Aucun apprenant coché.'); if (num && sur !== JSON.stringify(l)) { sur = JSON.stringify(l); b.textContent = 'Confirmer : ' + (l.length + sans.length) + ' numéro(s) définitif(s)'; return; }
+          b.disabled = true; if (await envoyerAttest(cible, { op: 'ap', l, num }, num ? 'Demande enregistrée : les numéros arrivent.' : 'Liste enregistrée.')) rouvrir(); else b.disabled = false; };
+        ajout(zone, h('p', { class: 'chapo' }, 'Vérifiez l\'orthographe : c\'est elle qui figurera sur l\'attestation.'), h('div', { class: 'defile' }, h('table', { class: 'tab-pres at-num' }, h('thead', {}, h('tr', {}, ['', 'Nom', 'Prénom', 'Contrôle'].map(x => h('th', {}, x)))), h('tbody', {}, I.map(i => h('tr', {}, h('td', {}, i.g), h('td', {}, i.n), h('td', {}, i.p), h('td', {}, i.x.dup ? h('span', { class: 'etat rouge' }, i.x.dup) : h('span', { class: 'etat vert' }, 'nouveau'))))))),
+          h('div', { class: 'puces' }, commence ? h('button', { class: 'btn btn-plein', onclick: go(true) }, 'Enregistrer et attribuer les numéros') : null, h('button', { class: 'btn' + (commence ? '' : ' btn-plein'), onclick: go(false) }, 'Enregistrer la liste seulement')),
+          commence ? null : h('p', { class: 'chapo' }, 'Les numéros s\'attribuent à partir du premier jour de la formation.')); };
+      ajout(c, h('h3', { style: { marginTop: '16px' } }, '👥 Ajouter des apprenants'), h('label', {}, 'Collez la liste, un apprenant par ligne (NOM Prénom), ou deux colonnes copiées d\'Excel', ta), h('button', { class: 'btn', onclick: voir }, 'Vérifier la liste'), zone);
+    }
+    // 3) Étapes, FedEx, observations
+    if (peut) {
+      ajout(c, h('h3', { style: { marginTop: '16px' } }, '✅ Étapes'), h('div', { class: 'puces' }, AT_ET.map(([k, l]) => { const att = attente.find(x => x.op === 'et' && x.k === k), on = att ? !!att.v : r.et[k]; let ok = false;
+        return h('button', { class: 'chip' + (on ? ' actif' : ''), onclick: async e => { if (on && !ok) { ok = true; e.currentTarget.textContent = 'Décocher « ' + l + ' » ?'; return; } e.currentTarget.disabled = true; await envoyerAttest(cible, { op: 'et', k, v: !on }, l + (on ? ' : décoché.' : ' : noté.')); rouvrir(); } }, (on ? '✓ ' : '○ ') + l + (att ? ' ⟳' : '')); })));
+      for (const [f, l, m] of [['fedex', 'N° de suivi FedEx', 40], ['obs', 'Observations', 400]]) { const att = attente.find(x => x.op === 'champ' && x.f === f), i = h('input', { type: 'text', maxlength: String(m), value: att ? att.v : r.d[f] || '' });
+        ajout(c, h('label', {}, l, i), h('button', { class: 'btn btn-petit', onclick: async e => { const v = i.value.trim(); if (v === (r.d[f] || '')) return toast('Aucun changement.'); e.target.disabled = true; if (await envoyerAttest(cible, { op: 'champ', f, v, a: r.d[f] || '' })) rouvrir(); else e.target.disabled = false; } }, 'Enregistrer')); }
+    }
+    ouvrirPanneau();
+  }
+  function blocAttestations(s) { // dans la fiche de la session
+    if (s.esp !== 'fc') return null; const r = rangAttest(s.id); if (!r) return null; const n = r.tousAp.length || lotNumeros(r).length;
+    return [h('div', { class: 'bloc-titre', style: { marginTop: '16px' } }, h('h3', {}, '🎓 Attestations', h('span', { class: 'nb' }, String(n))), h('button', { class: 'btn btn-petit btn-plein', onclick: () => ficheAttest(s.id) }, n ? 'Voir chaque numéro' : attModifiable(r) ? 'Apprenants et numéros' : 'Voir')),
+      h('p', { class: 'chapo' }, r.refs ? 'Numéros de série : ' + r.refs + '.' : 'Aucun numéro de série attribué pour le moment.'), noteAttente(s.id)];
   }
   function vAttestations(c) {
     const o = E.at = E.at || { q: '', cli: '', st: '', avenir: false, open: new Set(), lim: 60 };
-    const tous = filtrerPf(lignesAttest().map(r => Object.assign(r, { pf: r.s ? r.s.pf : null, esp: 'fc' })), E.filtres.pf === 'moi' && !monPf() ? 'tous' : E.filtres.pf);
+    const brut = lignesAttest(), tous = filtrerPf(brut.map(r => Object.assign(r, { pf: r.s ? r.s.pf : null, esp: 'fc' })), E.filtres.pf === 'moi' && !monPf() ? 'tous' : E.filtres.pf);
     const K = [['tot', 'Total des attestations', r => !r.fut, r => r.nb], ['aenv', 'Formations terminées, attestations à envoyer', r => !r.fut && r.fin && r.fin < auj() && !['env', 'recu'].includes(r.st), () => 1],
       ['prep', 'Préparées', r => r.et.prep, r => r.nb], ['imp', 'Imprimées', r => r.et.imp, r => r.nb], ['envcli', 'Envoyées au client', r => r.et.envcli || r.et.fedex, r => r.nb], ['recu', 'Reçues par les clients', r => r.et.recu, r => r.nb]];
-    entete(c, 'Attestations', 'Le suivi des attestations, session par session : numéros attribués, préparation, impression, expédition et réception par le client. Cliquez sur ▸ pour voir les apprenants. Consultation : les étapes se cochent dans l\'application de la direction.', 'Qualité');
+    entete(c, 'Attestations', 'Un numéro de série par attestation, de la liste des apprenants à la réception par le client. Cliquez sur ▸ pour voir chaque numéro, sur « Gérer » pour ajouter les apprenants, attribuer les numéros et cocher les étapes.', 'Qualité');
+    const der = dernierNumero(brut), an = auj().slice(0, 4);
+    ajout(c, h('div', { class: 'at-cpt' }, h('div', {}, h('span', {}, 'Dernier numéro attribué'), h('b', {}, der ? refTxt(an, der) : '—')), h('div', {}, h('span', {}, 'Prochain numéro'), h('b', {}, refTxt(an, der + 1))), h('p', {}, 'Compteur unique et permanent : jamais remis à zéro, aucun numéro réutilisé, même après une annulation.')));
     ajout(c, pucesPf(E.filtres.pf, E.sessions.filter(s => s.esp === 'fc'), v => { E.filtres.pf = v; aller('attestations', !E.pile.length); }));
     ajout(c, h('div', { class: 'kpis' }, K.map(([k, l, f, v]) => kpi(tous.filter(f).reduce((n, r) => n + Math.max(0, v(r) || 0), 0), l, null, k === 'aenv' ? 'urgent' : null))));
     const q = h('input', { type: 'search', placeholder: 'Rechercher : partenaire, formation, numéro, apprenant…', value: o.q });
@@ -1797,20 +1879,19 @@
     const st = h('select', {}, h('option', { value: '' }, 'Tous les états'), Object.entries(AT_ST).map(([k, [l]]) => h('option', { value: k, selected: o.st === k }, l)), h('option', { value: 'anom', selected: o.st === 'anom' }, '⚠ Anomalies'));
     const av = h('input', { type: 'checkbox', checked: o.avenir });
     const zone = h('div', { class: 'defile' });
-    const maj = () => { o.q = q.value; o.cli = cli.value; o.st = st.value; o.avenir = av.checked; const t = nrm(o.q), n = parseInt(o.q, 10);
-      const L = tous.filter(r => (o.avenir || !r.fut) && (!o.cli || r.client === o.cli) && (o.st === 'anom' ? r.an.length : !o.st || r.st === o.st)
-        && (!t || nrm([r.titre, r.client, r.refs, r.id, ...r.ap.map(a => (a.nom || '') + ' ' + (a.pre || '') + ' ' + (a.ref || ''))].join(' ')).includes(t) || (n && r.rmin != null && n >= r.rmin && n <= r.rmax)))
+    const maj = () => { o.q = q.value; o.cli = cli.value; o.st = st.value; o.avenir = av.checked; const t = nrm(o.q), n = (refLit(o.q) || {}).n;
+      const L = tous.filter(r => (o.avenir || !r.fut) && (!o.cli || r.client === o.cli) && (o.st === 'anom' ? r.an_.length : !o.st || r.st === o.st)
+        && (!t || nrm([r.titre, r.client, r.refs, r.id, ...r.tousAp.map(a => (a.nom || '') + ' ' + (a.pre || '') + ' ' + (a.ref || '')), ...Object.values(r.d.noms || {}).map(a => a.nom + ' ' + a.pre)].join(' ')).includes(t) || (n && r.rmin != null && n >= r.rmin && n <= r.rmax)))
         .sort((a, b) => String(b.fin || b.debut || '0').localeCompare(String(a.fin || a.debut || '0')) || (b.rmax || 0) - (a.rmax || 0));
       const lignes = [];
-      for (const r of L.slice(0, o.lim)) { const ouvert = o.open.has(r.id), [lib, coul] = AT_ST[r.st];
-        lignes.push(h('tr', { class: 'at-r' + (r.an.length ? ' rouge' : '') }, h('td', {}, r.ap.length ? h('button', { class: 'btn btn-petit', onclick: () => { ouvert ? o.open.delete(r.id) : o.open.add(r.id); maj(); } }, ouvert ? '▾' : '▸') : null),
-          h('td', { onclick: () => r.s && ficheSession(r.s.id) }, h('div', { class: 'sess-c' }, logo(r.client), h('div', {}, h('b', {}, r.titre || r.id), h('small', {}, [r.client, r.debut ? periode({ debut: r.debut, fin: r.fin }) : null].filter(Boolean).join(' · ')), r.hist ? h('small', {}, 'Historique PDF') : null, r.an.length ? h('small', { class: 'rouge-t' }, '⚠ ' + r.an.join(' · ')) : null))),
-          h('td', {}, r.refs || '—'), h('td', {}, String(r.nb || '—')), AT_ET.map(([k]) => h('td', { class: 'at-c' }, h('span', { class: 'ic ' + (r.et[k] ? 'ok' : 'wait') }, r.et[k] ? '✓' : '○'))),
+      for (const r of L.slice(0, o.lim)) { const ouvert = o.open.has(r.id), [lib, coul] = AT_ST[r.st], bascule = () => { ouvert ? o.open.delete(r.id) : o.open.add(r.id); maj(); };
+        lignes.push(h('tr', { class: 'at-r' + (r.an_.length ? ' rouge' : '') }, h('td', {}, h('button', { class: 'btn btn-petit', 'aria-label': ouvert ? 'Replier' : 'Voir chaque numéro', onclick: bascule }, ouvert ? '▾' : '▸')),
+          h('td', { onclick: () => r.s && ficheSession(r.s.id) }, h('div', { class: 'sess-c' }, logo(r.client), h('div', {}, h('b', {}, r.titre || r.id), h('small', {}, [r.client, r.debut ? periode({ debut: r.debut, fin: r.fin }) : null].filter(Boolean).join(' · ')), r.hist ? h('small', {}, 'Historique PDF') : null, r.an_.length ? h('small', { class: 'rouge-t' }, '⚠ ' + r.an_.join(' · ')) : null))),
+          h('td', { class: 'at-no' }, r.refs || '—', h('div', {}, attModifiable(r) ? h('button', { class: 'btn btn-petit btn-plein', onclick: () => ficheAttest(r.s.id) }, 'Gérer') : r.refs ? h('button', { class: 'btn btn-petit', onclick: bascule }, ouvert ? 'Masquer' : 'Voir') : null), r.s && attEnAttente(r.s.id).length ? h('small', { class: 'att' }, '⟳ en cours') : null),
+          h('td', {}, String(r.nb || '—')), AT_ET.map(([k]) => h('td', { class: 'at-c' }, h('span', { class: 'ic ' + (r.et[k] ? 'ok' : 'wait') }, r.et[k] ? '✓' : '○'))),
           h('td', {}, h('span', { class: 'etat ' + coul }, lib))));
-        if (ouvert) lignes.push(h('tr', { class: 'at-ap' }, h('td', { colspan: String(AT_ET.length + 5) }, h('table', { class: 'tab-pres' }, h('thead', {}, h('tr', {}, ['N°', 'Nom', 'Prénom', 'Référence'].map(x => h('th', {}, x)))),
-          h('tbody', {}, r.ap.map((a, i) => h('tr', {}, h('td', {}, String(i + 1)), h('td', {}, String(a.nom || '').toUpperCase()), h('td', {}, a.pre || ''), h('td', {}, a.ref || '—'))))))));
-      }
-      vider(zone).append(L.length ? h('table', { class: 'docs-tab at-tab' }, h('thead', {}, h('tr', {}, h('th', {}), h('th', {}, 'Formation'), h('th', {}, 'Numéros'), h('th', {}, 'Nb'), AT_ET.map(([, l, cc]) => h('th', { title: l }, cc)), h('th', {}, 'État'))), h('tbody', {}, lignes))
+        if (ouvert) lignes.push(h('tr', { class: 'at-ap' }, h('td', { colspan: String(AT_ET.length + 5) }, tableNumeros(r)))); }
+      vider(zone).append(L.length ? h('table', { class: 'docs-tab at-tab' }, h('thead', {}, h('tr', {}, h('th', {}), h('th', {}, 'Formation'), h('th', {}, 'N° de série'), h('th', {}, 'Nb'), AT_ET.map(([, l, cc]) => h('th', { title: l }, cc)), h('th', {}, 'État'))), h('tbody', {}, lignes))
         : h('p', { class: 'vide' }, 'Aucune attestation pour ces critères.'));
       if (L.length > o.lim) zone.append(h('button', { class: 'btn', onclick: () => { o.lim += 60; maj(); } }, 'Afficher plus (' + (L.length - o.lim) + ' restantes)'));
     };
@@ -1944,7 +2025,7 @@
   }, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 24;
+  const VERSION_PORTAIL = 25;
   const occupe = () => { const a = document.activeElement; return !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
