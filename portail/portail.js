@@ -289,7 +289,14 @@
   const LIB_RET = { tache_cours: 'Tâche commencée', tache_fait: 'Tâche achevée', tache_bloq: 'Tâche bloquée', tache_note: 'Note sur une tâche', tache_recu: 'Tâche bien reçue', remarque: 'Remarque de session', champ: 'Modification de la fiche session', nouvelle: 'Session créée', interv: 'Intervenant ajouté', corrige: 'Coordonnées corrigées', etape: 'Action de session cochée', doc: 'Document marqué envoyé ou reçu', renvoi: 'Renvoi à l\'intervenant' };
 
   // ---------- Écrans et navigation ----------
+  // v30 (22/12) : appels audio dans l'application (appels.js) ; ce que ce fichier lui prête
+  const outilsAppel = { api, h, toast, avatar: k => avatar(k), nom: k => k === 'direction' ? 'La direction' : nomComplet(k), moi: () => E.profil.cle, jeton: valide, url: C.url, cle: C.cle, secours: k => { const x = boutonsAppel(k); if (!x || !x.querySelector('a')) return null; const b = x.querySelector('.ap-app'); if (b) b.remove(); return x; },
+    aideMicro: e => { const d = h('div'); aideMicro(e, d); d.querySelectorAll('li').forEach(l => { l.textContent = l.textContent.replace(/(cliquez|touchez)( à nouveau)?( sur)? 🎤/i, 'cliquez sur « Rappeler »'); }); return d; },
+    pret: () => { document.querySelectorAll('.appel[data-pour]').forEach(z => z.replaceWith(boutonsAppel(z.dataset.pour))); }, // sans redessiner l'écran ni la saisie
+    rafraichir: () => veillerMsg(),
+    dernier: (chemin, corps) => { if (auth) fetch(C.url + '/rest/v1/' + chemin, { method: 'POST', headers: enTetes(auth.access_token), body: JSON.stringify(corps), keepalive: true }).catch(() => {}); } };
   function afficherConnexion(msg) {
+    if (window.EVA && !auth) EVA.arreter();
     $('ecran-portail').hidden = true; $('ecran-connexion').hidden = false;
     $('c-msg').textContent = msg || ''; $('c-mdp').value = '';
   }
@@ -297,13 +304,14 @@
     if (!auth) return afficherConnexion();
     try { if (!(await charger())) return; }
     catch (e) { if (e.message !== '401') afficherConnexion(e.message === 'session expirée' ? 'Votre session a expiré, reconnectez-vous.' : 'Connexion impossible : ' + e.message); return; }
-    $('ecran-connexion').hidden = true; $('ecran-portail').hidden = false;
+    $('ecran-connexion').hidden = true; $('ecran-portail').hidden = false; if (window.EVA) EVA.demarrer(outilsAppel);
     const eq = EQUIPE[E.profil.cle] || [E.profil.nom, '#7281A4', ''];
     vider($('moi')).append(avatar(E.profil.cle), h('div', {}, h('b', {}, E.profil.nom), h('small', {}, eq[2] + (monPf() ? ' · portefeuille ' + monPf() : ''))));
     const voulu = (location.hash || '').slice(1), sid = /^s-/.test(voulu) ? voulu.slice(2) : '';
-    const lien = /^msg=([^&]+)(&voc=1)?$/.exec(voulu); // v27
+    const lien = /^msg=([^&]+)(&voc=1|&app=1)?$/.exec(voulu); // v27
     if (lien) { const k = decodeURIComponent(lien[1]); if (/^(equipe|p:[a-z]+|g:\d+)$/.test(k) && !(k.startsWith('g:') && !groupeDe(k.slice(2))) && !(k.startsWith('p:') && (!EQUIPE[k.slice(2)] || estMoi(k.slice(2))))) { E.wa = { k, q: '', mode: '' }; aller('messages', true);
-      if (lien[2]) setTimeout(() => { const b = document.querySelector('.wa-outils button[aria-label="Enregistrer un message vocal"]'); if (b) { b.classList.add('voc-appel'); b.focus(); toast('🎤 Cliquez sur le micro pour enregistrer votre message vocal.'); } }, 400);
+      if (lien[2] === '&app=1' && k.startsWith('p:') && window.EVA) EVA.proposer(k.slice(2));
+      if (lien[2] === '&voc=1') setTimeout(() => { const b = document.querySelector('.wa-outils button[aria-label="Enregistrer un message vocal"]'); if (b) { b.classList.add('voc-appel'); b.focus(); toast('🎤 Cliquez sur le micro pour enregistrer votre message vocal.'); } }, 400);
       history.replaceState(null, '', location.pathname + location.search); return; } }
     aller(visible(voulu) ? voulu : MENU.map(m => m[0]).find(visible) || 'journee', true);
     if (sid && sessionDe(sid)) ficheSession(sid);
@@ -1084,10 +1092,11 @@
   }
   // v13 : appeler un collègue (téléphone ou WhatsApp) si son numéro est dans l'annuaire de l'équipe
   function boutonsAppel(cle) {
-    const a = E.annu && E.annu.get(cle), tel = a && String(a.tel || '').replace(/[^\d+]/g, ''); if (!tel) return null;
+    const app = window.EVA && EVA.dispo() && cle !== E.profil.cle && !estMoi(cle) && EQUIPE[cle] ? h('button', { type: 'button', class: 'btn btn-petit ap-app', title: 'Appeler ' + nomComplet(cle) + ' dans l\'application', onclick: e => { e.stopPropagation(); EVA.appeler(cle); } }, '📞 Appeler') : null; // v30 : appel dans l'application
+    const a = E.annu && E.annu.get(cle), tel = a && String(a.tel || '').replace(/[^\d+]/g, ''); if (!tel) return app ? h('span', { class: 'appel', 'data-pour': cle }, app) : h('span', { class: 'appel', 'data-pour': cle, hidden: true });
     const intl = tel.startsWith('+') ? tel.slice(1) : tel.startsWith('00') ? tel.slice(2) : tel.startsWith('0') ? '213' + tel.slice(1) : tel;
-    return h('span', { class: 'appel' }, h('a', { class: 'btn btn-petit', href: 'tel:+' + intl, title: 'Appeler ' + a.nom }, '📞 Appeler'),
-      h('a', { class: 'btn btn-petit', href: 'https://wa.me/' + intl, target: '_blank', rel: 'noopener', title: 'WhatsApp avec ' + a.nom }, '🟢 WhatsApp'));
+    return h('span', { class: 'appel', 'data-pour': cle }, app, h('a', { class: 'btn btn-petit', 'data-ico': app ? '📱' : '📞', href: 'tel:+' + intl, title: 'Appeler ' + a.nom + ' par téléphone' }, app ? '📱 Téléphone' : '📞 Appeler'),
+      h('a', { class: 'btn btn-petit', 'data-ico': '🟢', href: 'https://wa.me/' + intl, target: '_blank', rel: 'noopener', title: 'WhatsApp avec ' + a.nom }, '🟢 WhatsApp'));
   }
   function repondre(m) { // v16 : ouvre la discussion concernée (privée, groupe ou équipe)
     (E.wa || (E.wa = { q: '', mode: '' })).k = cleConv(m) === 'mentions' ? 'p:' + m.de : cleConv(m); E.wa.mode = '';
@@ -1191,7 +1200,7 @@
         stk || (pjDe(m).length && /^(📎|🎤) /.test(m.texte) ? null : h('div', { class: 'mt' }, m.texte)),
         lignePj(m),
         ligneReac(m),
-        h('div', { class: 'wa-pied' }, k === 'mentions' || (k !== 'equipe' && !k.startsWith('p:') && !moi) ? h('button', { class: 'btn-lien', title: 'Répondre en privé', onclick: () => { E.wa.k = 'p:' + m.de; aller('messages', !E.pile.length); } }, '↩ en privé') : null,
+        h('div', { class: 'wa-pied' }, /^📞 Appel (manqué|non abouti)/.test(m.texte) && k.startsWith('p:') && window.EVA && EVA.dispo() ? h('button', { class: 'btn-lien', onclick: e => { e.stopPropagation(); EVA.appeler(k.slice(2)); } }, '📞 Rappeler') : null, k === 'mentions' || (k !== 'equipe' && !k.startsWith('p:') && !moi) ? h('button', { class: 'btn-lien', title: 'Répondre en privé', onclick: () => { E.wa.k = 'p:' + m.de; aller('messages', !E.pile.length); } }, '↩ en privé') : null,
           h('small', {}, new Date(m.cree).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })), moi && k !== 'mentions' ? coches(m, k) : null));
     const b = h('div', { class: 'wa-b' + (moi ? ' moi' : ''), id: 'm-' + m.id }, moi ? null : avatar(m.de, 'mini'), bc);
     bc.addEventListener('click', e => { if (!e.target.closest('button,a,select,textarea,input')) { document.querySelectorAll('.wa-b.rb-ouvert').forEach(x => x !== b && x.classList.remove('rb-ouvert')); b.classList.toggle('rb-ouvert'); } });
@@ -1266,7 +1275,7 @@
       : ['Autorisez le micro pour evidencia.dz dans les réglages de votre navigateur, puis cliquez à nouveau sur 🎤.'];
     const mac = /Macintosh/.test(ua) && !ios;
     vider(msg); msg.append(h('b', {}, '🎤 Le micro est bloqué pour evidencia.dz. Pour l\'autoriser :'), h('ol', { class: 'voc-aide' }, etapes.map(x => h('li', {}, x))),
-      mac ? h('small', {}, 'Si rien ne change : Réglages Système du Mac > « Confidentialité et sécurité » > « Microphone » : activez ' + (chrome ? 'Google Chrome' : 'Safari') + '.') : null);
+      mac ? h('small', {}, 'Si rien ne change : Réglages Système du Mac > « Confidentialité et sécurité » > « Microphone » : activez ' + (chrome ? 'Google Chrome' : 'Safari') + '.') : '');
   }
   function enregistreur(k, surFini, msg) { // v29 : l'enregistrement vit dans E.voc et survit au redessin de l'écran
     const zone = h('div', { class: 'voc-rec', hidden: true }), bt = h('button', { type: 'button', title: 'Message vocal : cliquez, parlez, puis ➤ pour envoyer', 'aria-label': 'Enregistrer un message vocal' }, '🎤');
@@ -2015,6 +2024,7 @@
     b.disabled = false;
   });
   $('b-deco').addEventListener('click', async () => {
+    if (window.EVA) EVA.arreter();
     try { const t = await valide(); await fetch(C.url + '/auth/v1/logout', { method: 'POST', headers: enTetes(t) }); } catch (e) {}
     garder(null); E.profil = null; E.vue = null; location.hash = ''; afficherConnexion('Vous êtes déconnecté(e).');
   });
@@ -2088,7 +2098,7 @@
   function majSon() { const b = $('b-son'); if (b) b.textContent = sonActif() ? '🔔 Bip des messages : activé' : '🔕 Bip des messages : coupé'; }
   boutonSon();
   let veilleMsg = false;
-  setInterval(async () => {
+  async function veillerMsg() {
     if (!E.profil || veilleMsg) return;
     const cache = document.visibilityState !== 'visible'; veilleMsg = true;
     try {
@@ -2105,11 +2115,12 @@
       if (nv.length) { const tg = nv.filter(m => (m.tags || []).includes(E.profil.cle)); bip(); if (tg.length) setTimeout(bip, 650); alerteMac(nv);
         toast(tg.length ? '🏷 ' + [...new Set(tg.map(m => nomComplet(m.de)))].join(', ') + ' vous a tagué.' : '💬 ' + nv.length + ' nouveau(x) message(s) de ' + [...new Set(nv.map(m => nomComplet(m.de)))].join(', ') + '.'); }
     } catch (e) {} finally { veilleMsg = false; }
-  }, 15000);
+  }
+  setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 29;
-  const occupe = () => { const a = document.activeElement; return !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
+  const VERSION_PORTAIL = 30;
+  const occupe = () => { const a = document.activeElement; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
     if (!E.profil) return;

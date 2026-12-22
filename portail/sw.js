@@ -12,3 +12,6 @@ self.addEventListener('fetch', e => {
     return rep;
   }).catch(() => caches.match(r, { ignoreSearch: r.mode === 'navigate' }).then(x => x || caches.match('./', { ignoreSearch: true })).then(x => x || new Response('Pas de connexion internet : reconnectez-vous puis rouvrez EVIDENCIA.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }))));
 });
+// v30 : clic sur l'alerte d'appel = revenir à l'application ouverte
+self.addEventListener('notificationclick', e => { e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(L => L.length ? L[0].focus() : self.clients.openWindow('./'))); });

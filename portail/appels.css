@@ -1,0 +1,17 @@
+/* Appels audio dans l'application (22/12/2026) */
+.ap-boite{position:fixed;top:18px;right:18px;z-index:60;width:min(370px,calc(100vw - 24px));background:linear-gradient(150deg,#072F61,#1F5FA8);color:#fff;border-radius:20px;padding:16px;box-shadow:0 18px 50px rgba(7,47,97,.45);font-family:Nunito,'Segoe UI',Arial,sans-serif}
+.ap-boite.recu{box-shadow:0 0 0 4px #38B6FF,0 18px 50px rgba(7,47,97,.5);animation:ap-appel 1.4s ease-in-out infinite}
+@keyframes ap-appel{50%{box-shadow:0 0 0 9px rgba(56,182,255,.35),0 18px 50px rgba(7,47,97,.5)}}
+.ap-tete{display:flex;align-items:center;gap:12px}.ap-tete>div{flex:1;min-width:0}.ap-tete>div>b{display:block;font-size:1.08rem;font-weight:900;line-height:1.2}
+.ap-tete .avatar{width:50px;height:50px;font-size:1.05rem;flex:none}
+.ap-etat{margin:3px 0 0;color:#CFE9FF;font-weight:700;font-size:.93rem;overflow-wrap:anywhere}.ap-temps{font-variant-numeric:tabular-nums;font-size:1.05rem}
+.ap-aide{margin:10px 0 0;padding:9px 12px;border-radius:12px;background:rgba(255,255,255,.13);font-size:.9rem;white-space:pre-line}
+.ap-bts{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+.ap-bt,.ap-bts .appel a{flex:1 1 0;min-width:96px;min-height:48px;border:0;border-radius:14px;padding:8px 12px;font-weight:900;cursor:pointer;color:#fff;display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.ap-bts .appel{flex:1 1 100%;margin:0;gap:10px}.ap-bts .appel a{background:rgba(255,255,255,.16)}
+.ap-bt i{font-style:normal}.ap-bt.oui{background:#0B8A5F}.ap-bt.non{background:#D63A2F}.ap-bt.gris{background:rgba(255,255,255,.18)}.ap-bt.gris.on{background:#fff;color:#072F61}
+.ap-bt:hover{filter:brightness(1.1)}.ap-bt:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.appel button.ap-app{background:var(--nuit);border-color:var(--nuit);color:#fff}html.sombre .appel button.ap-app{background:var(--ciel);border-color:var(--ciel);color:#072F61}
+@media (max-width:700px){.ap-boite{top:calc(10px + env(safe-area-inset-top));right:12px;left:12px;width:auto}
+  body.m-conv .wa-tete .appel a{font-size:0;padding:0;width:40px;min-height:40px;display:inline-flex;align-items:center;justify-content:center}body.m-conv .wa-tete .appel a::before{font-size:1.05rem;content:attr(data-ico)}body.m-conv .wa-tete .appel button.ap-app{background:#fff;color:#072F61;border-color:#fff}}
+@media (prefers-reduced-motion:reduce){.ap-boite.recu{animation:none}}
