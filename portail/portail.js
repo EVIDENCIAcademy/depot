@@ -21,7 +21,7 @@
   const EQUIPE = {
     sabrina: ['Sabrina AIT HAMADOUCHE', '#38B6FF', 'Chargée de compte'], rahim: ['Rahim BENKHIDER', '#072F61', 'Chargé de compte'],
     ouarda: ['Ouarda REMILI', '#7281A4', 'Organisation et logistique'], loudmila: ['Loudmila DEKHILI', '#A7B4CC', 'Rapports et qualité'],
-    mohamed: ['Mohamed MELIANI', '#1F4E9C', 'Conseiller MBA'], lynda: ['Lynda BOUCHELAGHEM', '#C3CCDA', 'Suivi des sessions'], direction: ['Direction', '#1F5FA8', 'Direction'], essai: ['Compte d\'essai', '#94A3BF', 'Essai']
+    mohamed: ['Mohamed MELIANI', '#1F4E9C', 'Conseiller MBA'], lynda: ['Lynda BOUCHELAGHEM', '#C3CCDA', 'Suivi des sessions'], direction: ['Hafida KEDDARI', '#1F5FA8', 'Direction'], fethi: ['Dr Fethi FERHANE', '#0B2A55', 'Direction'], essai: ['Compte d\'essai', '#94A3BF', 'Essai']
   };
   const PF_COUL = { Sabrina: '#38B6FF', Rahim: '#072F61', hors: '#7281A4', mba: '#1F4E9C' };
   const coulSession = s => s.esp === 'mba' ? PF_COUL.mba : PF_COUL[s.pf] || PF_COUL.hors;
@@ -138,9 +138,10 @@
   }
 
   async function chargerEchanges() {
-    const [l, m] = await Promise.all([api('p_lus?select=nid,lu').catch(() => null), api('p_messages?select=id,de,a,sess,tache,texte,cree&order=id.desc&limit=500').catch(() => null)]);
+    const [l, m] = await Promise.all([api('p_lus?select=nid,lu').catch(() => null), api('p_messages?select=id,de,a,sess,tache,texte,cree,tags&order=id.desc&limit=500').catch(() => null)]);
     if (l) E.lus = new Map(l.map(x => [x.nid, x.lu]));
     if (m) E.msgs = m;
+    if (!E.annu) api('p_equipe?select=cle,nom,fonction,tel').then(a => { E.annu = new Map(a.map(x => [x.cle, x])); }).catch(() => {});
   }
   async function marquerLu(nids) {
     const L = nids.filter(n => !E.lus.has(n)); if (!L.length) return;
@@ -245,8 +246,8 @@
       reagir: !t.data.recu && !E.retours.some(r => r.cible === t.id && r.type === 'tache_recu') && !estFini(t) ? ['👍 Bien reçue', async () => { await envoyerRetour('tache_recu', t.id, ''); }] : null });
     for (const r of E.retours) if (r.traite) N.push({ nid: 'ret:' + r.id, le: r.traite, pic: /refus/i.test(r.resultat || '') ? '✕' : '⟳', titre: /refus/i.test(r.resultat || '') ? 'Votre mise à jour n\'a pas été intégrée' : 'Votre mise à jour est intégrée dans l\'application',
       sous: (LIB_RET[r.type] || r.type) + (r.type === 'etape' || r.type === 'renvoi' ? '' : r.texte ? ' · ' + r.texte : '') + (r.resultat ? ' · ' + r.resultat : ''), go: () => r.type.startsWith('tache_') ? aller('taches') : ficheSession(r.cible) });
-    for (const m of E.msgs) if (m.de !== me && (m.a === me || m.a === 'tous' || E.profil.scope === 'tout')) { const s = m.sess && sessionDe(m.sess);
-      N.push({ nid: 'msg:' + m.id, le: m.cree, pic: '💬', titre: 'Message de ' + nomComplet(m.de) + (m.a === 'tous' ? ' à l\'équipe' : m.a === me ? '' : ' à ' + nomComplet(m.a)), sous: (s ? (s.data.client || '') + ' · ' : '') + m.texte.slice(0, 140),
+    for (const m of E.msgs) if (m.de !== me && (m.a === me || m.a === 'tous' || E.profil.scope === 'tout' || (m.tags || []).includes(me))) { const s = m.sess && sessionDe(m.sess), tag = (m.tags || []).includes(me);
+      N.push({ nid: 'msg:' + m.id, le: m.cree, pic: tag ? '🏷' : '💬', titre: tag ? nomComplet(m.de) + ' vous a tagué' + (m.a === 'tous' ? ' dans un message à l\'équipe' : '') : 'Message de ' + nomComplet(m.de) + (m.a === 'tous' ? ' à l\'équipe' : m.a === me ? '' : ' à ' + nomComplet(m.a)), sous: (s ? (s.data.client || '') + ' · ' : '') + m.texte.slice(0, 140),
         go: () => s ? ficheSession(s.id) : aller('messages'), reagir: ['↩ Répondre', () => repondre(m)] }); }
     { const parS = {};
       for (const r of E.evals || []) { const k = r.session + ':' + String(r.created_at || '').slice(0, 10); (parS[k] = parS[k] || []).push(r); }
@@ -830,38 +831,50 @@
     const tSel = h('select', { 'aria-label': 'Tâche liée' }, [['', 'Tâche liée : aucune'], ...tt.map(t => [t.id, (t.data.titre || t.id) + (t.pour !== E.profil.cle ? ' (' + nomDe(t.pour) + ')' : '')])].map(([v, l]) => h('option', { value: v, selected: (pre.tache || '') === v }, l.slice(0, 110))));
     if (pre.sess) sSel.hidden = !!apres; // dans la fiche d'une session, la session est déjà choisie
     const ta = h('textarea', { maxlength: '2000', placeholder: 'Votre message : instruction, question, précision sur une session ou une tâche…' }), msg = h('p', { class: 'msg' });
+    // v13 : taguer une ou plusieurs personnes (elles reçoivent une notification « vous a tagué » et un bip)
+    const tags = new Set(pre.tags || []);
+    const zTags = h('div', { class: 'tags-comp' }, h('span', { class: 'tags-lib' }, '🏷 Taguer :'), DEST().filter(k => k !== 'direction' || E.profil.cle !== 'direction').map(k => { const bt = h('button', { type: 'button', class: 'chip tag' + (tags.has(k) ? ' actif' : ''), title: EQUIPE[k][2] },
+      '@' + EQUIPE[k][0].replace(/^Dr /, '').split(' ')[0]); bt.addEventListener('click', () => { tags.has(k) ? tags.delete(k) : tags.add(k); bt.classList.toggle('actif', tags.has(k)); }); return bt; }));
     const b = h('button', { class: 'btn btn-plein', onclick: async () => {
       const t = ta.value.trim(); if (!t) { msg.textContent = 'Écrivez d\'abord votre message.'; return; }
       b.disabled = true;
       try {
-        await api('p_messages', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ de: E.profil.cle, a: aSel.value, sess: sSel.value || null, tache: tSel.value || null, texte: t }) });
-        await chargerEchanges(); E.fil = {}; toast('Message envoyé à ' + nomComplet(aSel.value) + '.');
+        await api('p_messages', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ de: E.profil.cle, a: aSel.value, sess: sSel.value || null, tache: tSel.value || null, texte: t, tags: [...tags] }) });
+        await chargerEchanges(); E.fil = {}; toast('Message envoyé à ' + nomComplet(aSel.value) + (tags.size ? ', en taguant ' + [...tags].map(nomComplet).join(', ') : '') + '.');
         apres ? apres() : aller('messages', !E.pile.length);
       } catch (e) { msg.textContent = 'Échec : ' + e.message; b.disabled = false; }
     } }, '➤ Envoyer');
-    return h('div', { class: 'composeur', id: 'composeur' }, h('div', { class: 'outils' }, aSel, sSel, tSel), ta, h('div', { class: 'bas-comp' }, b, msg));
+    return h('div', { class: 'composeur', id: 'composeur' }, h('div', { class: 'outils' }, aSel, sSel, tSel), zTags, ta, h('div', { class: 'bas-comp' }, b, msg));
   }
   function carteMsg(m) {
     const s = m.sess && sessionDe(m.sess), t = m.tache && E.taches.find(x => x.id === m.tache), moi = m.de === E.profil.cle;
     const nl = !moi && !E.lus.has('msg:' + m.id) && String(m.cree) > coupure();
     return h('div', { class: 'msg-c' + (moi ? ' moi' : '') + (nl ? ' nonlu' : '') }, avatar(m.de),
       h('div', { class: 'mc' },
-        h('div', { class: 'mh' }, h('b', {}, moi ? 'Vous' : nomComplet(m.de)), h('span', {}, ' → ' + (m.a === E.profil.cle ? 'vous' : nomComplet(m.a))), h('small', {}, dateFr(m.cree, true))),
+        h('div', { class: 'mh' }, h('b', {}, moi ? 'Vous' : nomComplet(m.de)), h('span', {}, ' → ' + (m.a === E.profil.cle ? 'vous' : nomComplet(m.a))), h('small', {}, dateFr(m.cree, true)), moi ? null : boutonsAppel(m.de)),
+        (m.tags || []).length ? h('div', { class: 'tags-msg' }, m.tags.map(k => h('span', { class: 'tag-m' + (k === E.profil.cle ? ' moi' : '') }, '@' + (k === E.profil.cle ? 'vous' : nomComplet(k))))) : null,
         s ? h('a', { href: '#', class: 'lien-s', style: { borderLeftColor: coulSession(s) }, onclick: e => { e.preventDefault(); ficheSession(s.id); } }, logo(s.data.client, true), h('span', {}, (s.data.client || '') + ' · ' + (s.data.titre || s.id) + ' · ' + dateFr(s.debut))) : null,
         t ? h('div', { class: 'lien-t' }, '✅ Tâche : ' + (t.data.titre || t.id)) : null,
         h('div', { class: 'mt' }, m.texte),
         h('div', { class: 'actions' }, moi ? null : h('button', { class: 'btn btn-petit', onclick: () => repondre(m) }, '↩ Répondre'),
           nl ? h('button', { class: 'btn btn-petit btn-lien', onclick: async e => { e.stopPropagation(); try { await marquerLu(['msg:' + m.id]); lateral(); e.target.closest('.msg-c').classList.remove('nonlu'); e.target.remove(); } catch (er) { toast('Échec : ' + er.message); } } }, '✓ Marquer comme lu') : null)));
   }
+  // v13 : appeler un collègue (téléphone ou WhatsApp) si son numéro est dans l'annuaire de l'équipe
+  function boutonsAppel(cle) {
+    const a = E.annu && E.annu.get(cle), tel = a && String(a.tel || '').replace(/[^\d+]/g, ''); if (!tel) return null;
+    const intl = tel.startsWith('+') ? tel.slice(1) : tel.startsWith('00') ? tel.slice(2) : tel.startsWith('0') ? '213' + tel.slice(1) : tel;
+    return h('span', { class: 'appel' }, h('a', { class: 'btn btn-petit', href: 'tel:+' + intl, title: 'Appeler ' + a.nom }, '📞 Appeler'),
+      h('a', { class: 'btn btn-petit', href: 'https://wa.me/' + intl, target: '_blank', rel: 'noopener', title: 'WhatsApp avec ' + a.nom }, '🟢 WhatsApp'));
+  }
   function repondre(m) {
     const me = E.profil.cle;
-    E.fil = { a: m.a === 'tous' ? 'tous' : m.de === me ? m.a : m.de, sess: m.sess || '', tache: m.tache || '' };
+    E.fil = { a: m.a === 'tous' ? 'tous' : m.de === me ? m.a : m.de, sess: m.sess || '', tache: m.tache || '', tags: m.a === 'tous' && m.de !== me ? [m.de] : [] };
     fermerPanneau(); aller('messages');
     setTimeout(() => { const z = document.getElementById('composeur'); if (z) { z.scrollIntoView({ behavior: 'smooth', block: 'center' }); z.querySelector('textarea').focus(); } }, 60);
   }
   function vMessages(c) {
     const me = E.profil.cle, o = E.mq || (E.mq = { f: 'tous', s: '' });
-    const recus = m => m.de !== me && (m.a === me || m.a === 'tous');
+    const recus = m => m.de !== me && (m.a === me || m.a === 'tous' || (m.tags || []).includes(me));
     const nonlus = E.msgs.filter(m => m.de !== me && !E.lus.has('msg:' + m.id) && String(m.cree) > coupure() && (recus(m) || E.profil.scope === 'tout'));
     entete(c, 'Messagerie', 'Échangez des instructions, des questions et des précisions avec l\'équipe et la direction. Reliez votre message à une session ou à une tâche : il apparaît aussi dans la fiche de la session, dans le portail comme dans l\'application.', 'Équipe');
     ajout(c, h('div', { class: 'kpis' }, kpi(nonlus.length, 'message(s) non lu(s)', () => { o.f = 'nonlus'; aller('messages', !E.pile.length); }, nonlus.length ? 'urgent' : 'ok'),
@@ -1373,15 +1386,52 @@
     const avant = nouveautes().length;
     try { await charger(); E.rep = null; E.logi = null; aller(E.vue, !E.pile.length); const n = nouveautes().length - avant; if (n > 0) toast('🔔 ' + n + ' nouveauté(s) : ouvrez les notifications.'); } catch (e) {}
   }, 300000);
+  // v13 (22/12) : messages vérifiés toutes les 15 s (aussi fenêtre cachée), avec un bip et une alerte du Mac
+  const SON_CLE = 'ev-son-messages';
+  const sonActif = () => localStorage.getItem(SON_CLE) !== 'non';
+  let ctxAudio = null;
+  const debloquerSon = () => { try { ctxAudio = ctxAudio || new (window.AudioContext || window.webkitAudioContext)(); if (ctxAudio.state === 'suspended') ctxAudio.resume(); } catch (e) {} };
+  addEventListener('pointerdown', debloquerSon, { capture: true }); addEventListener('keydown', debloquerSon, { capture: true });
+  function bip() {
+    if (!sonActif()) return; debloquerSon(); if (!ctxAudio) return;
+    const t0 = ctxAudio.currentTime + 0.02;
+    [[880, 0], [1320, 0.16]].forEach(([fq, dt]) => { const o = ctxAudio.createOscillator(), g = ctxAudio.createGain(); o.type = 'sine'; o.frequency.value = fq;
+      g.gain.setValueAtTime(0.0001, t0 + dt); g.gain.exponentialRampToValueAtTime(0.35, t0 + dt + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.32);
+      o.connect(g).connect(ctxAudio.destination); o.start(t0 + dt); o.stop(t0 + dt + 0.35); });
+  }
+  function alerteMac(nv) {
+    try { if (!sonActif() || document.visibilityState === 'visible' || !('Notification' in window) || Notification.permission !== 'granted') return;
+      const m = nv[0], n = new Notification('💬 ' + nomComplet(m.de) + (nv.length > 1 ? ' (+' + (nv.length - 1) + ')' : ''), { body: String(m.texte || '').slice(0, 140), tag: 'ev-msg', silent: true });
+      n.onclick = () => { focus(); aller('messages'); n.close(); }; } catch (e) {}
+  }
+  function boutonSon() {
+    let b = $('b-son'); if (!b) { b = h('button', { id: 'b-son' }); $('b-theme').before(b); b.addEventListener('click', () => {
+      localStorage.setItem(SON_CLE, sonActif() ? 'non' : 'oui'); majSon();
+      if (sonActif()) { bip(); if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); }
+      toast(sonActif() ? '🔔 Bip activé : chaque nouveau message sonne.' : '🔕 Bip coupé pour les messages.'); }); }
+    majSon();
+  }
+  function majSon() { const b = $('b-son'); if (b) b.textContent = sonActif() ? '🔔 Bip des messages : activé' : '🔕 Bip des messages : coupé'; }
+  boutonSon();
+  let veilleMsg = false;
   setInterval(async () => {
-    if (!E.profil || document.visibilityState !== 'visible') return;
-    const avant = new Set(E.msgs.map(m => m.id));
-    try { await chargerEchanges(); const nv = E.msgs.filter(m => !avant.has(m.id) && m.de !== E.profil.cle && (m.a === E.profil.cle || m.a === 'tous'));
-      lateral(); if (nv.length) toast('💬 ' + nv.length + ' nouveau(x) message(s) de ' + [...new Set(nv.map(m => nomComplet(m.de)))].join(', ') + '.'); } catch (e) {}
-  }, 60000);
+    if (!E.profil || veilleMsg) return;
+    const cache = document.visibilityState !== 'visible'; veilleMsg = true;
+    try {
+      const max = E.msgs.reduce((x, m) => Math.max(x, +m.id || 0), 0);
+      const L = await api('p_messages?select=id,de,a,sess,tache,texte,cree,tags&order=id.desc&limit=50&id=gt.' + max);
+      if (!L.length) return;
+      E.msgs = [...L, ...E.msgs];
+      const nv = L.filter(m => m.de !== E.profil.cle && (m.a === E.profil.cle || m.a === 'tous' || (m.tags || []).includes(E.profil.cle)));
+      lateral();
+      if (E.vue === 'messages' && !cache && !(document.activeElement && /TEXTAREA|INPUT|SELECT/.test(document.activeElement.tagName))) aller('messages', !E.pile.length);
+      if (nv.length) { const tg = nv.filter(m => (m.tags || []).includes(E.profil.cle)); bip(); if (tg.length) setTimeout(bip, 650); alerteMac(nv);
+        toast(tg.length ? '🏷 ' + [...new Set(tg.map(m => nomComplet(m.de)))].join(', ') + ' vous a tagué.' : '💬 ' + nv.length + ' nouveau(x) message(s) de ' + [...new Set(nv.map(m => nomComplet(m.de)))].join(', ') + '.'); }
+    } catch (e) {} finally { veilleMsg = false; }
+  }, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 12;
+  const VERSION_PORTAIL = 13;
   const occupe = () => { const a = document.activeElement; return !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {

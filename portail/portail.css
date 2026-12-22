@@ -397,3 +397,12 @@ tr.dpdone td{background:rgba(14,159,110,.05)}tr.dplate td{background:rgba(214,58
 .lien-install{background:none;border:0;color:var(--gauloise);font-weight:800;cursor:pointer;font:inherit;text-decoration:underline}
 .etapes-install{margin:8px 0 14px 1.2em;padding:0;display:flex;flex-direction:column;gap:7px;line-height:1.45}
 .alerte.vert{background:var(--vert-pale);border-color:var(--vert)}
+/* v13 : tags et appels dans la messagerie */
+.tags-comp{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
+.tags-lib{font-weight:800;color:var(--gris);font-size:.85rem}
+.chip.tag{font-size:.8rem;padding:.25em .7em}
+.tags-msg{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0}
+.tag-m{background:var(--bleu-pale);color:var(--gauloise);border-radius:999px;padding:1px 9px;font-size:.78rem;font-weight:800}
+.tag-m.moi{background:var(--ciel);color:#fff}
+.appel{display:inline-flex;gap:5px;margin-left:auto}
+.appel a{text-decoration:none}
