@@ -406,3 +406,10 @@ tr.dpdone td{background:rgba(14,159,110,.05)}tr.dplate td{background:rgba(214,58
 .tag-m.moi{background:var(--ciel);color:#fff}
 .appel{display:inline-flex;gap:5px;margin-left:auto}
 .appel a{text-decoration:none}
+/* v14 : prospection MBA Corporate */
+.mba-c .bloc-titre h3{display:flex;align-items:center;gap:8px}
+.mba-grille{display:grid;grid-template-columns:1.3fr 1fr;gap:14px;margin:10px 0;align-items:start}
+@media (max-width:820px){.mba-grille{grid-template-columns:1fr}}
+.mba-al{display:flex;flex-direction:column;gap:6px}.mba-al h4{margin:6px 0}
+.bascule{margin:4px 10px 10px;padding:10px;border-radius:12px;background:linear-gradient(135deg,#0B2A55,#1F5FA8);color:#fff;display:flex;flex-direction:column;gap:6px}
+.bascule small{opacity:.85}.bascule .btn{background:#fff;color:#0B2A55;border:0;font-weight:700}

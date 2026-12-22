@@ -15,13 +15,13 @@
   // Menu : [clé, libellé, icône, module requis]
   const MENU = [
     ['journee', 'Ma journée', '🏠', 'journee'], ['monplanning', 'Mon planning', '📅', 'planning'], ['taches', 'Mes tâches', '✅', 'taches'], ['messages', 'Messagerie', '💬', '*'],
-    ['sessions', 'Programme commun', '📚', 'sessions'], ['planning', 'Planning commun', '🗓️', 'planning'], ['documents', 'Suivi des documents', '📨', 'documents'], ['equipe', 'Tâches de l\'équipe', '👥', 'equipe'],
+    ['sessions', 'Programme commun', '📚', 'sessions'], ['prospection', 'Prospection MBA Corporate', '📈', 'prospection'], ['planning', 'Planning commun', '🗓️', 'planning'], ['documents', 'Suivi des documents', '📨', 'documents'], ['equipe', 'Tâches de l\'équipe', '👥', 'equipe'],
     ['logistique', 'Logistique', '✈️', 'logistique'], ['rapports', 'Rapports post-formation', '📝', 'rapports'], ['evaluations', 'Évaluations à chaud', '⭐', 'evaluations'], ['dossiers', 'Dossiers post-formation', '🗂️', 'dossiers'], ['envois', 'Envois de la semaine', '📤', 'envois'], ['attestations', 'Attestations', '🎓', 'attestations'], ['repertoire', 'Répertoire', '📇', 'repertoire']];
   // Code couleur de l'application (option B) : collaborateurs et portefeuilles
   const EQUIPE = {
     sabrina: ['Sabrina AIT HAMADOUCHE', '#38B6FF', 'Chargée de compte'], rahim: ['Rahim BENKHIDER', '#072F61', 'Chargé de compte'],
     ouarda: ['Ouarda REMILI', '#7281A4', 'Organisation et logistique'], loudmila: ['Loudmila DEKHILI', '#A7B4CC', 'Rapports et qualité'],
-    mohamed: ['Mohamed MELIANI', '#1F4E9C', 'Conseiller MBA'], lynda: ['Lynda BOUCHELAGHEM', '#C3CCDA', 'Suivi des sessions'], direction: ['Hafida KEDDARI', '#1F5FA8', 'Direction'], fethi: ['Dr Fethi FERHANE', '#0B2A55', 'Direction'], essai: ['Compte d\'essai', '#94A3BF', 'Essai']
+    mohamed: ['Mohamed MELIANI', '#1F4E9C', 'Conseiller MBA Corporate'], akila: ['Akila BOUDAOUD', '#0FA3A3', 'Conseillère MBA Corporate'], radia: ['Radia BADSI', '#7B61D9', 'Conseillère MBA Corporate'], imene: ['Imene EL KEURTI', '#38B6FF', 'Digital et suivi MBA Corporate'], lynda: ['Lynda BOUCHELAGHEM', '#C3CCDA', 'Suivi des sessions'], direction: ['Hafida KEDDARI', '#1F5FA8', 'Direction'], fethi: ['Dr Fethi FERHANE', '#0B2A55', 'Direction'], essai: ['Compte d\'essai', '#94A3BF', 'Essai']
   };
   const PF_COUL = { Sabrina: '#38B6FF', Rahim: '#072F61', hors: '#7281A4', mba: '#1F4E9C' };
   const coulSession = s => s.esp === 'mba' ? PF_COUL.mba : PF_COUL[s.pf] || PF_COUL.hors;
@@ -107,12 +107,17 @@
     filtres: { q: '', per: 'avenir', pf: null }, docs: { tab: 'sem', q: '', todo: false }, tq: { st: 'ouvertes', qui: 'tous', q: '' },
     repCat: 'intervenant', repQ: '', mois: null, pile: [] };
   const a = m => E.profil && E.profil.modules.includes(m);
-  const visible = v => { const m = MENU.find(x => x[0] === v); return !!m && (m[3] === '*' || a(m[3])) && !(v === 'documents' && E.profil.scope === 'mba'); };
+  const visible = v => { const m = MENU.find(x => x[0] === v); return !!m && (m[3] === '*' || a(m[3])) && !(v === 'documents' && SC() === 'mba') && !(v === 'prospection' && SC() === 'fc'); };
   const mesTaches = () => E.taches.filter(t => t.pour === E.profil.cle);
   const cleVu = () => 'evp-vu-' + E.profil.cle;
   // Périmètre du poste (sessions où l'on agit) ; le planning, lui, montre l'agenda complet
-  const dansPerim = s => (E.profil.scope === 'tout' || s.esp === E.profil.scope) && (!E.profil.pf || s.pf === E.profil.pf);
-  const dansEcole = s => E.profil.scope === 'tout' || s.esp === E.profil.scope; // v10 : programme commun de l'école
+  // v14 (22/12) : double volet (Mohamed) : module « esp:fc » ou « esp:mba » = second espace, bouton de bascule
+  const autreEsp = () => E.profil && (E.profil.scope === 'mba' ? 'fc' : E.profil.scope === 'fc' ? 'mba' : null);
+  const double = () => !!autreEsp() && E.profil.modules.includes('esp:' + autreEsp());
+  const SC = () => (double() && E.volet) || E.profil.scope;
+  const ecoleBZ = s => /bab ?ez+ouar|rezig kadda/i.test((s.data && s.data.lieu) || ''); // école EVIDENCIA de Bab Ezzouar
+  const dansPerim = s => (SC() === 'tout' || s.esp === SC()) && (!E.profil.pf || s.pf === E.profil.pf) && (E.profil.scope === 'tout' || s.esp === E.profil.scope || ecoleBZ(s));
+  const dansEcole = s => SC() === 'tout' || s.esp === SC(); // v10 : programme commun de l'école
   const sessionDe = id => E.tout.find(x => x.id === id) || E.sessions.find(x => x.id === id);
   const coupure = () => E.lus.get('tout') || localStorage.getItem(cleVu()) || new Date(Date.now() - 7 * 864e5).toISOString();
   const nomComplet = cle => cle === 'tous' ? 'toute l\'équipe' : EQUIPE[cle] ? EQUIPE[cle][0] : cle;
@@ -120,11 +125,11 @@
   async function charger() {
     const [p] = await api('p_profils?select=cle,nom,email,pf,scope,modules');
     if (!p) { garder(null); afficherConnexion("Votre compte n'est pas encore activé. Contactez la direction."); return false; }
-    E.profil = p;
+    E.profil = p; E.volet = double() ? (localStorage.getItem('ev-volet-' + p.cle) || p.scope) : null;
     if (!E.filtres.pf) E.filtres.pf = 'tous'; if (!E.filtres.pfj) E.filtres.pfj = p.pf ? 'moi' : 'tous';
     const att = [];
     att.push(api('p_sync?select=dernier,details').then(r => E.sync = r[0] || null));
-    if (a('sessions') || a('journee') || a('planning')) att.push(api('p_sessions?select=id,esp,pf,debut,fin,data&order=debut.asc').then(r => { E.tout = r.filter(dansEcole); E.sessions = E.tout; }));
+    if (a('sessions') || a('journee') || a('planning')) att.push(api('p_sessions?select=id,esp,pf,debut,fin,data&order=debut.asc').then(r => { E.brut = r; E.tout = r.filter(dansEcole); E.sessions = E.tout; }));
     att.push(chargerEchanges());
     if (a('taches') || a('journee') || a('equipe')) att.push(api('p_taches?select=id,pour,data').then(r => E.taches = r));
     att.push(api('p_retours?select=id,type,cible,texte,cree,traite,resultat&order=id.desc&limit=300').then(r => E.retours = r));
@@ -300,12 +305,19 @@
       rapports: [nvx.filter(n => n.nid.startsWith('rap:')).length, 'orange'], evaluations: [nvx.filter(n => n.nid.startsWith('ev:')).length, 'orange'],
       messages: [nvx.filter(n => n.nid.startsWith('msg:')).length, 'rouge'] };
     const menu = vider($('menu'));
-    const GR = { journee: '👤 Mon espace', sessions: E.profil.scope === 'mba' ? '🏫 École · MBA Corporate' : E.profil.scope === 'tout' ? '🏫 École · programme commun' : '🏫 École · Formation continue', equipe: '🔒 Direction' };
+    if (double()) { const vers = SC() === 'mba' ? 'fc' : 'mba', NOMV = { mba: 'MBA Corporate', fc: 'Formation continue' };
+      menu.append(h('div', { class: 'bascule' }, h('small', {}, 'Volet affiché : ', h('b', {}, NOMV[SC()])), h('button', { class: 'btn btn-petit', onclick: () => basculer(vers) }, '⇄ Passer à la ' + NOMV[vers]))); }
+    const GR = { journee: '👤 Mon espace', sessions: SC() === 'mba' ? '🏫 École · MBA Corporate' : SC() === 'tout' ? '🏫 École · programme commun' : '🏫 École · Formation continue', equipe: '🔒 Direction' };
     for (const [v, lib, ico] of MENU) if (visible(v)) {
       if (GR[v]) menu.append(h('div', { class: 'grp' }, GR[v]));
       const c = cpt[v];
       menu.append(h('button', { 'data-v': v, class: E.vue === v ? 'actif' : null, onclick: () => aller(v) }, h('span', {}, h('span', { class: 'ico' }, ico), lib), c && c[0] ? h('span', { class: 'compteur ' + c[1] }, c[0]) : null));
     }
+  }
+  function basculer(vers) {
+    E.volet = vers; localStorage.setItem('ev-volet-' + E.profil.cle, vers);
+    E.tout = (E.brut || []).filter(dansEcole); E.sessions = E.tout; E.filtres.pf = 'tous';
+    aller(visible(E.vue) ? E.vue : 'journee', true);
   }
   function aller(v, racine) {
     if (!racine && E.vue && E.vue !== v) E.pile.push(E.vue);
@@ -314,12 +326,12 @@
     $('ecran-portail').classList.remove('menu-ouvert');
     lateral();
     const c = vider($('contenu'));
-    ({ evaluations: vEvaluations, journee: vJournee, monplanning: vMonPlanning, sessions: vSessions, documents: vDocuments, planning: vPlanning, taches: vTaches, messages: vMessages, equipe: vEquipe, repertoire: vRepertoire, logistique: vLogistique, rapports: vRapports, dossiers: vDossiers, envois: vEnvois, attestations: vAttestations }[v] || vJournee)(c);
+    ({ evaluations: vEvaluations, journee: vJournee, monplanning: vMonPlanning, sessions: vSessions, documents: vDocuments, planning: vPlanning, taches: vTaches, messages: vMessages, prospection: vProspection, equipe: vEquipe, repertoire: vRepertoire, logistique: vLogistique, rapports: vRapports, dossiers: vDossiers, envois: vEnvois, attestations: vAttestations }[v] || vJournee)(c);
     window.scrollTo(0, 0);
   }
   function entete(c, titre, chapo, rubrique) {
     const ret = E.pile.length ? h('button', { class: 'btn btn-petit', onclick: () => { const p = E.pile.pop(); aller(p, !E.pile.length); } }, '← Retour') : null;
-    ajout(c, h('div', { class: 'fil' }, ret, h('span', {}, rubrique || 'Formation continue', ' › ', h('b', {}, titre))), h('h1', {}, titre), chapo ? h('p', { class: 'chapo' }, chapo) : null);
+    ajout(c, h('div', { class: 'fil' }, ret, h('span', {}, rubrique || (SC() === 'mba' ? 'MBA Corporate' : 'Formation continue'), ' › ', h('b', {}, titre))), h('h1', {}, titre), chapo ? h('p', { class: 'chapo' }, chapo) : null);
   }
   const kpi = (n, lib, v, cls) => h('div', { class: 'kpi ' + (cls || ''), onclick: () => typeof v === 'function' ? v() : v && aller(v) }, h('b', {}, n), h('span', {}, lib));
   function puce(x) {
@@ -428,7 +440,7 @@
     E.majListe = v => { q.value = v; maj(); };
     for (const e of [q, per]) e.addEventListener('input', maj);
     ajout(c, h('div', { class: 'bloc', id: 'toutes' }, h('div', { class: 'bloc-titre' }, h('h2', {}, 'Toutes les sessions', compte), f.q ? h('button', { class: 'btn btn-petit', onclick: () => { f.q = ''; f.per = 'avenir'; aller('sessions', !E.pile.length); } }, '✕ ' + f.q) : null), h('div', { class: 'outils' }, q, per), zone,
-      h('div', { class: 'legende' }, (E.profil.scope === 'mba' ? [['MBA Corporate', PF_COUL.mba]] : [['Sabrina', PF_COUL.Sabrina], ['Rahim', PF_COUL.Rahim], ['Hors portefeuille', PF_COUL.hors], E.profil.scope !== 'fc' ? ['MBA Corporate', PF_COUL.mba] : null]).filter(Boolean).map(([l, col]) => h('span', {}, h('i', { style: { background: col } }), l)))));
+      h('div', { class: 'legende' }, (SC() === 'mba' ? [['MBA Corporate', PF_COUL.mba]] : [['Sabrina', PF_COUL.Sabrina], ['Rahim', PF_COUL.Rahim], ['Hors portefeuille', PF_COUL.hors], SC() !== 'fc' ? ['MBA Corporate', PF_COUL.mba] : null]).filter(Boolean).map(([l, col]) => h('span', {}, h('i', { style: { background: col } }), l)))));
     maj();
     if (f.q) setTimeout(() => { const z = document.getElementById('toutes'); if (z) z.scrollIntoView({ behavior: 'smooth' }); }, 50);
   }
@@ -655,7 +667,7 @@
     const conflit = new Set();
     for (const x of L) for (const y of L) if (x !== y && x.data.formateur && nrm(x.data.formateur) === nrm(y.data.formateur) && x.debut <= (y.fin || y.debut) && y.debut <= (x.fin || x.debut)) conflit.add(x.id);
     if (!mien) entete(c, 'Planning commun · ' + MOIS_L[mo] + ' ' + an, 'Agenda de toute l\'école, ou par portefeuille client. Chaque session porte le logo du partenaire et la couleur de son portefeuille ; une session de plusieurs jours forme une seule barre, avec son nombre de jours. En rouge : le même intervenant est prévu sur deux sessions en même temps.');
-    const oP = E.profil.scope === 'mba' ? [['tous', 'Agenda complet', null]] : [['tous', 'Agenda complet', null], ...(monPf() ? [['moi', 'Mon portefeuille', PF_COUL[monPf()]]] : []), ['Sabrina', 'Sabrina', PF_COUL.Sabrina], ['Rahim', 'Rahim', PF_COUL.Rahim], ['hors', 'Hors portefeuille', PF_COUL.hors], ...(E.profil.scope === 'tout' ? [['mba', 'MBA Corporate', PF_COUL.mba]] : [])];
+    const oP = SC() === 'mba' ? [['tous', 'Agenda complet', null]] : [['tous', 'Agenda complet', null], ...(monPf() ? [['moi', 'Mon portefeuille', PF_COUL[monPf()]]] : []), ['Sabrina', 'Sabrina', PF_COUL.Sabrina], ['Rahim', 'Rahim', PF_COUL.Rahim], ['hors', 'Hors portefeuille', PF_COUL.hors], ...(SC() === 'tout' ? [['mba', 'MBA Corporate', PF_COUL.mba]] : [])];
     if (!mien) ajout(c, h('div', { class: 'puces-filtre' }, h('span', { class: 'lib' }, 'Agenda'), oP.map(([v, l, col]) => h('button', { class: 'chip' + (pl === v ? ' actif' : ''), onclick: () => { E.filtres.plan = v; aller('planning', !E.pile.length); } }, col ? h('span', { class: 'pt', style: { background: col } }) : null, l, h('small', {}, filtrerPf(T0, v).length)))));
     // v11 (21/12) : une session de plusieurs jours = UNE seule barre (logo + « n jours »), coupée en fin de semaine avec ◂ / ▸
     const cal = h('div', { class: 'cal cal-barres' });
@@ -897,6 +909,35 @@
     ajout(c, h('div', { class: 'bloc-titre' }, h('h2', {}, 'Échanges', h('span', { class: 'nb' }, L.length)), h('div', { class: 'outils' }, sSel,
       nonlus.length ? h('button', { class: 'btn btn-petit', onclick: async () => { try { await marquerLu(nonlus.map(m => 'msg:' + m.id)); aller('messages', !E.pile.length); } catch (e) { toast('Échec : ' + e.message); } } }, '✓ Tout marquer comme lu') : null)),
       L.length ? zone : h('p', { class: 'vide' }, 'Aucun message pour l\'instant. Écrivez le premier ci-dessus.'));
+  }
+
+  // ---------- Prospection MBA Corporate (v14, 22/12) : chiffres Fenekio du matin, lecture seule ----------
+  const MBA_CONS = ['mohamed', 'akila', 'radia'];
+  async function vProspection(c) {
+    if (E.mba === undefined) { ajout(c, h('p', { class: 'vide' }, 'Chargement…')); try { const L = await api('p_mba?select=data,maj'); E.mba = L[0] || null; } catch (e) { E.mba = null; } return aller('prospection', !E.pile.length); }
+    const D = E.mba && E.mba.data, me = E.profil.cle, toutVoir = !MBA_CONS.includes(me);
+    entete(c, 'Prospection MBA Corporate', 'Le suivi des conseillers, d\'après Fenekio (lecture seule, mise à jour chaque matin vers 8 h 30). Les appels et les notes se font dans Fenekio.', 'MBA Corporate');
+    if (!D) return ajout(c, h('p', { class: 'vide' }, 'Pas encore de chiffres Fenekio : ils arrivent avec le rapport du matin.'));
+    const C = D.conseillers || {}, ids = MBA_CONS.filter(k => C[k] && (toutVoir || k === me));
+    const vieux = Date.now() - Date.parse(D.genere || E.mba.maj) > 36 * 3600e3;
+    ajout(c, h('div', { class: 'alerte ' + (vieux ? 'orange' : 'bleu') }, h('span', { class: 'pic' }, vieux ? '⚠' : 'ⓘ'), h('div', { class: 'txt' }, h('b', {}, 'Données Fenekio : ' + (D.periode || '') + (D.promo ? ' · promotion ' + D.promo : '')), h('small', {}, 'Lues le ' + dateFr(D.genere || E.mba.maj, true) + (vieux ? ' : le Mac de la direction n\'a pas pu relire Fenekio depuis.' : '') + (D.note ? ' · ' + D.note : '')))));
+    const n = v => v === null || v === undefined ? '—' : String(v);
+    if (toutVoir && ids.length > 1) {
+      const S = k => ids.reduce((x, i) => x + (+((C[i].jour || {})[k]) || 0), 0);
+      ajout(c, h('div', { class: 'kpis' }, kpi(S('tent'), 'tentatives d\'appel (équipe)'), kpi(S('joints'), 'prospects joints'), kpi(ids.reduce((x, i) => x + (+((C[i].relances || {}).en_retard) || 0), 0), 'rappels en retard', null, 'urgent'),
+        kpi(ids.reduce((x, i) => x + (+((C[i].recus || {}).en_attente_48h) || 0), 0), 'nouveaux jamais appelés (> 48 h)', null, 'urgent')));
+    }
+    for (const k of ids) { const x = C[k], j = x.jour || {}, p = x.portefeuille || {}, st = p.st || {}, rel = x.relances || {}, rc = x.recus || {}, m4 = x.moy4s || {}, sem = x.semaine || {};
+      const lignes = [['Tentatives d\'appel', n(j.tent), 'moyenne ' + n(m4.tent) + ' / jour'], ['Prospects joints', n(j.joints), 'moyenne ' + n(m4.joints) + ' / jour'], ['Non joints', n(j.non_joints), ''], ['Rendez-vous / sessions d\'info', n(j.rdv), ''],
+        ['Documentation envoyée', n(j.doc), ''], ['Progressions d\'étape', n(j.progressions), ''], ['Rappels créés', n(j.rappels_crees), ''], ['Perdus', n(j.perdus), '']];
+      ajout(c, h('div', { class: 'bloc mba-c' }, h('div', { class: 'bloc-titre' }, h('h3', {}, avatar(k), x.nom || nomComplet(k), h('span', { class: 'nb' }, (p.total || 0) + ' prospects ' + (p.promo || ''))), boutonsAppel(k)),
+        h('div', { class: 'kpis' }, kpi(n(j.tent), 'tentatives (jour)'), kpi(n(sem.tent), 'tentatives (7 jours)'), kpi(n(rel.en_retard), 'rappels en retard', null, rel.en_retard ? 'urgent' : 'ok'),
+          kpi(n(rc.en_attente_48h), 'nouveaux prospects jamais appelés (> 48 h)', null, rc.en_attente_48h ? 'urgent' : 'ok'), kpi(n(st['Prospect - Primaire']), 'en « Primaire » à travailler'), kpi(n(x.chauds_froids), 'chauds sans contact > 7 j', null, x.chauds_froids ? 'urgent' : 'ok')),
+        h('div', { class: 'mba-grille' },
+          h('table', { class: 'table' }, h('thead', {}, h('tr', {}, h('th', {}, 'Activité de la journée'), h('th', {}, ''), h('th', {}, ''))), h('tbody', {}, lignes.map(([a, b, cc]) => h('tr', {}, h('td', {}, a), h('td', {}, h('b', {}, b)), h('td', { class: 'gris' }, cc))))),
+          h('table', { class: 'table' }, h('thead', {}, h('tr', {}, h('th', {}, 'Portefeuille par étape'), h('th', {}, ''))), h('tbody', {}, Object.keys(st).length ? Object.entries(st).map(([a, b]) => h('tr', {}, h('td', {}, a.replace('Prospect - ', '')), h('td', {}, h('b', {}, b)))) : h('tr', {}, h('td', { colspan: '2', class: 'gris' }, 'Aucun prospect attribué dans Fenekio'))))),
+        (x.alertes || []).length ? h('div', { class: 'mba-al' }, h('h4', {}, '🔔 À faire en priorité'), x.alertes.map(([niv, a, b]) => h('div', { class: 'alerte ' + (niv >= 3 ? 'rouge' : niv === 2 ? 'orange' : 'bleu') }, h('span', { class: 'pic' }, niv >= 3 ? '!' : '•'), h('div', { class: 'txt' }, h('b', {}, a), h('small', {}, b))))) : h('p', { class: 'vide-ok' }, '✓ Aucune alerte.'))); }
+    if (!ids.length) ajout(c, h('p', { class: 'vide' }, 'Aucun chiffre pour votre compte dans le dernier relevé Fenekio.'));
   }
 
   // ---------- Répertoire ----------
@@ -1431,7 +1472,7 @@
   }, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 13;
+  const VERSION_PORTAIL = 14;
   const occupe = () => { const a = document.activeElement; return !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
