@@ -147,9 +147,10 @@
   }
 
   async function chargerEchanges() {
-    const [l, m] = await Promise.all([api('p_lus?select=nid,lu').catch(() => null), api('p_messages?select=id,de,a,sess,tache,texte,cree,tags,conv&order=id.desc&limit=500').catch(() => null), chargerGroupes()]);
+    const [l, m] = await Promise.all([api('p_lus?select=nid,lu').catch(() => null), api('p_messages?select=id,de,a,sess,tache,texte,cree,tags,conv,repond&order=id.desc&limit=500').catch(() => null), chargerGroupes()]);
     if (l) E.lus = new Map(l.map(x => [x.nid, x.lu]));
     if (m) E.msgs = m;
+    await chargerReac();
     if (!E.annu) api('p_equipe?select=cle,nom,fonction,tel,photo').then(a => { E.annu = new Map(a.map(x => [x.cle, x])); rafraichirPhotos(); }).catch(() => {});
   }
   async function marquerLu(nids) {
@@ -256,7 +257,7 @@
     for (const r of E.retours) if (r.traite) N.push({ nid: 'ret:' + r.id, le: r.traite, pic: /refus/i.test(r.resultat || '') ? '✕' : '⟳', titre: /refus/i.test(r.resultat || '') ? 'Votre mise à jour n\'a pas été intégrée' : 'Votre mise à jour est intégrée dans l\'application',
       sous: (LIB_RET[r.type] || r.type) + (r.type === 'etape' || r.type === 'renvoi' ? '' : r.texte ? ' · ' + r.texte : '') + (r.resultat ? ' · ' + r.resultat : ''), go: () => r.type.startsWith('tache_') ? aller('taches') : ficheSession(r.cible) });
     for (const m of E.msgs) if (!estMoi(m.de)) { const s = m.sess && sessionDe(m.sess), tag = (m.tags || []).some(estMoi), g = m.conv && groupeDe(m.conv);
-      N.push({ nid: 'msg:' + m.id, le: m.cree, pic: tag ? '🏷' : '💬', titre: tag ? nomComplet(m.de) + ' vous a tagué' + (g ? ' dans « ' + g.nom + ' »' : m.a === 'tous' ? ' dans un message à l\'équipe' : '') : 'Message de ' + nomComplet(m.de) + (g ? ' dans « ' + g.nom + ' »' : m.a === 'tous' ? ' à l\'équipe' : estMoi(m.a) ? ' (privé)' : ' à ' + nomComplet(m.a)), sous: (s ? (s.data.client || '') + ' · ' : '') + m.texte.slice(0, 140),
+      N.push({ nid: 'msg:' + m.id, le: m.cree, pic: tag ? '🏷' : '💬', titre: tag ? nomComplet(m.de) + ' vous a tagué' + (g ? ' dans « ' + g.nom + ' »' : m.a === 'tous' ? ' dans un message à l\'équipe' : '') : 'Message de ' + nomComplet(m.de) + (g ? ' dans « ' + g.nom + ' »' : m.a === 'tous' ? ' à l\'équipe' : estMoi(m.a) ? ' (privé)' : ' à ' + nomComplet(m.a)), sous: (s ? (s.data.client || '') + ' · ' : '') + apercu(m.texte).slice(0, 140),
         go: () => { (E.wa || (E.wa = { q: '', mode: '' })).k = cleConv(m); aller('messages'); }, reagir: ['↩ Répondre', () => repondre(m)] }); }
     { const parS = {};
       for (const r of E.evals || []) { const k = r.session + ':' + String(r.created_at || '').slice(0, 10); (parS[k] = parS[k] || []).push(r); }
@@ -935,7 +936,7 @@
       for (const x of convs) { const inf = infoConv(x.k), m = x.ms[0];
         if (qq && !norm(inf.titre + ' ' + inf.sous).includes(qq)) continue;
         zl.append(h('button', { class: 'wa-item' + (o.k === x.k ? ' actif' : ''), onclick: () => { o.k = x.k; aller('messages', !E.pile.length); } }, avatarConv(x.k, inf),
-          h('span', { class: 'wa-tx' }, h('b', {}, inf.titre), h('small', {}, m ? (estMoi(m.de) ? 'Vous : ' : x.k.startsWith('p:') ? '' : nomDe(m.de) + ' : ') + m.texte.slice(0, 60) : inf.sous)),
+          h('span', { class: 'wa-tx' }, h('b', {}, inf.titre), h('small', {}, m ? (estMoi(m.de) ? 'Vous : ' : x.k.startsWith('p:') ? '' : nomDe(m.de) + ' : ') + apercu(m.texte).slice(0, 60) : inf.sous)),
           h('span', { class: 'wa-meta' }, m ? h('small', {}, heureCourte(m.cree)) : null, x.nl ? h('span', { class: 'wa-nl' }, x.nl) : null))); }
     }
     function formGroupe(g) {
@@ -970,16 +971,72 @@
   }
   const heureCourte = d => { const x = new Date(d), aj = new Date(); return x.toDateString() === aj.toDateString() ? x.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : x.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }); };
   function bulle(m, k) {
-    const moi = estMoi(m.de), s = m.sess && sessionDe(m.sess), t = m.tache && E.taches.find(x => x.id === m.tache);
-    return h('div', { class: 'wa-b' + (moi ? ' moi' : '') }, moi ? null : avatar(m.de, 'mini'),
-      h('div', { class: 'wa-bc' },
+    const moi = estMoi(m.de), s = m.sess && sessionDe(m.sess), t = m.tache && E.taches.find(x => x.id === m.tache), stk = autocollant(m.texte);
+    const bc = h('div', { class: 'wa-bc' + (stk ? ' wa-stk' : '') },
+        barreReac(m),
+        m.repond ? citation(E.msgs.find(x => x.id === m.repond)) : null,
         !moi && !k.startsWith('p:') ? h('b', { class: 'wa-auteur', style: { color: (EQUIPE[m.de] || [0, '#1F5FA8'])[1] } }, nomComplet(m.de)) : (moi && m.de === 'fethi' ? h('b', { class: 'wa-auteur' }, 'Dr Fethi FERHANE') : null),
         (m.tags || []).length ? h('div', { class: 'tags-msg' }, m.tags.map(x => h('span', { class: 'tag-m' + (estMoi(x) ? ' moi' : '') }, '@' + (estMoi(x) ? 'vous' : nomDe(x))))) : null,
         s ? h('a', { href: '#', class: 'lien-s', style: { borderLeftColor: coulSession(s) }, onclick: e => { e.preventDefault(); ficheSession(s.id); } }, logo(s.data.client, true), h('span', {}, (s.data.client || '') + ' · ' + (s.data.titre || s.id) + ' · ' + dateFr(s.debut))) : null,
         t ? h('div', { class: 'lien-t' }, '✅ Tâche : ' + (t.data.titre || t.id)) : null,
-        h('div', { class: 'mt' }, m.texte),
+        stk || h('div', { class: 'mt' }, m.texte),
+        ligneReac(m),
         h('div', { class: 'wa-pied' }, k === 'mentions' || (k !== 'equipe' && !k.startsWith('p:') && !moi) ? h('button', { class: 'btn-lien', title: 'Répondre en privé', onclick: () => { E.wa.k = 'p:' + m.de; aller('messages', !E.pile.length); } }, '↩ en privé') : null,
-          h('small', {}, new Date(m.cree).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })))));
+          h('small', {}, new Date(m.cree).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))));
+    const b = h('div', { class: 'wa-b' + (moi ? ' moi' : ''), id: 'm-' + m.id }, moi ? null : avatar(m.de, 'mini'), bc);
+    bc.addEventListener('click', e => { if (!e.target.closest('button,a,select,textarea,input')) { document.querySelectorAll('.wa-b.rb-ouvert').forEach(x => x !== b && x.classList.remove('rb-ouvert')); b.classList.toggle('rb-ouvert'); } });
+    return b;
+  }
+  // ---------- v17 (22/12) : émojis, réactions, autocollants animés, réponse citée ----------
+  const EMO = [["😀", "Smileys", "😀 😃 😄 😁 😆 😅 😂 🤣 😊 😇 🙂 😉 😌 😍 🥰 😘 😋 😜 🤪 😎 🤩 🥳 😏 🤔 🤨 😐 😶 🙄 😬 😴 🤗 🤭 🫡 😮 😯 😲 😳 🥺 😢 😭 😤 😡 🤯 😱 😓 🤒 🤧 😷 🙃 🫠"], ["👍", "Gestes", "👍 👎 👌 ✌️ 🤞 🤝 🙏 👏 🙌 👐 🤲 💪 👋 🤚 ✋ 👊 ✊ 🤛 🤜 👉 👈 👆 👇 ☝️ 🫶 🤙 ✍️ 👀 🧠 🫵"], ["❤️", "Cœurs", "❤️ 🧡 💛 💚 💙 💜 🤍 🖤 🤎 💖 💗 💓 💞 💕 💝 💯 ✨ ⭐ 🌟 💫 🔥 💥"], ["💼", "Travail", "💼 📅 🗓️ 📌 📎 📝 ✅ ☑️ ❌ ⚠️ ❗ ❓ 📊 📈 📉 💡 🔔 📣 📢 📧 📨 📞 📱 💻 🖨️ 📄 📁 🗂️ 🔒 🔑 ⏰ ⏳ 🚀 🎯 🏆 🥇 🎓 📚 🏢 ✈️ 🚗 ☕"], ["🎉", "Fête", "🎉 🎊 🥂 🍾 🎁 🎈 🎂 🍰 🌹 💐 🌸 🌺 ☀️ 🌙 🌈 ❄️ 🌍 🇩🇿 🕌 🤲 🍵 🥐 🍽️ ⚽"]], REAC = ["👍", "❤️", "😂", "😮", "😢", "🙏"], STK = [["bravo", "👏", "Bravo !", "pop"], ["merci", "🙏", "Merci !", "pulse"], ["felicitations", "🎉", "Félicitations !", "tada"], ["top", "👍", "Top !", "bounce"], ["fait", "✅", "C'est fait", "pop"], ["plaisir", "❤️", "Avec plaisir", "pulse"], ["bonjour", "👋", "Bonjour !", "wave"], ["journee", "☀️", "Bonne journée", "spin"], ["courage", "💪", "Courage !", "shake"], ["parti", "🚀", "C'est parti !", "fly"], ["champion", "🏆", "Champion !", "tada"], ["regarde", "🤔", "Je regarde", "tilt"], ["urgent", "🚨", "Urgent", "flash"], ["cafe", "☕", "Pause café", "float"], ["rire", "😂", "Mort de rire", "shake"], ["bienvenue", "🌟", "Bienvenue !", "spin"]];
+  const stkDe = id => STK.find(x => x[0] === id);
+  const idStk = tx => { const r = /^::stk:([a-z_]+)::$/.exec(String(tx || '').trim()); return r && stkDe(r[1]) ? r[1] : null; };
+  const apercu = tx => { const i = idStk(tx); return i ? stkDe(i)[1] + ' Autocollant « ' + stkDe(i)[2] + ' »' : String(tx || ''); };
+  function dessinStk(x) { return h('span', { class: 'stk a-' + x[3], title: x[2] }, h('i', { 'aria-hidden': 'true' }, x[1]), h('b', {}, x[2])); }
+  function autocollant(tx) { const i = idStk(tx); return i ? dessinStk(stkDe(i)) : null; }
+  function citation(c) {
+    if (!c) return h('div', { class: 'cite' }, h('b', {}, 'Message cité'), h('span', {}, 'Message non disponible'));
+    return h('button', { type: 'button', class: 'cite', title: 'Voir le message cité', onclick: () => { const z = document.getElementById('m-' + c.id); if (z) { z.scrollIntoView({ block: 'center', behavior: 'smooth' }); const bc = z.querySelector('.wa-bc'); bc.classList.remove('wa-flash'); void bc.offsetWidth; bc.classList.add('wa-flash'); } } },
+      h('b', {}, estMoi(c.de) ? 'Vous' : nomComplet(c.de)), h('span', {}, apercu(c.texte).slice(0, 120)));
+  }
+  async function chargerReac() { try { const L = await api('p_reac?select=msg,cle,emoji,cree&order=cree.asc&limit=4000'); const M = new Map(); for (const r of L || []) { if (!M.has(r.msg)) M.set(r.msg, []); M.get(r.msg).push(r); } E.reac = M; } catch (e) { E.reac = E.reac || new Map(); } }
+  function ligneReac(m) {
+    const L = (E.reac && E.reac.get(m.id)) || [], G = new Map();
+    for (const r of L) { if (!G.has(r.emoji)) G.set(r.emoji, []); G.get(r.emoji).push(r.cle); }
+    return h('div', { class: 'reac-l', 'data-m': m.id }, [...G].map(([em, cles]) => h('button', { type: 'button', class: 'reac-c' + (cles.some(estMoi) ? ' moi' : ''), title: cles.map(x => estMoi(x) ? 'Vous' : nomComplet(x)).join(', ') + (cles.some(estMoi) ? ' (cliquez pour retirer)' : ''), onclick: () => basculerReac(m, em) }, em + ' ' + cles.length)));
+  }
+  function majReac(id) { const z = document.querySelector('.reac-l[data-m="' + id + '"]'), m = E.msgs.find(x => x.id === id); if (z && m) z.replaceWith(ligneReac(m)); }
+  async function basculerReac(m, em) {
+    const L = (E.reac.get(m.id) || []), moiR = L.find(r => r.cle === E.profil.cle && r.emoji === em);
+    try {
+      if (moiR) { await api('p_reac?msg=eq.' + m.id + '&cle=eq.' + encodeURIComponent(E.profil.cle) + '&emoji=eq.' + encodeURIComponent(em), { method: 'DELETE', headers: { Prefer: 'return=minimal' } }); E.reac.set(m.id, L.filter(r => r !== moiR)); }
+      else { await api('p_reac', { method: 'POST', headers: { Prefer: 'return=minimal,resolution=ignore-duplicates' }, body: JSON.stringify({ msg: m.id, cle: E.profil.cle, emoji: em }) }); E.reac.set(m.id, [...L, { msg: m.id, cle: E.profil.cle, emoji: em, cree: new Date().toISOString() }]); }
+      majReac(m.id);
+    } catch (e) { toast('Réaction non enregistrée : ' + e.message); }
+  }
+  function barreReac(m) {
+    const bar = h('div', { class: 'reac-bar', role: 'toolbar', 'aria-label': 'Réagir' }, REAC.map(em => h('button', { type: 'button', title: 'Réagir ' + em, onclick: () => { basculerReac(m, em); bar.closest('.wa-b').classList.remove('rb-ouvert'); } }, em)),
+      h('button', { type: 'button', title: 'Autre émoji', onclick: () => { const b = bar.closest('.wa-bc'); let p = b.querySelector('.emo-pan'); if (p) { p.remove(); return; } p = panneauEmo(em => { basculerReac(m, em); p.remove(); bar.closest('.wa-b').classList.remove('rb-ouvert'); }); b.append(p); } }, '＋'),
+      h('button', { type: 'button', class: 'rb-txt', title: 'Répondre en citant ce message', onclick: () => { E.wa.rep = m.id; aller('messages', !E.pile.length); } }, '↩ Répondre'));
+    return bar;
+  }
+  function panneauEmo(choisir) {
+    let cat = 0; const grille = h('div', { class: 'emo-grille' }), lib = h('span', { class: 'emo-tlib' });
+    const tabs = h('div', { class: 'emo-tabs' }, EMO.map((c, i) => h('button', { type: 'button', title: c[1], class: i === 0 ? 'on' : '', onclick: e => { cat = i; tabs.querySelectorAll('button').forEach((x, j) => x.classList.toggle('on', j === i)); dessiner(); } }, c[0])), lib);
+    function dessiner() { vider(grille); lib.textContent = EMO[cat][1]; for (const em of EMO[cat][2].split(' ')) grille.append(h('button', { type: 'button', title: em, onclick: () => choisir(em) }, em)); }
+    dessiner(); return h('div', { class: 'emo-pan' }, tabs, grille);
+  }
+  function panneauStk(envoyer) {
+    return h('div', { class: 'emo-pan' }, h('div', { class: 'emo-tabs' }, h('span', { class: 'emo-tlib', style: { marginLeft: 0 } }, '🎞 Autocollants animés : un clic pour envoyer')),
+      h('div', { class: 'stk-grille' }, STK.map(x => h('button', { type: 'button', title: 'Envoyer « ' + x[2] + ' »', onclick: () => envoyer('::stk:' + x[0] + '::') }, dessinStk(x)))));
+  }
+  async function rafraichirReac() {
+    const avant = new Set([...(E.reac || new Map()).values()].flat().map(r => r.msg + '|' + r.cle + '|' + r.emoji)); const prem = !E.reac;
+    await chargerReac(); if (prem) return;
+    const nv = [...E.reac.values()].flat().filter(r => !avant.has(r.msg + '|' + r.cle + '|' + r.emoji));
+    const pourMoi = nv.filter(r => !estMoi(r.cle) && estMoi((E.msgs.find(x => x.id === r.msg) || {}).de));
+    if (E.vue === 'messages') { const ids = new Set([...avant].map(x => +x.split('|')[0]).concat([...E.reac.keys()])); ids.forEach(majReac); }
+    if (pourMoi.length) toast(pourMoi.slice(0, 3).map(r => r.emoji + ' ' + nomComplet(r.cle)).join(', ') + ' : réaction à votre message.');
   }
   function composeurWa(k, inf) {
     const ta = h('textarea', { maxlength: '2000', rows: '2', placeholder: 'Écrire un message… (Entrée pour envoyer, Maj + Entrée pour aller à la ligne)' }), msg = h('p', { class: 'msg' });
@@ -992,16 +1049,26 @@
     const tt = (E.profil.scope === 'tout' ? E.taches : mesTaches()).filter(t => !estFini(t));
     const tSel = h('select', { 'aria-label': 'Tâche liée' }, [['', 'Aucune tâche liée'], ...tt.map(t => [t.id, (t.data.titre || t.id) + (t.pour !== E.profil.cle ? ' (' + nomDe(t.pour) + ')' : '')])].map(([v, l]) => h('option', { value: v }, l.slice(0, 110))));
     const lier = h('details', { class: 'wa-lier' }, h('summary', {}, '📎 Lier à une session ou une tâche'), h('div', { class: 'outils' }, sSel, tSel));
-    const envoyer = async () => {
-      const t = ta.value.trim(); if (!t || b.disabled) return; b.disabled = true; msg.textContent = '';
+    const rep = E.wa.rep && E.msgs.find(x => x.id === E.wa.rep && cleConv(x) === k);
+    const envoyer = async (texteForce) => {
+      const t = typeof texteForce === 'string' ? texteForce : ta.value.trim(); if (!t || b.disabled) return; b.disabled = true; msg.textContent = '';
       const corps = { de: E.profil.cle, texte: t, tags: [...tags], sess: sSel.value || null, tache: tSel.value || null };
+      if (rep) corps.repond = rep.id;
       if (k === 'equipe') corps.a = 'tous'; else if (k.startsWith('g:')) { corps.a = 'groupe'; corps.conv = +k.slice(2); } else corps.a = k.slice(2);
-      try { await api('p_messages', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(corps) }); await chargerEchanges(); aller('messages', !E.pile.length); setTimeout(() => { const z = document.querySelector('.wa-fil textarea'); z && z.focus(); }, 50); }
+      try { await api('p_messages', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(corps) }); E.wa.rep = null; await chargerEchanges(); aller('messages', !E.pile.length); setTimeout(() => { const z = document.querySelector('.wa-fil textarea'); z && z.focus(); }, 50); }
       catch (e) { msg.textContent = 'Message non envoyé : ' + e.message; b.disabled = false; }
     };
-    const b = h('button', { class: 'btn btn-plein wa-env', title: 'Envoyer', onclick: envoyer }, '➤');
+    const b = h('button', { class: 'btn btn-plein wa-env', title: 'Envoyer', onclick: () => envoyer() }, '➤');
     ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); envoyer(); } });
-    return h('div', { class: 'wa-comp', id: 'composeur' }, zTags, lier, h('div', { class: 'wa-saisie' }, ta, b), msg);
+    const zPan = h('div', {});
+    const insererEmo = em => { const d = ta.selectionStart ?? ta.value.length, f = ta.selectionEnd ?? d; ta.value = ta.value.slice(0, d) + em + ta.value.slice(f); ta.focus(); ta.setSelectionRange(d + em.length, d + em.length); };
+    const bEmo = h('button', { type: 'button', title: 'Émojis', 'aria-label': 'Émojis' }, '😊'), bStk = h('button', { type: 'button', title: 'Autocollants animés (GIF)', 'aria-label': 'Autocollants animés' }, '🎞');
+    const ouvrir = (bt, fab) => { const on = !bt.classList.contains('on'); vider(zPan); bEmo.classList.remove('on'); bStk.classList.remove('on'); if (on) { zPan.append(fab()); bt.classList.add('on'); } };
+    bEmo.addEventListener('click', () => ouvrir(bEmo, () => panneauEmo(insererEmo)));
+    bStk.addEventListener('click', () => ouvrir(bStk, () => panneauStk(tx => envoyer(tx))));
+    const banRep = rep ? h('div', { class: 'rep-ban' }, h('span', {}, '↩'), citation(rep), h('button', { type: 'button', title: 'Annuler la réponse', onclick: () => { E.wa.rep = null; banRep.remove(); } }, '✕')) : null;
+    if (rep) setTimeout(() => ta.focus(), 60);
+    return h('div', { class: 'wa-comp', id: 'composeur' }, banRep, zTags, lier, zPan, h('div', { class: 'wa-saisie' }, h('div', { class: 'wa-outils' }, bEmo, bStk), ta, b), msg);
   }
   async function chargerGroupes() { try { E.groupes = await api('p_conv?select=id,nom,membres,cree_par,cree,maj&order=id'); } catch (e) { E.groupes = E.groupes || []; } }
 
@@ -1536,7 +1603,7 @@
   }
   function alerteMac(nv) {
     try { if (!sonActif() || document.visibilityState === 'visible' || !('Notification' in window) || Notification.permission !== 'granted') return;
-      const m = nv[0], n = new Notification('💬 ' + nomComplet(m.de) + (nv.length > 1 ? ' (+' + (nv.length - 1) + ')' : ''), { body: String(m.texte || '').slice(0, 140), tag: 'ev-msg', silent: true });
+      const m = nv[0], n = new Notification('💬 ' + nomComplet(m.de) + (nv.length > 1 ? ' (+' + (nv.length - 1) + ')' : ''), { body: apercu(String(m.texte || '')).slice(0, 140), tag: 'ev-msg', silent: true });
       n.onclick = () => { focus(); aller('messages'); n.close(); }; } catch (e) {}
   }
   function boutonSon() {
@@ -1553,8 +1620,9 @@
     if (!E.profil || veilleMsg) return;
     const cache = document.visibilityState !== 'visible'; veilleMsg = true;
     try {
+      await rafraichirReac(); // v17
       const max = E.msgs.reduce((x, m) => Math.max(x, +m.id || 0), 0);
-      const L = await api('p_messages?select=id,de,a,sess,tache,texte,cree,tags,conv&order=id.desc&limit=50&id=gt.' + max);
+      const L = await api('p_messages?select=id,de,a,sess,tache,texte,cree,tags,conv,repond&order=id.desc&limit=50&id=gt.' + max);
       if (!L.length) return;
       E.msgs = [...L, ...E.msgs]; if (L.some(m => m.conv && !groupeDe(m.conv))) await chargerGroupes();
       const nv = L.filter(m => !estMoi(m.de)); // v16 : la base ne renvoie que les messages qui vous concernent (privés, groupes, équipe, tags)
@@ -1566,7 +1634,7 @@
   }, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 16;
+  const VERSION_PORTAIL = 17;
   const occupe = () => { const a = document.activeElement; return !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
