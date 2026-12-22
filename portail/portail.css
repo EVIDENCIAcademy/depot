@@ -555,3 +555,13 @@ tr.dpdone td{background:rgba(14,159,110,.05)}tr.dplate td{background:rgba(214,58
 .wa-saisie .wa-outils{grid-column:1/3;grid-row:2;gap:2px}.wa-saisie .wa-outils button{width:34px;height:30px;font-size:18px;border-radius:10px}
 .wa-msgs{min-height:200px}
 @media (max-width:760px){.wa-saisie{gap:3px 6px}.wa-saisie textarea{min-height:46px;max-height:30vh;padding:10px 12px}.wa-saisie .wa-outils button{height:34px}.wa-msgs{min-height:160px}}
+
+/* v30.1 : espace d'écriture encore plus grand */
+.wa{grid-template-columns:250px minmax(0,1fr);height:calc(100vh - 150px);min-height:560px}
+.wa-comp{flex-direction:row;flex-wrap:wrap;align-items:center;column-gap:14px;row-gap:4px}
+.wa-comp>*{flex:1 1 100%;min-width:0}.wa-comp>.tags-comp,.wa-comp>.wa-lier{flex:0 1 auto}.wa-comp>.wa-lier[open]{flex-basis:100%}
+.wa-saisie{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}
+.wa-saisie textarea{grid-column:1/3;grid-row:1;min-height:150px;max-height:58vh;font-size:17px;line-height:1.55;padding:14px 18px}
+.wa-saisie .wa-outils{grid-column:1;grid-row:2}.wa-saisie .wa-env{grid-column:2;grid-row:2}
+@media (max-width:900px) and (min-width:761px){.wa{grid-template-columns:1fr;height:auto}}
+@media (max-width:760px){.wa-comp .wa-saisie textarea{min-height:104px;max-height:38vh;font-size:16px;padding:12px 14px}}

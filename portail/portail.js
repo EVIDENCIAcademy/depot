@@ -1408,7 +1408,7 @@
     const CW = E.wa.comps || (E.wa.comps = {}), BR = E.wa.brou || (E.wa.brou = {}), repId = E.wa.rep || null; // v29
     if (CW[k] && CW[k].__rep === repId) return CW[k];
     const ta = h('textarea', { maxlength: '2000', rows: '2', placeholder: 'Écrire un message… (Entrée pour envoyer, Maj + Entrée pour aller à la ligne)' }), msg = h('p', { class: 'msg' });
-    const taille = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, Math.round(innerHeight * (innerWidth < 760 ? 0.3 : 0.42))) + 'px'; }; // v29.1 : la zone grandit avec le texte
+    const taille = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, Math.round(innerHeight * (innerWidth < 760 ? 0.38 : 0.58))) + 'px'; }; // v29.1 : la zone grandit avec le texte
     ta.value = BR[k] || ''; ta.addEventListener('input', () => { BR[k] = ta.value; taille(); }); if (ta.value) requestAnimationFrame(taille);
     const tags = new Set(), peutTaguer = !k.startsWith('p:');
     const candidats = (k === 'equipe' ? DEST() : inf.membres.filter(x => !estMoi(x))).filter(x => EQUIPE[x]);
