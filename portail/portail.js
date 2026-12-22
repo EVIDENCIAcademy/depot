@@ -513,7 +513,7 @@
     const d = (Array.isArray(s.data.renvdem) ? s.data.renvdem : []).find(x => x && x.k === k && !x.fait && !x.bloque); return d ? { le: d.le, par: d.par || '' } : null; };
   const renvoiBloque = (s, k) => (Array.isArray(s.data.renvdem) ? s.data.renvdem : []).filter(x => x && x.k === k && x.bloque && !x.fait).pop() || null;
   const dernierRenvoi = (s, k) => (Array.isArray(s.data.renvois) ? s.data.renvois : []).filter(x => x && x.k === k && x.le).sort((x, y) => String(y.le).localeCompare(String(x.le)))[0] || null;
-  const TXT_RENVOI = 'Votre confirmation est transmise à l\'application de la direction : elle part dans la minute si celle-ci est ouverte, sinon dans l\'heure (du dimanche au jeudi, de 8 h à 19 h). L\'application fait alors le contrôle qualité et envoie l\'e-mail depuis hkeddari@evidencia.dz, avec les copies habituelles, exactement comme un renvoi demandé dans l\'application.';
+  const TXT_RENVOI = 'Votre confirmation est transmise à l\'application de la direction : elle part dans la minute si celle-ci est ouverte, sinon en moins de deux heures (du dimanche au jeudi, de 8 h à 19 h). L\'application fait alors le contrôle qualité et envoie l\'e-mail depuis hkeddari@evidencia.dz, avec les copies habituelles, exactement comme un renvoi demandé dans l\'application.';
   // ---------- Main complète (22/12) : dates corrigibles, tous les renvois, fiche modifiable, support et scan déposés par l'équipe ----------
   const DEJA = { j7: 'j7env', j2: 'j2env', fp: 'fpenv', ev: 'qrenv', rp: 'rpenv', sp: 'spenv' };
   const ENVX_K = { j7: 'j7', j2: 'j2', fp: 'fp', ev: 'qr', rp: 'rp', sp: 'sp' };
@@ -686,7 +686,7 @@
     const b = h('button', { class: 'btn btn-plein', disabled: !d.formateur, onclick: async () => {
       if (!cb.checked) { msg.textContent = 'Cochez d\'abord la vérification ci-dessus.'; return; }
       b.disabled = true;
-      try { await envoyerRetour('renvoi', s.id, JSON.stringify({ doc: k, a: d.formateur || '', email: mail })); fermerPanneau(); toast('Envoi confirmé. L\'e-mail part après le contrôle qualité : dans la minute ou, au plus tard, dans l\'heure (du dimanche au jeudi, de 8 h à 19 h).'); aller(E.vue, !E.pile.length); }
+      try { await envoyerRetour('renvoi', s.id, JSON.stringify({ doc: k, a: d.formateur || '', email: mail })); fermerPanneau(); toast('Envoi confirmé. L\'e-mail part après le contrôle qualité : dans la minute ou, au plus tard, en moins de deux heures (du dimanche au jeudi, de 8 h à 19 h).'); aller(E.vue, !E.pile.length); }
       catch (e) { msg.textContent = 'Échec : ' + e.message; b.disabled = false; }
     } }, deja ? 'Oui, renvoyer à nouveau' : 'Oui, envoyer');
     vider(c);
