@@ -30,6 +30,8 @@ self.addEventListener('notificationclick', e => {
 self.addEventListener('message', e => { if (e.data && e.data.ev === 'fini') finis.add(e.data.id); });
 // Alertes reçues même quand l'application est fermée
 self.addEventListener('push', e => { let d = {}; try { d = e.data.json(); } catch (x) {} e.waitUntil(alerter(d)); });
+// Total sur l'icône (Dock, écran d'accueil) quand l'application est fermée ; la page remet le vrai compte à son ouverture
+async function compter() { try { const c = await caches.open('evidencia-reglages'), r = await c.match('total'), n = (r ? +await r.text() || 0 : 0) + 1; await c.put('total', new Response(String(n))); if (self.navigator.setAppBadge) await self.navigator.setAppBadge(n); } catch (e) {} }
 async function alerter(d) {
   const nom = String(d.nom || 'EVIDENCIA').slice(0, 60), base = { icon: 'icone-192.png', badge: 'icone-192.png', lang: 'fr', data: d };
   if (d.t === 'appel' && Date.now() - d.ts < 55000) {
@@ -42,12 +44,13 @@ async function alerter(d) {
     }
     return;
   }
+  if (d.t === 'manque') await compter();
   if (d.t === 'appel' || d.t === 'manque') {
     (await self.registration.getNotifications({ tag: 'ev-appel' })).forEach(n => { if (n.data && n.data.id) finis.add(n.data.id); });
     return self.registration.showNotification('📞 Appel manqué de ' + nom, { ...base, data: { ...d, t: 'manque' }, body: 'Cliquez pour ouvrir la discussion', tag: 'ev-appel', renotify: false, silent: true, actions: [{ action: 'rappeler', title: 'Rappeler' }] });
   }
   const L = await self.clients.matchAll({ type: 'window', includeUncontrolled: true }); if (L.some(c => c.visibilityState === 'visible')) return; // l'application est à l'écran : elle prévient elle-même
-  let muet = false; try { const r = await (await caches.open('evidencia-reglages')).match('son'); muet = !!r && await r.text() === 'non'; } catch (x) {}
+  await compter(); let muet = false; try { const r = await (await caches.open('evidencia-reglages')).match('son'); muet = !!r && await r.text() === 'non'; } catch (x) {}
   return self.registration.showNotification('💬 Nouveau message de ' + nom, { ...base, body: d.ou === 'groupe' ? 'Dans un groupe' : d.ou === 'equipe' ? 'À toute l\'équipe' : 'Cliquez pour le lire', tag: 'ev-msg-' + (d.k || 'x'), renotify: !muet, silent: muet, ...(muet ? {} : { vibrate: [200, 100, 200] }) });
 }
 self.addEventListener('pushsubscriptionchange', () => {}); // l'application se réabonne seule à sa prochaine ouverture

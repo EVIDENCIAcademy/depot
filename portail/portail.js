@@ -73,7 +73,7 @@
   const avatar = (cle, cls) => { const e = EQUIPE[cle] || [cle, '#7281A4'], ph = photoDe(cle);
     return h('span', { class: 'avatar' + (ph ? ' photo' : '') + (cls ? ' ' + cls : ''), 'data-cle': cle, style: { background: e[1], color: ['#A7B4CC', '#C3CCDA', '#94A3BF'].includes(e[1]) ? '#072F61' : '#fff', boxShadow: '0 0 0 2px ' + e[1] }, title: e[0] }, ph ? h('img', { src: ph, alt: '' }) : initiales(e[0])); };
   const rafraichirPhotos = () => document.querySelectorAll('.avatar[data-cle]').forEach(a => { const ph = photoDe(a.dataset.cle); if (ph && !a.querySelector('img')) { a.textContent = ''; a.classList.add('photo'); a.append(h('img', { src: ph, alt: '' })); } });
-  const nomDe = cle => cle === 'direction' ? 'la direction' : cle === 'fethi' ? 'Dr FERHANE' : (EQUIPE[cle] ? EQUIPE[cle][0].split(' ')[0] : cle);
+  const nomDe = cle => cle === 'direction' ? 'Hafida' : cle === 'fethi' ? 'Fethi' : (EQUIPE[cle] ? EQUIPE[cle][0].split(' ')[0] : cle);
 
   // ---------- Thème clair / sombre ----------
   const theme = t => { document.documentElement.classList.toggle('sombre', t === 'sombre'); localStorage.setItem('evp-theme', t); };
@@ -323,8 +323,27 @@
     aller(visible(voulu) ? voulu : MENU.map(m => m[0]).find(visible) || 'journee', true);
     if (sid && sessionDe(sid)) ficheSession(sid);
   }
+  // ---------- v35 : ce que vous avez raté, toujours visible en bas de l'écran ----------
+  function placerWa() { // la messagerie s'arrête juste au-dessus du bandeau : la zone d'écriture n'est jamais couverte
+    const w = document.querySelector('.wa'); if (!w) return; const r = $('rates'); if (!r || innerWidth <= 900) { w.style.height = w.style.minHeight = ''; return; }
+    w.style.minHeight = '400px'; w.style.height = Math.max(400, innerHeight - (w.getBoundingClientRect().top + scrollY) - r.offsetHeight - 24) + 'px';
+  }
+  addEventListener('resize', placerWa);
+  function majRates() {
+    let z = $('rates'); const L = E.profil ? E.msgs.filter(nonLu) : [], ap = L.filter(m => /^📞 Appel manqué/.test(m.texte || '')), ms = L.filter(m => !/^📞 /.test(m.texte || '')), n = ap.length + ms.length;
+    document.body.classList.toggle('a-rates', n > 0);
+    setTimeout(placerWa, 0);
+    try { if (n) navigator.setAppBadge && navigator.setAppBadge(n).catch(() => {}); else navigator.clearAppBadge && navigator.clearAppBadge().catch(() => {}); if (window.EVN && EVN.total) EVN.total(n); } catch (e) {}
+    if (!n) { if (z) z.remove(); return; }
+    if (!z) { z = h('div', { id: 'rates', role: 'status', 'aria-label': 'Appels et messages manqués' }); document.querySelector('.principal').append(z); }
+    const qui = X => { const N = [...new Set([...X].sort((x, y) => y.id - x.id).map(m => nomMsg(m.de)))]; return N.slice(0, 2).join(', ') + (N.length > 2 ? ' +' + (N.length - 2) : ''); };
+    const bt = (X, ico, un, plus, cls, suite) => X.length ? h('button', { type: 'button', class: 'rt ' + cls, onclick: () => { if (E.voc) return toast('Terminez d\'abord votre message vocal.'); const d = X.reduce((x, m) => +m.id > +x.id ? m : x); fermerPanneau(); E.wa = { ...(E.wa || {}), k: cleConv(d), q: '', mode: '' }; aller('messages', E.vue === 'messages'); } },
+      h('i', { 'aria-hidden': 'true' }, ico), h('b', {}, X.length + ' ' + (X.length > 1 ? plus : un), suite ? h('span', { class: 'rt-l' }, X.length > 1 ? suite + 's' : suite) : null), h('small', {}, qui(X))) : null;
+    ajout(vider(z), bt(ap, '📞', 'appel manqué', 'appels manqués', 'rt-ap'), bt(ms, '💬', 'message', 'messages', 'rt-ms', ' non lu'),
+      h('button', { type: 'button', class: 'rt rt-ok', title: 'Marquer comme vus', onclick: () => { const nids = [...ap, ...ms].map(m => 'msg:' + m.id), tl = new Date().toISOString(); nids.forEach(x => E.lus.set(x, tl)); api('p_lus', { method: 'POST', headers: { Prefer: 'return=minimal,resolution=ignore-duplicates' }, body: JSON.stringify(nids.map(nid => ({ nid }))) }).catch(() => {}); lateral(); } }, '✓', h('span', { class: 'rt-l' }, '\u00a0Tout vu')));
+  }
   function lateral() {
-    cacheDocs.clear();
+    cacheDocs.clear(); majRates();
     const s = E.sync && E.sync.dernier, frais = s && Date.now() - Date.parse(s) < 3 * 3600e3;
     const es = $('etat-synchro'); es.className = 'etat-synchro' + (frais ? '' : ' vieux');
     vider(es).append(h('span', { class: 'nuage' }, '☁'), h('div', { class: 'es-txt' }, h('b', {}, s ? (frais ? 'À jour' : 'Données anciennes') : 'En attente'), h('small', {}, s ? ilYa(s) : 'première synchronisation')), h('span', { class: 'es-fl' }, '▾'));
@@ -2066,6 +2085,7 @@
     b.disabled = false;
   });
   $('b-deco').addEventListener('click', async () => {
+    if ($('rates')) $('rates').remove(); document.body.classList.remove('a-rates'); try { navigator.clearAppBadge && navigator.clearAppBadge().catch(() => {}); } catch (e) {}
     if (window.EVA) EVA.arreter(); if (window.EVN) await EVN.arreter();
     try { const t = await valide(); await fetch(C.url + '/auth/v1/logout', { method: 'POST', headers: enTetes(t) }); } catch (e) {}
     garder(null); E.profil = null; E.vue = null; location.hash = ''; afficherConnexion('Vous êtes déconnecté(e).');
@@ -2163,7 +2183,7 @@
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 34;
+  const VERSION_PORTAIL = 35;
   const occupe = () => { const a = document.activeElement; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {

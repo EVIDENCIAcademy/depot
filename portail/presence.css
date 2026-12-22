@@ -13,3 +13,13 @@
 /* messagerie plus claire (WhatsApp / Teams) */
 .wa-bc{font-size:15px;line-height:1.45;box-shadow:0 1px 1px rgba(11,42,85,.06)}.wa-item .wa-tx b{font-size:14.5px}
 .wa-item:has(.wa-nl) .wa-tx b,.wa-item:has(.wa-nl) .wa-tx small{font-weight:800;color:#0B2A55}.wa-tete .wa-tx b{font-size:16px}
+
+/* v35 : bandeau des appels et messages manqués, en bas de l'écran */
+#rates{position:fixed;left:calc(var(--lat) + 20px);right:20px;bottom:12px;z-index:11;display:flex;justify-content:center;gap:10px;flex-wrap:wrap;pointer-events:none}
+#rates .rt{pointer-events:auto;display:inline-flex;align-items:center;gap:9px;min-height:48px;padding:7px 18px;border:0;border-radius:999px;font-family:inherit;font-size:1rem;color:#fff;cursor:pointer;box-shadow:0 8px 24px rgba(7,47,97,.35)}
+#rates .rt i{font-style:normal;font-size:1.25rem}#rates .rt b{font-weight:900}#rates .rt small{opacity:.92;font-weight:700;font-size:.88rem}
+#rates .rt-ap{background:#C62F25}#rates .rt-ms{background:#1F5FA8}#rates .rt-ok{background:#fff;color:#072F61;font-weight:800;font-size:.92rem;padding:7px 14px}
+#rates .rt:hover{filter:brightness(1.08)}#rates .rt:focus-visible{outline:3px solid #38B6FF;outline-offset:2px}
+body.a-rates .contenu{padding-bottom:84px}body.a-rates .toast{bottom:76px}
+@media (max-width:900px){#rates{left:10px;right:10px}}
+@media (max-width:700px){#rates{bottom:calc(66px + env(safe-area-inset-bottom));gap:6px;flex-wrap:nowrap}#rates .rt{min-height:44px;padding:6px 12px;font-size:.88rem;gap:6px;white-space:nowrap}#rates .rt small,#rates .rt-l{display:none}#rates .rt-ok{font-size:.82rem;padding:6px 10px}body.a-rates .contenu{padding-bottom:calc(144px + env(safe-area-inset-bottom))}body.a-rates .toast{bottom:calc(126px + env(safe-area-inset-bottom))}body.m-conv #rates,body.m-saisie #rates{display:none}}

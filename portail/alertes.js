@@ -48,6 +48,7 @@
     async arreter() { const o = O; montrer(null); if (!o || !possible()) { O = null; return; } try { const r = await navigator.serviceWorker.getRegistration(), s = r && await r.pushManager.getSubscription(); if (s) { await Promise.race([rpc('p_push_retirer', { p_endpoint: s.endpoint }), new Promise(ok => setTimeout(ok, 3000))]); await s.unsubscribe(); } } catch (e) {} abonne = false; O = null; },
     abonne: () => abonne,
     son(actif) { try { caches.open('evidencia-reglages').then(c => c.put('son', new Response(actif ? 'oui' : 'non'))).catch(() => {}); } catch (e) {} },
+    total(n) { try { caches.open('evidencia-reglages').then(c => c.put('total', new Response(String(n)))).catch(() => {}); } catch (e) {} },
     fini(id) { try { if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({ ev: 'fini', id }); } catch (e) {} }
   };
   if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.ev === 'ouvrir' && O && O.ouvrir) O.ouvrir(String(e.data.hash || '').replace(/^#/, '')); });
