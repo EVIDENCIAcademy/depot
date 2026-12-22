@@ -538,3 +538,8 @@ tr.dpdone td{background:rgba(14,159,110,.05)}tr.dplate td{background:rgba(214,58
 .at-cpt span{display:block;font-weight:700;font-size:.85rem;color:#9FD8FF}.at-cpt b{font-size:1.6rem;font-weight:900;font-variant-numeric:tabular-nums}.at-cpt p{margin:0;flex:1 1 260px;font-size:.88rem;color:#dbeafe}
 .at-no{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}.at-tab td.at-no{white-space:normal;min-width:120px}.at-no .btn{margin-top:4px}
 .at-num{max-width:720px}.at-num input[type=text]{margin:0;min-width:120px}.at-num input[type=checkbox]{width:auto;margin:0}.at-num tr.at-ann td{opacity:.6}
+
+/* v27 : aide micro, appel au micro depuis l'appli de la direction */
+.voc-aide{margin:6px 0 4px 18px;padding:0;font-size:13px;line-height:1.45}.voc-aide li{margin:2px 0}
+.wa-outils button.voc-appel{animation:voc-appel 1.1s ease-in-out infinite;background:#EAF6FF!important;box-shadow:0 0 0 2px #38B6FF}
+@keyframes voc-appel{50%{transform:scale(1.18)}}

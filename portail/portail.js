@@ -301,6 +301,10 @@
     const eq = EQUIPE[E.profil.cle] || [E.profil.nom, '#7281A4', ''];
     vider($('moi')).append(avatar(E.profil.cle), h('div', {}, h('b', {}, E.profil.nom), h('small', {}, eq[2] + (monPf() ? ' · portefeuille ' + monPf() : ''))));
     const voulu = (location.hash || '').slice(1), sid = /^s-/.test(voulu) ? voulu.slice(2) : '';
+    const lien = /^msg=([^&]+)(&voc=1)?$/.exec(voulu); // v27
+    if (lien) { const k = decodeURIComponent(lien[1]); if (/^(equipe|p:[a-z]+|g:\d+)$/.test(k) && !(k.startsWith('g:') && !groupeDe(k.slice(2))) && !(k.startsWith('p:') && (!EQUIPE[k.slice(2)] || estMoi(k.slice(2))))) { E.wa = { k, q: '', mode: '' }; aller('messages', true);
+      if (lien[2]) setTimeout(() => { const b = document.querySelector('.wa-outils button[aria-label="Enregistrer un message vocal"]'); if (b) { b.classList.add('voc-appel'); b.focus(); toast('🎤 Cliquez sur le micro pour enregistrer votre message vocal.'); } }, 400);
+      history.replaceState(null, '', location.pathname + location.search); return; } }
     aller(visible(voulu) ? voulu : MENU.map(m => m[0]).find(visible) || 'journee', true);
     if (sid && sessionDe(sid)) ficheSession(sid);
   }
@@ -1246,6 +1250,20 @@
   }
   const FORMATS_VOC = [['audio/mp4;codecs=mp4a.40.2', 'm4a'], ['audio/mp4', 'm4a'], ['audio/webm;codecs=opus', 'webm'], ['audio/webm', 'webm'], ['audio/ogg;codecs=opus', 'ogg']];
   const VOC_MAX = 300; // 5 minutes
+  function aideMicro(e, msg) { // v27 : explique comment autoriser le micro, selon l'appareil
+    const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1), andr = /Android/.test(ua), dock = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    const chrome = /Chrome\/|CriOS\//.test(ua) && !/Edg\//.test(ua), safari = /Safari\//.test(ua) && !chrome && !/Edg\//.test(ua);
+    if (e && e.name === 'NotFoundError') { msg.textContent = '🎤 Aucun micro détecté sur cet appareil. Branchez un micro ou un casque, puis réessayez.'; return; }
+    const etapes = ios ? ['Ouvrez l\'app Réglages de l\'iPhone, puis « Applications » > « Safari » > « Microphone » : choisissez « Demander » ou « Autoriser ».', 'Ou, dans Safari : touchez « aA » (ou ⋯) à gauche de l\'adresse > « Réglages du site web » > Microphone > « Autoriser ».', 'Revenez ici et touchez 🎤.']
+      : andr ? ['Dans Chrome : touchez ⋮ > « Paramètres » > « Paramètres des sites » > « Micro », puis autorisez evidencia.dz.', 'Ou touchez l\'icône à gauche de l\'adresse > « Autorisations » > Micro.', 'Revenez ici et touchez 🎤.']
+      : dock && safari ? ['Dans le menu en haut de l\'écran, cliquez sur le nom de l\'application (EVIDENCIA) > « Réglages… » > « Sites web » > « Microphone ».', 'Pour evidencia.dz, choisissez « Autoriser ».', 'Refermez les réglages et cliquez sur 🎤.']
+      : safari ? ['Menu Safari > « Réglages pour evidencia.dz… » (ou Safari > Réglages > Sites web > Microphone).', 'Pour evidencia.dz, choisissez « Autoriser ».', 'Cliquez à nouveau sur 🎤.']
+      : chrome ? ['Cliquez sur l\'icône ⚙/🔒 à gauche de l\'adresse (dans l\'appli du Dock : menu ⋮ > « Infos sur l\'application » > « Paramètres du site »).', 'À la ligne « Micro », choisissez « Autoriser », puis rechargez la page (Cmd + R).', 'Cliquez à nouveau sur 🎤.']
+      : ['Autorisez le micro pour evidencia.dz dans les réglages de votre navigateur, puis cliquez à nouveau sur 🎤.'];
+    const mac = /Macintosh/.test(ua) && !ios;
+    vider(msg); msg.append(h('b', {}, '🎤 Le micro est bloqué pour evidencia.dz. Pour l\'autoriser :'), h('ol', { class: 'voc-aide' }, etapes.map(x => h('li', {}, x))),
+      mac ? h('small', {}, 'Si rien ne change : Réglages Système du Mac > « Confidentialité et sécurité » > « Microphone » : activez ' + (chrome ? 'Google Chrome' : 'Safari') + '.') : null);
+  }
   function enregistreur(surFini, msg) { // renvoie le bouton 🎤 et sa zone
     const zone = h('div', { class: 'voc-rec', hidden: true }), bt = h('button', { type: 'button', title: 'Message vocal : cliquez, parlez, puis « Terminer »', 'aria-label': 'Enregistrer un message vocal' }, '🎤');
     let rec = null, flux = null, morceaux = [], t0 = 0, chrono = null, annule = false;
@@ -1255,7 +1273,7 @@
       if (rec && rec.state === 'recording') { arreter(); return; }
       if (!navigator.mediaDevices || !window.MediaRecorder) { msg.textContent = 'Ce navigateur ne permet pas d\'enregistrer : utilisez Safari ou Chrome à jour.'; return; }
       try { flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
-      catch (e) { msg.textContent = e.name === 'NotAllowedError' ? '🎤 Micro refusé. Autorisez-le : Safari > Réglages pour ce site > Microphone, ou Chrome > 🔒 à gauche de l\'adresse > Microphone.' : '🎤 Aucun micro disponible (' + e.name + ').'; return; }
+      catch (e) { aideMicro(e, msg); return; }
       const f = FORMATS_VOC.find(([ty]) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(ty)) || ['', 'webm'];
       try { rec = new MediaRecorder(flux, f[0] ? { mimeType: f[0], audioBitsPerSecond: 64000 } : {}); } catch (e) { rec = new MediaRecorder(flux); }
       morceaux = []; annule = false; t0 = Date.now(); msg.textContent = '';
@@ -2053,7 +2071,7 @@
   }, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 26;
+  const VERSION_PORTAIL = 27;
   const occupe = () => { const a = document.activeElement; return !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
