@@ -131,7 +131,7 @@
   async function charger() {
     const [p] = await api('p_profils?select=cle,nom,email,pf,scope,modules');
     if (!p) { garder(null); afficherConnexion("Votre compte n'est pas encore activé. Contactez la direction."); return false; }
-    E.profil = p; { const vp = await api('p_portail?select=version').then(r => r[0] ? r[0].version : 0).catch(() => 0); E.total = vp >= 24; E.direct = vp >= 26; } E.volet = double() ? (localStorage.getItem('ev-volet-' + p.cle) || p.scope) : null;
+    E.profil = p; { const vp = await api('p_portail?select=version').then(r => r[0] ? r[0].version : 0).catch(() => 0); E.total = vp >= 24; E.direct = vp >= 26; E.directAt = vp >= 28; } E.volet = double() ? (localStorage.getItem('ev-volet-' + p.cle) || p.scope) : null;
     if (!E.filtres.pf) E.filtres.pf = 'tous'; if (!E.filtres.pfj) E.filtres.pfj = p.pf ? 'moi' : 'tous';
     const att = [];
     att.push(api('p_sync?select=dernier,details').then(r => E.sync = r[0] || null));
@@ -1017,6 +1017,7 @@
     if (E.direct && !type.startsWith('tache_')) try { // v26 : visible aussitôt
       if (type === 'interv' || type === 'corrige') E.rep = null;
       else { const r = await api('p_sessions?select=id,esp,pf,debut,fin,data&order=debut.asc'); E.brut = r; E.tout = r.filter(dansEcole); E.sessions = E.tout; }
+      if (E.directAt && type === 'champ' && lireJ(texte).at) E.attest = await api('p_attestations?select=id,sid,data');
       const [sy] = await api('p_sync?select=dernier,details'); if (sy) E.sync = sy;
     } catch (e) {}
   }
@@ -1843,7 +1844,7 @@
     const N = r.d.noms || {}; return Array.from({ length: r.rmax - r.rmin + 1 }, (_, i) => { const n = r.rmin + i, x = N[n] || {}; return { n, ref: refTxt(r.an, n), nom: x.nom || '', pre: x.pre || '' }; });
   }
   const dernierNumero = L => { let m = +(E.sync && E.sync.details && E.sync.details.compteur) || 0; for (const r of L) { if (r.rmax > m) m = r.rmax; if (r.d.fin_n > m) m = r.d.fin_n; for (const a of r.tousAp) { const x = refLit(a.ref); if (x && x.n > m) m = x.n; } } return m; };
-  const attEnAttente = sid => E.retours.filter(x => x.type === 'champ' && x.cible === sid && !x.traite).map(x => lireJ(x.texte).at).filter(Boolean);
+  const attEnAttente = sid => E.retours.filter(x => x.type === 'champ' && x.cible === sid && !x.traite).map(x => lireJ(x.texte).at).filter(x => x && !(E.directAt && ['et', 'champ'].includes(x.op))); // v28 : étapes, FedEx et observations sont déjà dans la fiche
   const attRefus = sid => E.retours.filter(x => x.type === 'champ' && x.cible === sid && x.traite && Date.now() - Date.parse(x.traite) < 2 * 864e5 && lireJ(x.texte).at && /refusé|non attribués/.test(x.resultat || ''));
   const attModifiable = r => !!(r.s && r.s.esp === 'fc' && dansPerim(r.s) && r.s.data.attest !== 'N/A');
   const rangAttest = sid => { const L = lignesAttest(); return L.find(r => r.id === sid || (r.s && r.s.id === sid)) || L.find(r => r.liees.includes(sid)); };
@@ -2071,14 +2072,14 @@
   }, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 27;
+  const VERSION_PORTAIL = 28;
   const occupe = () => { const a = document.activeElement; return !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
     if (!E.profil) return;
     try {
       const [v] = await api('p_portail?select=version');
-      if (v && ((v.version >= 24 && !E.total) || (v.version >= 26 && !E.direct)) && !occupe()) { location.reload(); return; }
+      if (v && ((v.version >= 24 && !E.total) || (v.version >= 26 && !E.direct) || (v.version >= 28 && !E.directAt)) && !occupe()) { location.reload(); return; }
       if (v && v.version > VERSION_PORTAIL && !occupe()) { toast('Nouvelle version de l\'application EVIDENCIA : mise à jour…'); setTimeout(() => location.replace(location.pathname + '?v=' + v.version), 800); return; }
       const [sy] = await api('p_sync?select=dernier,details');
       const ref = x => x && x.details && x.details.reflet || 0, neuf = sy && E.sync && ref(sy) > ref(E.sync); // v26 : un collègue vient d'enregistrer
