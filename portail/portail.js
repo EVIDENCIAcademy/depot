@@ -131,7 +131,7 @@
   async function charger() {
     const [p] = await api('p_profils?select=cle,nom,email,pf,scope,modules');
     if (!p) { garder(null); afficherConnexion("Votre compte n'est pas encore activé. Contactez la direction."); return false; }
-    E.profil = p; E.total = await api('p_portail?select=version').then(r => !!r[0] && r[0].version >= 24).catch(() => false); E.volet = double() ? (localStorage.getItem('ev-volet-' + p.cle) || p.scope) : null;
+    E.profil = p; { const vp = await api('p_portail?select=version').then(r => r[0] ? r[0].version : 0).catch(() => 0); E.total = vp >= 24; E.direct = vp >= 26; } E.volet = double() ? (localStorage.getItem('ev-volet-' + p.cle) || p.scope) : null;
     if (!E.filtres.pf) E.filtres.pf = 'tous'; if (!E.filtres.pfj) E.filtres.pfj = p.pf ? 'moi' : 'tous';
     const att = [];
     att.push(api('p_sync?select=dernier,details').then(r => E.sync = r[0] || null));
@@ -286,7 +286,7 @@
   }
   // Alertes de documents selon le poste (Loudmila : rapports et évaluations ; les autres : tout)
   const FOCUS = { loudmila: ['rp', 'ev'] };
-  const LIB_RET = { tache_cours: 'Tâche commencée', tache_fait: 'Tâche achevée', tache_bloq: 'Tâche bloquée', tache_note: 'Note sur une tâche', tache_recu: 'Tâche bien reçue', remarque: 'Remarque de session', champ: 'Modification de la fiche session', nouvelle: 'Session créée', interv: 'Intervenant ajouté', etape: 'Action de session cochée', doc: 'Document marqué envoyé ou reçu', renvoi: 'Renvoi à l\'intervenant' };
+  const LIB_RET = { tache_cours: 'Tâche commencée', tache_fait: 'Tâche achevée', tache_bloq: 'Tâche bloquée', tache_note: 'Note sur une tâche', tache_recu: 'Tâche bien reçue', remarque: 'Remarque de session', champ: 'Modification de la fiche session', nouvelle: 'Session créée', interv: 'Intervenant ajouté', corrige: 'Coordonnées corrigées', etape: 'Action de session cochée', doc: 'Document marqué envoyé ou reçu', renvoi: 'Renvoi à l\'intervenant' };
 
   // ---------- Écrans et navigation ----------
   function afficherConnexion(msg) {
@@ -311,7 +311,7 @@
     vider(es).append(h('span', { class: 'nuage' }, '☁'), h('div', { class: 'es-txt' }, h('b', {}, s ? (frais ? 'À jour' : 'Données anciennes') : 'En attente'), h('small', {}, s ? ilYa(s) : 'première synchronisation')), h('span', { class: 'es-fl' }, '▾'));
     es.onclick = () => { const c = vider($('p-corps'));
       ajout(c, h('h2', {}, '☁ Synchronisation avec l\'application'), h('dl', { class: 'champs' },
-        [['Dernière mise à jour', s ? dateFr(s, true) + ' (' + ilYa(s) + ')' : 'en attente'], ['Fréquence', 'chaque minute quand l\'application de la direction est ouverte ; sinon toutes les heures, du dimanche au jeudi, de 8 h 17 à 18 h 17 (heure d\'Alger)'],
+        [['Dernière mise à jour', s ? dateFr(s, true) + ' (' + ilYa(s) + ')' : 'en attente'], ['Entre collègues', E.direct ? 'ce que vous enregistrez est visible aussitôt par toute l\'équipe (20 secondes au plus sur un écran ouvert)' : 'à la synchronisation'], ['Avec la direction', 'chaque minute quand son application est ouverte ; sinon deux fois par heure, du dimanche au jeudi, de 8 h 17 à 18 h 37 (heure d\'Alger)'],
          ['Ce qui descend', 'sessions, planning, documents et envois, tâches, logistique, répertoire'], ['Ce qui remonte', 'tâches (bien reçue, commencée, achevée, bloquée, note), actions de session cochées, documents marqués envoyés ou reçus, modifications de la fiche, supports et scans, rapport transmis au client, renvois aux intervenants et remarques : intégrés à la synchronisation suivante'], ['Messagerie et notifications', 'en direct, sans attendre la synchronisation'],
          ['Envois automatiques', 'faits par l\'application chaque matin : e-mail J-7, rappel J-2, feuille de présence, QR d\'évaluation, lien du rapport le dernier jour'],
          ['Rapports et évaluations', 'lus en direct dès qu\'un intervenant ou un apprenant répond']].map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
@@ -487,7 +487,7 @@
       const { v, attente } = valEtape(s, k), na = v === 'N/A', ok = faitEtape(k, v), autorise = peut && (!lim || lim.includes(k));
       const poser = async (val, b) => {
         if (b) b.disabled = true;
-        try { await envoyerRetour('etape', s.id, JSON.stringify({ k, v: val })); toast('C\'est noté : « ' + l + ' » ' + (val === '' ? 'remis à faire' : val === 'N/A' ? 'non applicable' : 'fait') + '. L\'application sera mise à jour à la prochaine synchronisation.'); ficheSession(s.id); lateral(); }
+        try { await envoyerRetour('etape', s.id, JSON.stringify({ k, v: val })); toast('C\'est noté : « ' + l + ' » ' + (val === '' ? 'remis à faire' : val === 'N/A' ? 'non applicable' : 'fait') + '. ' + txtFait()); ficheSession(s.id); lateral(); }
         catch (e) { toast('Échec : ' + e.message); if (b) b.disabled = false; }
       };
       const acts = !autorise ? null : ok || na
@@ -497,7 +497,7 @@
       const col = na ? 'gris' : ok ? 'vert' : r.ph === 'avant' && r.d > 7 ? 'bleu' : 'rouge';
       return h('div', { class: 'etape ' + col },
         h('span', { class: 'etat ' + col }, na ? 'Non applicable' : ok ? 'Fait' + (k === 'docs' ? ' · ' + v : '') : 'À faire'),
-        h('b', {}, l), attente ? h('small', { class: 'att' }, '⟳ en attente de synchronisation') : null, h('span', { class: 'acts' }, acts));
+        h('b', {}, l), attente ? h('small', { class: 'att' }, txtAtt()) : null, h('span', { class: 'acts' }, acts));
     };
     const sec = (t, X) => X.length ? [h('div', { class: 'sec-et' }, t), X.map(ligne)] : null;
     return h('div', { class: 'bloc-etapes' },
@@ -530,13 +530,13 @@
   const rafraichir = s => { lateral(); if (!$('voile').hidden) ficheSession(s.id); else aller(E.vue, !E.pile.length); };
   async function marquer(s, champ, val, b) {
     if (b) b.disabled = true;
-    try { await envoyerRetour('doc', s.id, JSON.stringify({ k: champ, v: val })); toast('C\'est noté : « ' + LIB_MARQ[champ] + ' » ' + (val ? 'le ' + dateFr(val, true) : 'annulé') + '. L\'application sera mise à jour à la synchronisation (une minute si elle est ouverte).'); rafraichir(s); return true; }
+    try { await envoyerRetour('doc', s.id, JSON.stringify({ k: champ, v: val })); toast('C\'est noté : « ' + LIB_MARQ[champ] + ' » ' + (val ? 'le ' + dateFr(val, true) : 'annulé') + '. ' + txtFait()); rafraichir(s); return true; }
     catch (e) { toast('Échec : ' + e.message); if (b) b.disabled = false; return false; }
   }
   function boutonMarquer(s, k) {
     const champ = (DOC_MARQ[k] || [])[0]; if (!champ || !peutMarquer(s, champ)) return null;
     const { v, att } = valMarq(s, champ), recu = /recu$/.test(champ);
-    if (att) return h('small', { class: 'att' }, '⟳ ' + (v ? LIB_MARQ[champ] + ' (' + dateFr(v) + ')' : 'annulation') + ' · en attente de synchronisation');
+    if (att && !E.direct) return h('small', { class: 'att' }, '⟳ ' + (v ? LIB_MARQ[champ] + ' (' + dateFr(v) + ')' : 'annulation') + ' · en attente de synchronisation');
     const conf = (lib, val) => h('button', { class: 'btn btn-petit' + (val ? ' btn-plein' : ''), onclick: e => { e.stopPropagation(); const b = e.currentTarget; if (b.dataset.ok) return marquer(s, champ, val, b); b.dataset.ok = '1'; b.textContent = val ? 'Confirmer : ' + LIB_MARQ[champ].toLowerCase() + ' aujourd\'hui ?' : recu ? 'Confirmer : pas encore reçu ?' : 'Confirmer : pas encore envoyé ?'; } }, lib);
     return v ? conf('Annuler', '') : conf('✓ ' + BTN_MARQ[champ], auj());
   }
@@ -544,7 +544,7 @@
   function editeurDates(s, k) {
     return h('div', { class: 'ed-dates' }, (DOC_MARQ[k] || []).filter(c => peutMarquer(s, c)).map(c => {
       const { v, att } = valMarq(s, c), i = h('input', { type: 'date', value: v, max: auj(), min: '2026-01-01', 'aria-label': LIB_MARQ[c] });
-      return h('div', { class: 'ed-l' }, h('span', {}, LIB_MARQ[c], att ? h('small', { class: 'att' }, ' ⟳ en attente') : null), i,
+      return h('div', { class: 'ed-l' }, h('span', {}, LIB_MARQ[c], att ? h('small', { class: 'att' }, E.direct ? ' ✓ enregistré' : ' ⟳ en attente') : null), i,
         h('button', { class: 'btn btn-petit btn-plein', onclick: e => { if (!i.value) return toast('Choisissez d\'abord une date.'); if (i.value > auj()) return toast('La date ne peut pas être dans le futur.'); if (i.value === v) return toast('Cette date est déjà enregistrée.'); marquer(s, c, i.value, e.currentTarget); } }, 'Enregistrer'),
         v ? h('button', { class: 'btn btn-petit', onclick: e => { const b = e.currentTarget; if (b.dataset.ok) return marquer(s, c, '', b); b.dataset.ok = '1'; b.textContent = 'Confirmer ?'; } }, 'Effacer la date') : null);
     }));
@@ -618,7 +618,7 @@
   const alea = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), x => (x % 36).toString(36)).join('');
   function nouvelleSession() { const id = 'EQ-' + auj().slice(2).replace(/-/g, '') + '-' + alea(6); modifierFiche(id, { id, neuve: true, esp: monEspace() || 'fc', pf: '', debut: '', fin: '', data: {} }); }
   function creationsEnAttente() {
-    const L = E.retours.filter(r => r.type === 'nouvelle' && !r.traite); if (!L.length) return null;
+    const L = E.retours.filter(r => r.type === 'nouvelle' && !r.traite && !sessionDe(r.cible)); if (!L.length) return null;
     return h('div', { class: 'alerte orange' }, h('span', { class: 'pic' }, '⟳'), h('div', { class: 'txt' }, h('b', {}, L.length + (L.length > 1 ? ' sessions créées' : ' session créée') + ', en attente de synchronisation'), h('small', {}, L.map(r => { const m = lireJ(r.texte).m || {}; return [m.client, m.titre, m.debut ? dateFr(m.debut) : ''].filter(Boolean).join(' · '); }).join(' | '))));
   }
   function nouvelIntervenant(nom) {
@@ -630,11 +630,30 @@
       if ((E.rep || []).some(x => x.cat === 'intervenant' && nrm(x.data.nom) === nrm(v.nom))) { msg.textContent = 'Cet intervenant existe déjà au Répertoire.'; return; }
       if (!b.dataset.ok) { b.dataset.ok = '1'; b.textContent = 'Confirmer l\'ajout de ' + v.nom; return; }
       b.disabled = true;
-      try { await envoyerRetour('interv', 'RP-EQ-' + alea(10), JSON.stringify(v)); fermerPanneau(); toast(v.nom + ' est ajouté(e). La fiche apparaîtra au Répertoire à la prochaine synchronisation horaire.'); }
+      try { await envoyerRetour('interv', 'RP-EQ-' + alea(10), JSON.stringify(v)); fermerPanneau(); toast(v.nom + ' est ajouté(e)' + (E.direct ? ' : la fiche est au Répertoire pour toute l\'équipe.' : '. La fiche apparaîtra au Répertoire à la prochaine synchronisation horaire.')); if (E.vue === 'repertoire') aller('repertoire', !E.pile.length); }
       catch (e) { msg.textContent = 'Échec : ' + e.message; b.disabled = false; }
     } }, 'Ajouter au Répertoire');
     ajout(c, h('h2', {}, '＋ Ajouter un intervenant'), h('div', { class: 'form-fiche', oninput: () => { delete b.dataset.ok; b.textContent = 'Ajouter au Répertoire'; } }, L.map(([k, l]) => { I[k] = h('input', { type: k === 'email' ? 'email' : 'text', maxlength: 140 }); if (k === 'nom') I[k].value = nom || ''; I[k].dataset.champ = 'i-' + k; return h('label', {}, l, I[k]); })), msg,
       h('div', { class: 'puces' }, b, h('button', { class: 'btn', onclick: fermerPanneau }, 'Annuler')), h('p', { class: 'chapo' }, 'L\'adresse e-mail sert à envoyer les documents de formation : vérifiez-la bien.'));
+    ouvrirPanneau();
+  }
+  // v26 : coordonnées d'une fiche existante (le nom reste la clé : sessions, photos, Google Sheet)
+  const CORR = { intervenant: [['email', 'Adresse e-mail'], ['tel', 'Téléphone'], ['ville', 'Ville'], ['domaine', 'Domaine'], ['spec', 'Spécialités']], contact: [['fonction', 'Fonction'], ['email', 'Adresse e-mail'], ['tel', 'Téléphone'], ['ville', 'Ville']], prestataire: [['email', 'Adresse e-mail'], ['tel', 'Téléphone'], ['ville', 'Ville'], ['note', 'Observations']] };
+  function corrigerFiche(r, retour) {
+    const c = vider($('p-corps')), I = {}, L = CORR[r.cat], d = r.data, msg = h('p', { class: 'msg' }), recap = h('div', {}), av = k => String(d[k] || '').trim();
+    const b = h('button', { class: 'btn btn-plein' }, 'Vérifier la correction'), raz = () => { delete b.dataset.ok; b.textContent = 'Vérifier la correction'; vider(recap); msg.textContent = ''; };
+    b.addEventListener('click', async () => {
+      const f = Object.fromEntries(L.map(([k]) => [k, I[k].value.trim()])), K = L.filter(([k]) => f[k] !== av(k)); vider(recap); msg.textContent = '';
+      if (!K.length) { msg.textContent = 'Aucune modification.'; return; }
+      if (f.email && !/^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(f.email)) { delete b.dataset.ok; msg.textContent = 'Adresse e-mail non valide.'; return; }
+      if (!b.dataset.ok) { b.dataset.ok = '1'; b.textContent = 'Confirmer et enregistrer'; ajout(recap, h('div', { class: 'recap' }, h('b', {}, 'À confirmer'), h('ul', {}, K.map(([k, l]) => h('li', {}, l + ' : ' + (av(k) || 'vide') + ' → ', h('b', {}, f[k] || 'vide')))))); return; }
+      b.disabled = true;
+      try { await envoyerRetour('corrige', r.id, JSON.stringify({ cat: r.cat, n: d.nom, g: d.entreprise || '', e: d.email || '', m: Object.fromEntries(K.map(([k]) => [k, f[k]])), a: Object.fromEntries(K.map(([k]) => [k, av(k)])) }));
+        toast('Fiche de ' + d.nom + ' corrigée. Toute l\'équipe la voit déjà.'); if (retour) retour(); else { fermerPanneau(); aller(E.vue, !E.pile.length); } }
+      catch (e) { msg.textContent = 'Échec : ' + e.message; b.disabled = false; }
+    });
+    ajout(c, h('h2', {}, '✏️ Corriger la fiche'), h('p', { class: 'chapo' }, [d.nom, d.entreprise].filter(Boolean).join(' · ')), h('div', { class: 'form-fiche', oninput: raz }, L.map(([k, l]) => { I[k] = h('input', { type: k === 'email' ? 'email' : 'text', maxlength: 300 }); I[k].value = av(k); I[k].dataset.champ = 'c-' + k; return h('label', {}, l, I[k]); })), recap, msg,
+      h('div', { class: 'puces' }, b, h('button', { class: 'btn', onclick: retour || fermerPanneau }, 'Annuler')), h('p', { class: 'chapo' }, 'La correction est inscrite avec votre nom et l\'ancienne valeur. Le Google Sheet ne l\'écrase pas.'));
     ouvrirPanneau();
   }
   async function modifierFiche(id, neuve) {
@@ -660,18 +679,18 @@
         ajout(recap, h('div', { class: 'recap' }, h('b', {}, K.length + (K.length > 1 ? ' modifications à confirmer' : ' modification à confirmer')), h('ul', {}, K.map(k => h('li', {}, LIB_CHAMP[k] + ' : ' + lib(k, avant(k)).slice(0, 160) + ' → ', h('b', {}, lib(k, f[k]).slice(0, 160))))),
           K.includes('formateur') && !connu ? h('p', { class: 'chapo' }, '⚠ Cet intervenant n\'est pas au Répertoire : les envois seront bloqués tant que sa fiche n\'existe pas.') : null,
           K.some(k => ['debut', 'fin', 'formateur', 'lieu'].includes(k)) && dejaEnvoye(s, 'j7') ? h('p', { class: 'chapo' }, '⚠ Le dossier J-7 est déjà parti le ' + dateFr(dejaEnvoye(s, 'j7'), true) + ' : après l\'enregistrement, renvoyez-le depuis la fiche.') : null,
-          K.some(k => ['debut', 'fin'].includes(k)) ? h('p', { class: 'chapo' }, 'Pensez aussi à corriger l\'événement dans Google Agenda.') : null)); recap.scrollIntoView({ block: 'nearest' }); return; }
+          !neuve && K.some(k => ['debut', 'fin'].includes(k)) ? h('p', { class: 'chapo' }, E.direct && /^EQ-/.test(s.id) ? 'L\'événement Google Agenda sera corrigé tout seul.' : 'Pensez aussi à corriger l\'événement dans Google Agenda.') : null)); recap.scrollIntoView({ block: 'nearest' }); return; }
       b.disabled = true;
       try { const m = {}, a = {}; for (const k of K) { m[k] = f[k]; a[k] = avant(k); }
-        if (neuve) { await envoyerRetour('nouvelle', s.id, JSON.stringify({ m })); toast('Session créée. Elle apparaîtra dans le Programme commun à la prochaine synchronisation.'); fermerPanneau(); lateral(); return; }
-        await envoyerRetour('champ', s.id, JSON.stringify({ m, a })); toast('Modifications enregistrées. L\'application sera mise à jour à la synchronisation (une minute si elle est ouverte).'); ficheSession(id); lateral(); }
+        if (neuve) { await envoyerRetour('nouvelle', s.id, JSON.stringify({ m })); toast(E.direct ? 'Session créée : toute l\'équipe la voit. Elle s\'ajoute à Google Agenda dans l\'heure (du dimanche au jeudi, de 8 h à 19 h).' : 'Session créée. Elle apparaîtra dans le Programme commun à la prochaine synchronisation.'); fermerPanneau(); lateral(); if (E.direct) aller(E.vue, !E.pile.length); return; }
+        await envoyerRetour('champ', s.id, JSON.stringify({ m, a })); toast('Modifications enregistrées. ' + txtFait()); ficheSession(id); lateral(); }
       catch (e) { msg.textContent = 'Échec : ' + e.message; b.disabled = false; }
     });
     ajout(c, h('h2', {}, neuve ? '＋ Nouvelle session' : '✏️ Modifier la session'), h('p', { class: 'chapo' }, [d.client, d.titre || s.id, periode(s)].filter(Boolean).join(' · ')),
       h('datalist', { id: 'l-interv' }, (E.rep || []).filter(x => x.cat === 'intervenant').map(x => h('option', { value: x.data.nom }))),
       h('div', { class: 'form-fiche', oninput: raz, onchange: raz }, CHAMPS_MOD.map(champ)), recap, msg,
       h('div', { class: 'puces' }, b, h('button', { class: 'btn', onclick: () => neuve ? fermerPanneau() : ficheSession(id) }, 'Annuler')),
-      neuve ? h('p', { class: 'chapo' }, 'Si la session est aussi dans Google Agenda, ne validez pas une seconde fois l\'événement : ce serait un doublon.') : null,
+      neuve ? h('p', { class: 'chapo' }, E.direct ? 'La session s\'ajoute toute seule à Google Agenda, sans invité. Si l\'événement y est déjà, elle s\'y rattache : pas de doublon.' : 'Si la session est aussi dans Google Agenda, ne validez pas une seconde fois l\'événement : ce serait un doublon.') : null,
       h('p', { class: 'chapo' }, 'Chaque modification est inscrite dans l\'historique avec votre nom et l\'ancienne valeur. Les montants et la facturation restent gérés par la direction.'));
     ouvrirPanneau();
   }
@@ -694,6 +713,7 @@
       h('dl', { class: 'champs' }, [['Document', LIB_RENVOI[k]], ['Intervenant', d.formateur || '— non renseigné dans l\'application'],
         ['Adresse e-mail', mail || (it.length > 1 ? 'plusieurs fiches au Répertoire : le contrôle qualité choisira' : 'introuvable au Répertoire : l\'envoi sera bloqué par le contrôle qualité')],
         ['Déjà envoyé', deja ? 'oui, le ' + dateFr(deja, true) : 'non']].map(([x, y]) => [h('dt', {}, x), h('dd', {}, y)])),
+      E.direct && it.length === 1 ? h('div', { class: 'puces' }, h('button', { class: 'btn btn-petit', onclick: () => corrigerFiche(it[0], () => renvoyer(s, k)) }, '✏️ Corriger ses coordonnées')) : null,
       deja ? h('div', { class: 'alerte orange' }, h('span', { class: 'pic' }, '⚠'), h('div', { class: 'txt' }, h('b', {}, 'Déjà envoyé le ' + dateFr(deja, true) + '.'), h('small', {}, 'Voulez-vous renvoyer à nouveau ?'))) : null,
       att ? h('div', { class: 'alerte orange' }, h('span', { class: 'pic' }, '⟳'), h('div', { class: 'txt' }, h('b', {}, 'Un renvoi est déjà demandé'), h('small', {}, 'le ' + dateFr(att.le, true) + (att.par ? ' par ' + att.par : '') + ' : il est en cours de traitement.'))) : null,
       auto ? h('div', { class: 'alerte bleu' }, h('span', { class: 'pic' }, 'ⓘ'), h('div', { class: 'txt' }, h('small', {}, auto))) : null,
@@ -713,7 +733,7 @@
     ajout(c, h('h3', { style: { marginTop: '18px' } }, '📨 Documents et envois', h('span', { class: 'nb' }, r.faits + '/' + r.total)),
       h('div', { class: 'doc-lignes' }, DOCS.filter(([k]) => r.R[k].st !== 'na').map(([k, lib]) => { const att = renvoiEnAttente(s, k); let ed = null;
         const ligne = h('div', { class: 'doc-l ' + r.R[k].st },
-          h('span', { class: 'ic ' + r.R[k].st }, ICO[r.R[k].st]), h('div', { class: 'tx' }, h('b', {}, lib), h('small', {}, r.R[k].txt), att ? h('small', { class: 'att' }, '⟳ Renvoi demandé le ' + dateFr(att.le, true) + (att.par ? ' par ' + att.par : '') + (att.ici ? ' · remonte à la prochaine synchronisation' : ' · contrôle qualité puis envoi')) : null,
+          h('span', { class: 'ic ' + r.R[k].st }, ICO[r.R[k].st]), h('div', { class: 'tx' }, h('b', {}, lib), h('small', {}, r.R[k].txt), att ? h('small', { class: 'att' }, '⟳ Renvoi demandé le ' + dateFr(att.le, true) + (att.par ? ' par ' + att.par : '') + (att.ici ? (E.direct ? ' · contrôle qualité puis envoi' : ' · remonte à la prochaine synchronisation') : ' · contrôle qualité puis envoi')) : null,
             !att && renvoiBloque(s, k) ? h('small', { class: 'att' }, '⚠ Renvoi bloqué par le contrôle qualité : ' + renvoiBloque(s, k).bloque) : null,
             dernierRenvoi(s, k) ? h('small', {}, '↻ Dernier renvoi le ' + dateFr(dernierRenvoi(s, k).le, true) + (dernierRenvoi(s, k).par ? ' (demandé par ' + dernierRenvoi(s, k).par + ')' : '')) : null,
             GENRE[k] ? listeFichiers(s, k) : null),
@@ -732,7 +752,7 @@
       ['N° devis', d.devis], ['N° BC', d.bcnum], ['N° facture', d.facture], ['Date de facture', d.datefact ? dateFr(d.datefact, true) : ''], ['Réglée', d.regle], ['Observations', d.obs]];
     const modifs = champsEnAttente(s);
     ajout(c, h('div', { class: 'bloc-titre' }, h('h3', {}, '📋 Fiche'), peut ? h('button', { class: 'btn btn-petit btn-plein', onclick: () => modifierFiche(id) }, '✏️ Modifier la fiche') : null),
-      modifs.length ? h('p', { class: 'att' }, '⟳ Modification en attente de synchronisation : ' + [...new Set(modifs.flatMap(m => Object.keys(m)))].map(k => LIB_CHAMP[k] || k).join(', ')) : null, h('dl', { class: 'champs' }, ch.filter(x => x[1] != null && x[1] !== '').map(([k, v]) => [h('dt', {}, k), h('dd', {}, String(v))])));
+      modifs.length ? h('p', { class: 'att' }, (E.direct ? '✓ Modification enregistrée, visible par toute l\'équipe : ' : '⟳ Modification en attente de synchronisation : ') + [...new Set(modifs.flatMap(m => Object.keys(m)))].map(k => LIB_CHAMP[k] || k).join(', ')) : null, h('dl', { class: 'champs' }, ch.filter(x => x[1] != null && x[1] !== '').map(([k, v]) => [h('dt', {}, k), h('dd', {}, String(v))])));
     const taches = E.taches.filter(t => t.data.sess === id);
     if (taches.length) ajout(c, h('h3', {}, '✅ Tâches liées', h('span', { class: 'nb' }, taches.length)), h('div', { class: 'liste' }, taches.map(t => carteTache(t, true))));
     // Échanges de l'équipe sur la session
@@ -742,7 +762,7 @@
       composeur({ a: 'tous', sess: id }, () => ficheSession(id)));
     marquerLu(M.filter(m => m.de !== E.profil.cle).map(m => 'msg:' + m.id)).then(lateral).catch(() => {});
     const rem = (d.remarques || []).map(x => h('div', { class: 'histo' }, h('small', {}, dateFr(x.le, true)), x.quoi));
-    const att = E.retours.filter(x => x.type === 'remarque' && x.cible === id && !x.traite).map(x =>
+    const att = E.retours.filter(x => x.type === 'remarque' && x.cible === id && !x.traite && !(d.remarques || []).some(y => y.rid === x.id)).map(x =>
       h('div', { class: 'histo' }, h('small', {}, dateFr(x.cree, true) + ' · en attente d\'intégration dans l\'application'), x.texte));
     ajout(c, h('h3', { style: { marginTop: '16px' } }, '🕘 Historique (remarques ajoutées à la fiche)'), rem.length || att.length ? [...att, ...rem.reverse()] : h('p', { class: 'vide' }, 'Aucune remarque.'));
     const ta = h('textarea', { maxlength: '1000', placeholder: 'Remarque à inscrire dans l\'historique de la session (dans l\'application)' });
@@ -925,7 +945,7 @@
       d.note && !compacte ? h('div', { class: 's' }, 'Note : ' + d.note) : null,
       d.bloqMsg && d.st === 'bloq' ? h('div', { class: 's' }, 'Blocage : ' + d.bloqMsg) : null,
       d.recu || att.some(r => r.type === 'tache_recu') ? h('div', { class: 's recu' }, '👍 Bien reçue' + (d.recu ? ' le ' + dateFr(d.recu, true) : ' (en attente de synchronisation)')) : !fini ? h('div', { class: 's nonrecu' }, moi ? '● Confirmez la réception de cette tâche' : '● Réception pas encore confirmée') : null,
-      att.length ? h('div', { class: 'attente' }, '⟳ ' + att.length + ' mise(s) à jour en attente d\'intégration (synchronisation toutes les heures)') : null,
+      att.length ? h('div', { class: 'attente' }, '⟳ ' + att.length + ' mise(s) à jour en attente d\'intégration (dans l\'heure)') : null,
       fini || !moi ? null : h('div', { class: 'actions' },
         d.recu || att.some(r => r.type === 'tache_recu') ? null : h('button', { class: 'btn btn-petit btn-plein', onclick: () => act('tache_recu') }, '👍 Bien reçue'),
         d.st === 'cours' || att.some(r => r.type === 'tache_cours') ? null : h('button', { class: 'btn btn-petit', onclick: () => act('tache_cours') }, '▶ Je commence'),
@@ -989,7 +1009,15 @@
   async function envoyerRetour(type, cible, texte) {
     await api('p_retours', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ cle: E.profil.cle, type, cible, texte: texte || '' }) });
     E.retours = await api('p_retours?select=id,type,cible,texte,cree,traite,resultat&order=id.desc&limit=300');
+    cacheDocs.clear();
+    if (E.direct && !type.startsWith('tache_')) try { // v26 : visible aussitôt
+      if (type === 'interv' || type === 'corrige') E.rep = null;
+      else { const r = await api('p_sessions?select=id,esp,pf,debut,fin,data&order=debut.asc'); E.brut = r; E.tout = r.filter(dansEcole); E.sessions = E.tout; }
+      const [sy] = await api('p_sync?select=dernier,details'); if (sy) E.sync = sy;
+    } catch (e) {}
   }
+  const txtAtt = () => E.direct ? '✓ enregistré, visible par toute l\'équipe' : '⟳ en attente de synchronisation';
+  const txtFait = () => E.direct ? 'Toute l\'équipe le voit déjà.' : 'L\'application sera mise à jour à la synchronisation (une minute si elle est ouverte).';
 
   // ---------- Notifications ----------
   function ouvrirNotifications() {
@@ -1426,7 +1454,7 @@
       const intv = E.repCat === 'intervenant';
       vider(zone).append(L.length ? h('table', { class: 'table' },
         h('thead', {}, h('tr', {}, [intv ? 'Domaine' : 'Entreprise', 'Nom', intv ? 'Spécialités' : 'Fonction', 'Téléphone', 'E-mail', 'Ville'].map(x => h('th', {}, x)))),
-        h('tbody', {}, L.map(r => h('tr', {}, h('td', {}, intv ? (r.data.domaine || '') : h('div', { class: 'sess-c' }, logo(r.data.entreprise, true), r.data.entreprise || '')), h('td', {}, h('b', {}, r.data.nom || '')),
+        h('tbody', {}, L.map(r => h('tr', {}, h('td', {}, intv ? (r.data.domaine || '') : h('div', { class: 'sess-c' }, logo(r.data.entreprise, true), r.data.entreprise || '')), h('td', {}, h('b', {}, r.data.nom || ''), E.direct ? h('button', { class: 'btn btn-petit', title: 'Corriger les coordonnées de ' + (r.data.nom || ''), style: { marginLeft: '8px' }, onclick: () => corrigerFiche(r) }, '✏️ Corriger') : null),
           h('td', {}, (intv ? r.data.spec : r.data.fonction || r.data.note) || ''), h('td', {}, lien('tel:', r.data.tel)), h('td', {}, lien('mailto:', r.data.email)), h('td', {}, r.data.ville || ''))))) :
         h('p', { class: 'vide' }, 'Aucun résultat.'));
     };
@@ -1544,7 +1572,7 @@
   function boutonTransmis(s) {
     if (!s || !dansPerim(s) || exclue(s)) return null;
     const { v, attente } = valEtape(s, 'rapport');
-    if (attente) return h('small', { class: 'att' }, '⟳ en attente de synchronisation');
+    if (attente && !E.direct) return h('small', { class: 'att' }, '⟳ en attente de synchronisation');
     const go = async (val, b) => { b.disabled = true; try { await envoyerRetour('etape', s.id, JSON.stringify({ k: 'rapport', v: val })); toast(val ? 'C\'est noté : rapport transmis au client.' : 'C\'est noté : rapport remis à faire.'); aller(E.vue, !E.pile.length); } catch (e) { toast('Échec : ' + e.message); b.disabled = false; } };
     return v === 'Oui' ? h('span', { class: 'etat vert', title: 'Rapport final transmis au client' }, '📤 Transmis au client')
       : h('button', { class: 'btn btn-petit btn-plein', onclick: e => { e.stopPropagation(); const b = e.currentTarget; if (b.dataset.ok) return go('Oui', b); b.dataset.ok = '1'; b.textContent = 'Confirmer : transmis au client ?'; } }, '📤 Marquer transmis au client');
@@ -2025,23 +2053,24 @@
   }, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 25;
+  const VERSION_PORTAIL = 26;
   const occupe = () => { const a = document.activeElement; return !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
     if (!E.profil) return;
     try {
       const [v] = await api('p_portail?select=version');
-      if (v && v.version >= 24 && !E.total && !occupe()) { location.reload(); return; }
+      if (v && ((v.version >= 24 && !E.total) || (v.version >= 26 && !E.direct)) && !occupe()) { location.reload(); return; }
       if (v && v.version > VERSION_PORTAIL && !occupe()) { toast('Nouvelle version de l\'application EVIDENCIA : mise à jour…'); setTimeout(() => location.replace(location.pathname + '?v=' + v.version), 800); return; }
       const [sy] = await api('p_sync?select=dernier,details');
-      if (sy && E.sync && sy.dernier !== E.sync.dernier && $('voile').hidden && !occupe()) {
-        const avant = nouveautes().length; await charger(); aller(E.vue, !E.pile.length);
-        const n = nouveautes().length - avant; toast(n > 0 ? '🔔 ' + n + ' nouveauté(s) : ouvrez les notifications.' : '☁ Données mises à jour depuis l\'application.');
+      const ref = x => x && x.details && x.details.reflet || 0, neuf = sy && E.sync && ref(sy) > ref(E.sync); // v26 : un collègue vient d'enregistrer
+      if (sy && E.sync && (neuf || sy.dernier !== E.sync.dernier) && $('voile').hidden && !occupe()) {
+        const avant = nouveautes().length; await charger(); E.rep = null; E.logi = null; aller(E.vue, !E.pile.length);
+        const n = nouveautes().length - avant; toast(n > 0 ? '🔔 ' + n + ' nouveauté(s) : ouvrez les notifications.' : neuf ? '☁ Un collègue vient d\'enregistrer un changement : données à jour.' : '☁ Données mises à jour depuis l\'application.');
       }
     } catch (e) {}
   }
-  setInterval(verifierVersion, 60000);
+  setInterval(verifierVersion, 20000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { verifierVersion(); if (E.vue === 'messages' && E.wa) marquerVu(E.wa.k); } });
   demarrer();
 })();
