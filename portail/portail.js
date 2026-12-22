@@ -68,7 +68,11 @@
     if (k && LOGO_EXT[k]) return h('span', { class: 'logo-c' }, h('img', { src: 'logos/' + k + '.' + LOGO_EXT[k], alt: '', loading: 'lazy' }));
     return petit ? null : h('span', { class: 'logo-c sans' }, initiales(client).slice(0, 3));
   }
-  const avatar = cle => { const e = EQUIPE[cle] || [cle, '#7281A4']; return h('span', { class: 'avatar', style: { background: e[1], color: ['#A7B4CC', '#C3CCDA', '#94A3BF'].includes(e[1]) ? '#072F61' : '#fff' }, title: e[0] }, initiales(e[0])); };
+  // v15 (22/12) : photo de profil (annuaire p_equipe.photo, lu une fois connecté), sinon initiales
+  const photoDe = cle => { const x = E.annu && E.annu.get(cle); return x && /^data:image\/(jpeg|png|webp);base64,/.test(x.photo || '') ? x.photo : null; };
+  const avatar = (cle, cls) => { const e = EQUIPE[cle] || [cle, '#7281A4'], ph = photoDe(cle);
+    return h('span', { class: 'avatar' + (ph ? ' photo' : '') + (cls ? ' ' + cls : ''), 'data-cle': cle, style: { background: e[1], color: ['#A7B4CC', '#C3CCDA', '#94A3BF'].includes(e[1]) ? '#072F61' : '#fff', boxShadow: '0 0 0 2px ' + e[1] }, title: e[0] }, ph ? h('img', { src: ph, alt: '' }) : initiales(e[0])); };
+  const rafraichirPhotos = () => document.querySelectorAll('.avatar[data-cle]').forEach(a => { const ph = photoDe(a.dataset.cle); if (ph && !a.querySelector('img')) { a.textContent = ''; a.classList.add('photo'); a.append(h('img', { src: ph, alt: '' })); } });
   const nomDe = cle => cle === 'direction' ? 'la direction' : (EQUIPE[cle] ? EQUIPE[cle][0].split(' ')[0] : cle);
 
   // ---------- Thème clair / sombre ----------
@@ -146,7 +150,7 @@
     const [l, m] = await Promise.all([api('p_lus?select=nid,lu').catch(() => null), api('p_messages?select=id,de,a,sess,tache,texte,cree,tags&order=id.desc&limit=500').catch(() => null)]);
     if (l) E.lus = new Map(l.map(x => [x.nid, x.lu]));
     if (m) E.msgs = m;
-    if (!E.annu) api('p_equipe?select=cle,nom,fonction,tel').then(a => { E.annu = new Map(a.map(x => [x.cle, x])); }).catch(() => {});
+    if (!E.annu) api('p_equipe?select=cle,nom,fonction,tel,photo').then(a => { E.annu = new Map(a.map(x => [x.cle, x])); rafraichirPhotos(); }).catch(() => {});
   }
   async function marquerLu(nids) {
     const L = nids.filter(n => !E.lus.has(n)); if (!L.length) return;
@@ -845,7 +849,7 @@
     const ta = h('textarea', { maxlength: '2000', placeholder: 'Votre message : instruction, question, précision sur une session ou une tâche…' }), msg = h('p', { class: 'msg' });
     // v13 : taguer une ou plusieurs personnes (elles reçoivent une notification « vous a tagué » et un bip)
     const tags = new Set(pre.tags || []);
-    const zTags = h('div', { class: 'tags-comp' }, h('span', { class: 'tags-lib' }, '🏷 Taguer :'), DEST().filter(k => k !== 'direction' || E.profil.cle !== 'direction').map(k => { const bt = h('button', { type: 'button', class: 'chip tag' + (tags.has(k) ? ' actif' : ''), title: EQUIPE[k][2] },
+    const zTags = h('div', { class: 'tags-comp' }, h('span', { class: 'tags-lib' }, '🏷 Taguer :'), DEST().filter(k => k !== 'direction' || E.profil.cle !== 'direction').map(k => { const bt = h('button', { type: 'button', class: 'chip tag' + (tags.has(k) ? ' actif' : ''), title: EQUIPE[k][2] }, avatar(k, 'mini'),
       '@' + EQUIPE[k][0].replace(/^Dr /, '').split(' ')[0]); bt.addEventListener('click', () => { tags.has(k) ? tags.delete(k) : tags.add(k); bt.classList.toggle('actif', tags.has(k)); }); return bt; }));
     const b = h('button', { class: 'btn btn-plein', onclick: async () => {
       const t = ta.value.trim(); if (!t) { msg.textContent = 'Écrivez d\'abord votre message.'; return; }
@@ -864,7 +868,7 @@
     return h('div', { class: 'msg-c' + (moi ? ' moi' : '') + (nl ? ' nonlu' : '') }, avatar(m.de),
       h('div', { class: 'mc' },
         h('div', { class: 'mh' }, h('b', {}, moi ? 'Vous' : nomComplet(m.de)), h('span', {}, ' → ' + (m.a === E.profil.cle ? 'vous' : nomComplet(m.a))), h('small', {}, dateFr(m.cree, true)), moi ? null : boutonsAppel(m.de)),
-        (m.tags || []).length ? h('div', { class: 'tags-msg' }, m.tags.map(k => h('span', { class: 'tag-m' + (k === E.profil.cle ? ' moi' : '') }, '@' + (k === E.profil.cle ? 'vous' : nomComplet(k))))) : null,
+        (m.tags || []).length ? h('div', { class: 'tags-msg' }, m.tags.map(k => h('span', { class: 'tag-m' + (k === E.profil.cle ? ' moi' : '') }, avatar(k, 'mini'), '@' + (k === E.profil.cle ? 'vous' : nomComplet(k))))) : null,
         s ? h('a', { href: '#', class: 'lien-s', style: { borderLeftColor: coulSession(s) }, onclick: e => { e.preventDefault(); ficheSession(s.id); } }, logo(s.data.client, true), h('span', {}, (s.data.client || '') + ' · ' + (s.data.titre || s.id) + ' · ' + dateFr(s.debut))) : null,
         t ? h('div', { class: 'lien-t' }, '✅ Tâche : ' + (t.data.titre || t.id)) : null,
         h('div', { class: 'mt' }, m.texte),
@@ -1472,7 +1476,7 @@
   }, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 14;
+  const VERSION_PORTAIL = 15;
   const occupe = () => { const a = document.activeElement; return !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
