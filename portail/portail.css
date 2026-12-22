@@ -487,3 +487,12 @@ tr.dpdone td{background:rgba(14,159,110,.05)}tr.dplate td{background:rgba(214,58
 .rep-ban{display:flex;align-items:center;gap:8px}.rep-ban .cite{flex:1;margin:0;cursor:default}.rep-ban button{border:0;background:transparent;font-size:16px;cursor:pointer}
 .wa-outils{display:flex;gap:4px;align-items:center}.wa-outils button{border:0;background:transparent;font-size:21px;cursor:pointer;border-radius:50%;width:38px;height:38px}.wa-outils button:hover,.wa-outils button.on{background:#EAF6FF}
 .wa-flash{animation:wa-flash 1.4s ease}@keyframes wa-flash{0%,60%{background:#FFF3C4}100%{background:inherit}}
+
+/* v18 : accusés de lecture */
+.vu-t{border:0;background:transparent;cursor:pointer;font-weight:900;font-size:12px;letter-spacing:-3px;padding:0 3px 0 0;color:#8A96AB;font-family:inherit}
+.vu-t.bleu{color:#1DA1F2}.vu-t.part{color:#8A96AB}
+.vu-av{display:flex;justify-content:flex-end;gap:2px;margin:2px 4px 0;flex-wrap:wrap}.wa-b:not(.moi)+.vu-av,.vu-av.g{justify-content:flex-start;margin-left:34px}
+.vu-av .vu-p{width:16px;height:16px;border-radius:50%;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;font-size:7px;font-weight:900;color:#fff;border:1.5px solid #fff;box-shadow:0 0 0 1px #CFE3F7;font-family:Nunito,sans-serif}
+.vu-av .vu-p img{width:100%;height:100%;object-fit:cover}.vu-av .vu-plus{font-size:10px;color:#5B6B85;font-weight:800;align-self:center}
+.vu-pan{background:#fff;border:1px solid #CFE3F7;border-radius:12px;box-shadow:0 8px 24px rgba(11,42,85,.14);padding:8px 10px;margin-top:6px;font-size:12.5px;font-family:Nunito,sans-serif;color:#0B2A55;text-align:left}
+.vu-pan b{display:block;font-size:12px;color:#1F5FA8;margin:4px 0 2px}.vu-pan div{display:flex;align-items:center;gap:6px;padding:2px 0}.vu-pan small{color:#5B6B85;margin-left:auto}

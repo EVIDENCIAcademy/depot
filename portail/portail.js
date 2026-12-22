@@ -150,7 +150,7 @@
     const [l, m] = await Promise.all([api('p_lus?select=nid,lu').catch(() => null), api('p_messages?select=id,de,a,sess,tache,texte,cree,tags,conv,repond&order=id.desc&limit=500').catch(() => null), chargerGroupes()]);
     if (l) E.lus = new Map(l.map(x => [x.nid, x.lu]));
     if (m) E.msgs = m;
-    await chargerReac();
+    await chargerReac(); await chargerVu();
     if (!E.annu) api('p_equipe?select=cle,nom,fonction,tel,photo').then(a => { E.annu = new Map(a.map(x => [x.cle, x])); rafraichirPhotos(); }).catch(() => {});
   }
   async function marquerLu(nids) {
@@ -914,6 +914,7 @@
     if (o.k.startsWith('g:') && !groupeDe(o.k.slice(2))) o.k = 'equipe';
     { const aLire = E.msgs.filter(m => cleConv(m) === o.k && nonLu(m)).map(m => 'msg:' + m.id); // lus dès l'ouverture de la discussion
       if (aLire.length) { api('p_lus', { method: 'POST', headers: { Prefer: 'return=minimal,resolution=ignore-duplicates' }, body: JSON.stringify(aLire.map(nid => ({ nid }))) }).catch(() => {}); const tl = new Date().toISOString(); aLire.forEach(n => E.lus.set(n, tl)); setTimeout(lateral, 0); } }
+    marquerVu(o.k);
     const convs = listeConvs();
     entete(c, 'Messagerie', 'Comme sur WhatsApp : écrivez à toute l\'équipe, dans un groupe ou en privé. Une discussion privée n\'est lisible que par vous deux ; un groupe, que par ses membres.', 'Équipe');
     const wa = h('div', { class: 'wa' }), liste = h('aside', { class: 'wa-liste' }), fil = h('section', { class: 'wa-fil' });
@@ -963,7 +964,8 @@
       peutModif ? h('button', { class: 'btn btn-petit', onclick: () => { vider(zl); zl.append(formGroupe(inf.g)); } }, '✎ Membres / nom') : null));
     const zm = h('div', { class: 'wa-msgs' }); let jour = '';
     if (!ms.length) zm.append(h('p', { class: 'vide' }, o.k.startsWith('p:') ? 'Aucun message avec ' + inf.titre + ' pour l\'instant. Écrivez le premier ci-dessous : lui seul (elle seule) le lira.' : 'Aucun message pour l\'instant.'));
-    for (const m of ms) { const j = String(m.cree).slice(0, 10); if (j !== jour) { jour = j; zm.append(h('div', { class: 'wa-jour' }, h('span', {}, dateFr(j)))); } zm.append(bulle(m, o.k)); }
+    const vusPar = dernierVu(ms, o.k);
+    for (const m of ms) { const j = String(m.cree).slice(0, 10); if (j !== jour) { jour = j; zm.append(h('div', { class: 'wa-jour' }, h('span', {}, dateFr(j)))); } zm.append(bulle(m, o.k)); const qui = vusPar.get(m.id); if (qui) zm.append(rangeeVu(qui, estMoi(m.de))); }
     fil.append(zm);
     if (o.k !== 'mentions') fil.append(composeurWa(o.k, inf)); else fil.append(h('p', { class: 'wa-aide' }, 'Pour répondre, ouvrez la discussion avec la personne (↩ sur le message).'));
     wa.append(liste, fil); ajout(c, wa);
@@ -982,7 +984,7 @@
         stk || h('div', { class: 'mt' }, m.texte),
         ligneReac(m),
         h('div', { class: 'wa-pied' }, k === 'mentions' || (k !== 'equipe' && !k.startsWith('p:') && !moi) ? h('button', { class: 'btn-lien', title: 'Répondre en privé', onclick: () => { E.wa.k = 'p:' + m.de; aller('messages', !E.pile.length); } }, '↩ en privé') : null,
-          h('small', {}, new Date(m.cree).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))));
+          h('small', {}, new Date(m.cree).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })), moi && k !== 'mentions' ? coches(m, k) : null));
     const b = h('div', { class: 'wa-b' + (moi ? ' moi' : ''), id: 'm-' + m.id }, moi ? null : avatar(m.de, 'mini'), bc);
     bc.addEventListener('click', e => { if (!e.target.closest('button,a,select,textarea,input')) { document.querySelectorAll('.wa-b.rb-ouvert').forEach(x => x !== b && x.classList.remove('rb-ouvert')); b.classList.toggle('rb-ouvert'); } });
     return b;
@@ -1037,6 +1039,41 @@
     const pourMoi = nv.filter(r => !estMoi(r.cle) && estMoi((E.msgs.find(x => x.id === r.msg) || {}).de));
     if (E.vue === 'messages') { const ids = new Set([...avant].map(x => +x.split('|')[0]).concat([...E.reac.keys()])); ids.forEach(majReac); }
     if (pourMoi.length) toast(pourMoi.slice(0, 3).map(r => r.emoji + ' ' + nomComplet(r.cle)).join(', ') + ' : réaction à votre message.');
+  }
+  // ---------- v18 (22/12) : accusés de lecture ----------
+  const LECTEURS = ['direction', 'ouarda', 'sabrina', 'rahim', 'loudmila', 'mohamed', 'lynda', 'imene', 'akila', 'radia'];
+  const uni = c => c === 'fethi' ? 'direction' : c; // compte partagé : une lecture vaut pour Mme KEDDARI et Dr FERHANE
+  async function chargerVu() { try { const min = E.msgs.reduce((x, m) => Math.min(x, +m.id), Infinity); const L = await api('p_vu?select=msg,cle,vu&order=vu.asc&limit=8000' + (isFinite(min) ? '&msg=gte.' + min : '')); const M = new Map(); for (const r of L || []) { if (!M.has(r.msg)) M.set(r.msg, []); M.get(r.msg).push(r); } E.vu = M; } catch (e) { E.vu = E.vu || new Map(); } }
+  function marquerVu(k) {
+    if (document.visibilityState !== 'visible' || !E.vu) return;
+    const moi = E.profil.cle, L = E.msgs.filter(m => cleConv(m) === k && !estMoi(m.de) && !(E.vu.get(m.id) || []).some(r => uni(r.cle) === uni(moi)));
+    if (!L.length) return; const tl = new Date().toISOString();
+    L.forEach(m => { if (!E.vu.has(m.id)) E.vu.set(m.id, []); E.vu.get(m.id).push({ msg: m.id, cle: moi, vu: tl }); });
+    api('p_vu', { method: 'POST', headers: { Prefer: 'return=minimal,resolution=ignore-duplicates' }, body: JSON.stringify(L.map(m => ({ msg: m.id, cle: moi }))) }).catch(() => {});
+  }
+  function destinataires(m, k) {
+    const moi = uni(m.de); let L;
+    if (k.startsWith('p:')) L = [k.slice(2)]; else if (k.startsWith('g:')) L = (groupeDe(k.slice(2)) || { membres: [] }).membres; else L = LECTEURS;
+    return [...new Set(L.map(uni))].filter(x => x !== moi && LECTEURS.includes(x));
+  }
+  const vusDe = m => new Map((E.vu.get(m.id) || []).map(r => [uni(r.cle), r.vu]));
+  function coches(m, k) {
+    const D = destinataires(m, k), V = vusDe(m), n = D.filter(x => V.has(x)).length, tous = D.length && n === D.length;
+    const bt = h('button', { type: 'button', class: 'vu-t' + (tous ? ' bleu' : ''), title: tous ? 'Vu' + (D.length > 1 ? ' par tous' : '') : n ? 'Vu par ' + n + ' sur ' + D.length : 'Envoyé' }, n ? '✓✓' : '✓');
+    bt.addEventListener('click', e => { e.stopPropagation(); const bc = bt.closest('.wa-bc'), x = bc.querySelector('.vu-pan'); if (x) { x.remove(); return; }
+      const lig = c => h('div', {}, avatar(c === 'direction' ? 'direction' : c, 'mini'), nomComplet(c) + (c === 'direction' ? ' / Dr FERHANE' : ''), V.has(c) ? h('small', {}, heureCourte(V.get(c))) : null);
+      bc.append(h('div', { class: 'vu-pan' }, h('b', {}, '✓✓ Vu par (' + n + ')'), ...D.filter(c => V.has(c)).sort((a, b) => String(V.get(a)).localeCompare(String(V.get(b)))).map(lig), D.length > n ? h('b', {}, '✓ Pas encore vu (' + (D.length - n) + ')') : null, ...D.filter(c => !V.has(c)).map(lig))); });
+    return bt;
+  }
+  function dernierVu(ms, k) { // à la manière de Messenger : chaque personne apparaît sous le dernier message qu'elle a vu
+    const R = new Map(), moi = uni(E.profil.cle), deja = new Set();
+    for (let i = ms.length - 1; i >= 0; i--) { const m = ms[i], V = vusDe(m);
+      for (const c of destinataires(m, k).concat([uni(m.de)])) { if (c === moi || deja.has(c) || !LECTEURS.includes(c)) continue; if (V.has(c) || uni(m.de) === c) { deja.add(c); if (uni(m.de) !== c) { if (!R.has(m.id)) R.set(m.id, []); R.get(m.id).push(c); } } } }
+    return R;
+  }
+  function rangeeVu(qui, moi) {
+    const max = 8, pt = c => { const ph = photoDe(c), col = (EQUIPE[c] || [0, '#1F5FA8'])[1], ini = nomComplet(c).split(' ').map(x => x[0]).join('').slice(0, 2).toUpperCase(); return h('span', { class: 'vu-p', title: 'Vu par ' + nomComplet(c), style: { background: col } }, ph ? h('img', { src: ph, alt: '' }) : ini); };
+    return h('div', { class: 'vu-av' + (moi ? '' : ' g'), 'aria-label': 'Vu par ' + qui.map(nomComplet).join(', ') }, qui.slice(0, max).map(pt), qui.length > max ? h('span', { class: 'vu-plus' }, '+' + (qui.length - max)) : null);
   }
   function composeurWa(k, inf) {
     const ta = h('textarea', { maxlength: '2000', rows: '2', placeholder: 'Écrire un message… (Entrée pour envoyer, Maj + Entrée pour aller à la ligne)' }), msg = h('p', { class: 'msg' });
@@ -1621,6 +1658,8 @@
     const cache = document.visibilityState !== 'visible'; veilleMsg = true;
     try {
       await rafraichirReac(); // v17
+      { const av = JSON.stringify([...(E.vu || new Map())].map(([k, v]) => [k, v.length])); await chargerVu(); // v18
+        if (E.vue === 'messages' && !cache && av !== JSON.stringify([...E.vu].map(([k, v]) => [k, v.length])) && !(document.activeElement && /TEXTAREA|INPUT|SELECT/.test(document.activeElement.tagName) && document.activeElement.value)) { const z = document.querySelector('.wa-msgs'), bas = z && z.scrollHeight - z.scrollTop - z.clientHeight < 60; if (bas) aller('messages', !E.pile.length); } }
       const max = E.msgs.reduce((x, m) => Math.max(x, +m.id || 0), 0);
       const L = await api('p_messages?select=id,de,a,sess,tache,texte,cree,tags,conv,repond&order=id.desc&limit=50&id=gt.' + max);
       if (!L.length) return;
@@ -1634,7 +1673,7 @@
   }, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 17;
+  const VERSION_PORTAIL = 18;
   const occupe = () => { const a = document.activeElement; return !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
@@ -1650,6 +1689,6 @@
     } catch (e) {}
   }
   setInterval(verifierVersion, 60000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') verifierVersion(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { verifierVersion(); if (E.vue === 'messages' && E.wa) marquerVu(E.wa.k); } });
   demarrer();
 })();
