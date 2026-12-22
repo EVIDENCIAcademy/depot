@@ -514,3 +514,13 @@ tr.dpdone td{background:rgba(14,159,110,.05)}tr.dplate td{background:rgba(214,58
 .pj-choix{display:flex;flex-wrap:wrap;gap:6px;padding:0 4px}.pj-choix:empty{display:none}
 .pj-chip{display:inline-flex;align-items:center;gap:6px;background:#EAF6FF;border:1px solid #9CCBF0;color:#072F61;border-radius:999px;padding:4px 6px 4px 10px;font-size:12.5px;max-width:100%}.pj-chip button{border:0;background:transparent;cursor:pointer;color:#5A6B85;font-size:13px}
 .wa-comp.pj-survol{outline:2px dashed #1F5FA8;outline-offset:-4px;background:#EAF6FF}
+
+/* v22 : messages vocaux */
+.voc{display:flex;align-items:center;gap:8px;min-width:230px;max-width:320px;padding:4px 2px}
+.voc-bt{border:0;background:#1F5FA8;color:#fff;border-radius:50%;width:36px;height:36px;cursor:pointer;font-size:15px;flex:none}.voc.lit .voc-bt{background:#38B6FF}
+.voc-barre{flex:1;accent-color:#1F5FA8;min-width:90px}.voc-t{color:#5A6B85;font-size:11.5px;white-space:nowrap}
+.voc-dl{border:0;background:transparent;cursor:pointer;color:#1F5FA8;font-size:15px}
+.voc-rec{display:flex;align-items:center;gap:8px;padding:6px 10px;background:#FFF1F1;border:1px solid #F5B5B5;border-radius:12px;color:#072F61;font-size:13.5px}.voc-rec[hidden]{display:none}
+.voc-point{width:10px;height:10px;border-radius:50%;background:#E0393E;animation:voc-clig 1s infinite}@keyframes voc-clig{50%{opacity:.25}}
+.wa-outils button.on{background:#FFE3E3!important}
+.voc-chip{padding:2px 6px 2px 4px}.voc-chip .voc{min-width:200px}

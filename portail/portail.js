@@ -983,7 +983,7 @@
         (m.tags || []).length ? h('div', { class: 'tags-msg' }, m.tags.map(x => h('span', { class: 'tag-m' + (estMoi(x) ? ' moi' : '') }, '@' + (estMoi(x) ? 'vous' : nomDe(x))))) : null,
         s ? h('a', { href: '#', class: 'lien-s', style: { borderLeftColor: coulSession(s) }, onclick: e => { e.preventDefault(); ficheSession(s.id); } }, logo(s.data.client, true), h('span', {}, (s.data.client || '') + ' · ' + (s.data.titre || s.id) + ' · ' + dateFr(s.debut))) : null,
         t ? h('div', { class: 'lien-t' }, '✅ Tâche : ' + (t.data.titre || t.id)) : null,
-        stk || (pjDe(m).length && /^📎 /.test(m.texte) ? null : h('div', { class: 'mt' }, m.texte)),
+        stk || (pjDe(m).length && /^(📎|🎤) /.test(m.texte) ? null : h('div', { class: 'mt' }, m.texte)),
         lignePj(m),
         ligneReac(m),
         h('div', { class: 'wa-pied' }, k === 'mentions' || (k !== 'equipe' && !k.startsWith('p:') && !moi) ? h('button', { class: 'btn-lien', title: 'Répondre en privé', onclick: () => { E.wa.k = 'p:' + m.de; aller('messages', !E.pile.length); } }, '↩ en privé') : null,
@@ -1020,11 +1020,58 @@
   }
   function lignePj(m) {
     const L = pjDe(m); if (!L.length) return null;
-    return h('div', { class: 'pj-l' }, L.map(p => { const img = /^image\/(png|jpe?g|gif|webp)$/.test(p.type) && p.taille <= 3 * 1048576;
+    return h('div', { class: 'pj-l' }, L.map(p => { if (/^audio\//.test(p.type)) return lecteurVocal(p); const img = /^image\/(png|jpe?g|gif|webp)$/.test(p.type) && p.taille <= 3 * 1048576;
       const dl = h('button', { type: 'button', class: 'pj-dl', title: 'Télécharger « ' + p.nom + ' »' }, '⬇'); dl.addEventListener('click', e => { e.stopPropagation(); telechargerPj(p, dl); });
       const carte = h('div', { class: 'pj-c' + (img ? ' pj-img' : '') }, img ? h('div', { class: 'pj-ap' }, '⏳') : h('span', { class: 'pj-ic' }, iconePj(p.type, p.nom)), h('div', { class: 'pj-t' }, h('b', { title: p.nom }, p.nom), h('small', {}, taillePj(p.taille))), dl);
       if (img) dataPj(p).then(d => { const z = carte.querySelector('.pj-ap'); if (z) { vider(z); z.append(h('img', { src: d, alt: p.nom })); z.title = 'Agrandir'; z.addEventListener('click', e => { e.stopPropagation(); const fond = h('div', { class: 'pj-zoom', title: 'Fermer' }, h('img', { src: d, alt: p.nom })); fond.addEventListener('click', () => fond.remove()); document.body.append(fond); }); } }).catch(() => { const z = carte.querySelector('.pj-ap'); if (z) z.textContent = '🖼'; });
       return carte; }));
+  }
+  // ---------- v22 (22/12) : messages vocaux ----------
+  const dureeTxt = s => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  const dureeNom = nom => { const r = /(\d+)-(\d\d)\.\w+$/.exec(nom || ''); return r ? +r[1] * 60 + +r[2] : 0; };
+  function lecteurVocal(p, dataDirecte) {
+    const bt = h('button', { type: 'button', class: 'voc-bt', title: 'Écouter', 'aria-label': 'Écouter le message vocal' }, '▶');
+    const barre = h('input', { type: 'range', class: 'voc-barre', min: '0', max: '1000', value: '0', 'aria-label': 'Position' });
+    const tps = h('small', { class: 'voc-t' }, dureeTxt(dureeNom(p.nom)));
+    const z = h('div', { class: 'voc', 'data-pj': p.id || '' }, bt, barre, tps, p.id ? h('button', { type: 'button', class: 'voc-dl', title: 'Télécharger', onclick: e => { e.stopPropagation(); telechargerPj(p, e.currentTarget); } }, '⬇') : null);
+    let au = null;
+    const prep = async () => { if (au) return au; const d = dataDirecte || await dataPj(p); au = new Audio(); au.preload = 'auto'; au.src = d;
+      au.addEventListener('timeupdate', () => { const dur = isFinite(au.duration) ? au.duration : dureeNom(p.nom); if (dur) barre.value = String(Math.round(au.currentTime / dur * 1000)); tps.textContent = dureeTxt(au.currentTime) + ' / ' + dureeTxt(dur); });
+      au.addEventListener('ended', () => { bt.textContent = '▶'; z.classList.remove('lit'); barre.value = '0'; });
+      au.addEventListener('error', () => { bt.textContent = '▶'; z.classList.remove('lit'); toast('Ce navigateur ne lit pas ce vocal : téléchargez-le (⬇) ou ouvrez-le dans Safari / Chrome à jour.'); });
+      return au; };
+    bt.addEventListener('click', async e => { e.stopPropagation(); try { bt.textContent = '⏳'; const a = await prep();
+      if (a.paused) { document.querySelectorAll('.voc.lit').forEach(x => x !== z && x.__stop && x.__stop()); await a.play(); bt.textContent = '⏸'; z.classList.add('lit'); } else { a.pause(); bt.textContent = '▶'; z.classList.remove('lit'); } } catch (er) { bt.textContent = '▶'; toast('Lecture impossible : ' + er.message); } });
+    z.__stop = () => { if (au) { au.pause(); } bt.textContent = '▶'; z.classList.remove('lit'); };
+    barre.addEventListener('click', e => e.stopPropagation());
+    barre.addEventListener('input', async () => { const a = await prep(); const dur = isFinite(a.duration) ? a.duration : dureeNom(p.nom); if (dur) a.currentTime = barre.value / 1000 * dur; });
+    return z;
+  }
+  const FORMATS_VOC = [['audio/mp4;codecs=mp4a.40.2', 'm4a'], ['audio/mp4', 'm4a'], ['audio/webm;codecs=opus', 'webm'], ['audio/webm', 'webm'], ['audio/ogg;codecs=opus', 'ogg']];
+  const VOC_MAX = 300; // 5 minutes
+  function enregistreur(surFini, msg) { // renvoie le bouton 🎤 et sa zone
+    const zone = h('div', { class: 'voc-rec', hidden: true }), bt = h('button', { type: 'button', title: 'Message vocal : cliquez, parlez, puis « Terminer »', 'aria-label': 'Enregistrer un message vocal' }, '🎤');
+    let rec = null, flux = null, morceaux = [], t0 = 0, chrono = null, annule = false;
+    const fin = () => { clearInterval(chrono); if (flux) flux.getTracks().forEach(x => x.stop()); flux = null; bt.classList.remove('on'); };
+    const arreter = () => { if (rec && rec.state !== 'inactive') rec.stop(); };
+    bt.addEventListener('click', async () => {
+      if (rec && rec.state === 'recording') { arreter(); return; }
+      if (!navigator.mediaDevices || !window.MediaRecorder) { msg.textContent = 'Ce navigateur ne permet pas d\'enregistrer : utilisez Safari ou Chrome à jour.'; return; }
+      try { flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+      catch (e) { msg.textContent = e.name === 'NotAllowedError' ? '🎤 Micro refusé. Autorisez-le : Safari > Réglages pour ce site > Microphone, ou Chrome > 🔒 à gauche de l\'adresse > Microphone.' : '🎤 Aucun micro disponible (' + e.name + ').'; return; }
+      const f = FORMATS_VOC.find(([ty]) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(ty)) || ['', 'webm'];
+      try { rec = new MediaRecorder(flux, f[0] ? { mimeType: f[0], audioBitsPerSecond: 64000 } : {}); } catch (e) { rec = new MediaRecorder(flux); }
+      morceaux = []; annule = false; t0 = Date.now(); msg.textContent = '';
+      rec.addEventListener('dataavailable', e => { if (e.data && e.data.size) morceaux.push(e.data); });
+      rec.addEventListener('stop', () => { const dur = (Date.now() - t0) / 1000; fin(); vider(zone); zone.hidden = true; if (annule || dur < 0.8 || !morceaux.length) { if (!annule) msg.textContent = 'Vocal trop court : maintenez au moins une seconde.'; return; }
+        const ty = (rec.mimeType || f[0] || 'audio/webm').split(';')[0], ext = /mp4|aac/.test(ty) ? 'm4a' : /ogg/.test(ty) ? 'ogg' : 'webm', s = Math.round(dur);
+        const fi = new File(morceaux, 'Message vocal ' + Math.floor(s / 60) + '-' + String(s % 60).padStart(2, '0') + '.' + ext, { type: ty }); fi.__duree = s; surFini(fi); });
+      rec.start(250); bt.classList.add('on'); zone.hidden = false; vider(zone);
+      const tps = h('b', {}, '0:00'), stop = h('button', { type: 'button', class: 'btn btn-plein btn-petit', onclick: arreter }, '■ Terminer'), ann = h('button', { type: 'button', class: 'btn btn-petit', onclick: () => { annule = true; arreter(); } }, '✕ Annuler');
+      zone.append(h('span', { class: 'voc-point' }), h('span', {}, 'Enregistrement… '), tps, h('small', {}, ' (5 min max)'), ann, stop);
+      chrono = setInterval(() => { const s = (Date.now() - t0) / 1000; tps.textContent = dureeTxt(s); if (s >= VOC_MAX) arreter(); }, 250);
+    });
+    return { bt, zone };
   }
   function lirePj(f) { return new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ko(new Error('lecture impossible')); r.readAsDataURL(f); }); }
   async function chargerReac() { try { const L = await api('p_reac?select=msg,cle,emoji,cree&order=cree.asc&limit=4000'); const M = new Map(); for (const r of L || []) { if (!M.has(r.msg)) M.set(r.msg, []); M.get(r.msg).push(r); } E.reac = M; } catch (e) { E.reac = E.reac || new Map(); } }
@@ -1125,11 +1172,13 @@
     const lier = h('details', { class: 'wa-lier' }, h('summary', {}, '📎 Lier à une session ou une tâche'), h('div', { class: 'outils' }, sSel, tSel));
     const rep = E.wa.rep && E.msgs.find(x => x.id === E.wa.rep && cleConv(x) === k);
     const fichiers = [], zPj = h('div', { class: 'pj-choix' });
-    const majPj = () => { vider(zPj); fichiers.forEach((f, i) => zPj.append(h('span', { class: 'pj-chip' }, iconePj(f.type, f.name) + ' ' + f.name + ' · ' + taillePj(f.size), h('button', { type: 'button', title: 'Retirer', onclick: () => { fichiers.splice(i, 1); majPj(); } }, '✕')))); };
+    const majPj = () => { vider(zPj); fichiers.forEach((f, i) => { const x = h('button', { type: 'button', title: 'Retirer', onclick: () => { fichiers.splice(i, 1); majPj(); } }, '✕');
+      if (f.__duree != null) { const ch = h('span', { class: 'pj-chip voc-chip' }, '🎤 Vocal ' + dureeTxt(f.__duree) + ' · réécoutez avant d\'envoyer'); lirePj(f).then(d => ch.insertBefore(lecteurVocal({ nom: f.name, type: f.type }, d), ch.firstChild)); ch.append(x); zPj.append(ch); }
+      else zPj.append(h('span', { class: 'pj-chip' }, iconePj(f.type, f.name) + ' ' + f.name + ' · ' + taillePj(f.size), x)); }); };
     const ajouterPj = L => { for (const f of L) { if (fichiers.length >= PJ_NB) { msg.textContent = PJ_NB + ' fichiers au maximum par message.'; break; } if (f.size > PJ_MAX) { msg.textContent = '« ' + f.name + ' » dépasse 8 Mo : envoyez-le par e-mail ou réduisez-le.'; continue; } if (!f.size) continue; fichiers.push(f); } majPj(); ta.focus(); };
     const envoyer = async (texteForce) => {
       let t = typeof texteForce === 'string' ? texteForce : ta.value.trim(); const pj = typeof texteForce === 'string' ? [] : fichiers.slice();
-      if (!t && pj.length) t = '📎 ' + pj.map(f => f.name).join(', ');
+      if (!t && pj.length) t = pj.length === 1 && pj[0].__duree != null ? '🎤 Message vocal (' + dureeTxt(pj[0].__duree) + ')' : '📎 ' + pj.map(f => f.name).join(', ');
       if (!t || b.disabled) return; b.disabled = true; msg.textContent = pj.length ? 'Envoi de ' + pj.length + ' fichier(s)…' : '';
       const corps = { de: E.profil.cle, texte: t, tags: [...tags], sess: sSel.value || null, tache: tSel.value || null };
       if (rep) corps.repond = rep.id;
@@ -1147,13 +1196,14 @@
     const insererEmo = em => { const d = ta.selectionStart ?? ta.value.length, f = ta.selectionEnd ?? d; ta.value = ta.value.slice(0, d) + em + ta.value.slice(f); ta.focus(); ta.setSelectionRange(d + em.length, d + em.length); };
     const inPj = h('input', { type: 'file', multiple: true, hidden: true }); inPj.addEventListener('change', () => { ajouterPj([...inPj.files]); inPj.value = ''; });
     const bPj = h('button', { type: 'button', title: 'Joindre un fichier (Bureau, Téléchargements…), 8 Mo maximum', 'aria-label': 'Joindre un fichier' }, '📎'); bPj.addEventListener('click', () => inPj.click());
+    const voc = enregistreur(fi => { const i = fichiers.findIndex(x => x.__duree != null); if (i >= 0) fichiers.splice(i, 1); fichiers.push(fi); majPj(); b.focus(); }, msg);
     const bEmo = h('button', { type: 'button', title: 'Émojis', 'aria-label': 'Émojis' }, '😊'), bStk = h('button', { type: 'button', title: 'Autocollants animés (GIF)', 'aria-label': 'Autocollants animés' }, '🎞');
     const ouvrir = (bt, fab) => { const on = !bt.classList.contains('on'); vider(zPan); bEmo.classList.remove('on'); bStk.classList.remove('on'); if (on) { zPan.append(fab()); bt.classList.add('on'); } };
     bEmo.addEventListener('click', () => ouvrir(bEmo, () => panneauEmo(insererEmo)));
     bStk.addEventListener('click', () => ouvrir(bStk, () => panneauStk(tx => envoyer(tx))));
     const banRep = rep ? h('div', { class: 'rep-ban' }, h('span', {}, '↩'), citation(rep), h('button', { type: 'button', title: 'Annuler la réponse', onclick: () => { E.wa.rep = null; banRep.remove(); } }, '✕')) : null;
     if (rep) setTimeout(() => ta.focus(), 60);
-    const comp = h('div', { class: 'wa-comp', id: 'composeur' }, banRep, zTags, lier, zPan, zPj, h('div', { class: 'wa-saisie' }, h('div', { class: 'wa-outils' }, bPj, bEmo, bStk), inPj, ta, b), msg);
+    const comp = h('div', { class: 'wa-comp', id: 'composeur' }, banRep, zTags, lier, zPan, zPj, voc.zone, h('div', { class: 'wa-saisie' }, h('div', { class: 'wa-outils' }, bPj, voc.bt, bEmo, bStk), inPj, ta, b), msg);
     comp.addEventListener('dragover', e => { if ([...(e.dataTransfer.types || [])].includes('Files')) { e.preventDefault(); comp.classList.add('pj-survol'); } });
     comp.addEventListener('dragleave', e => { if (!comp.contains(e.relatedTarget)) comp.classList.remove('pj-survol'); });
     comp.addEventListener('drop', e => { if (e.dataTransfer.files.length) { e.preventDefault(); comp.classList.remove('pj-survol'); ajouterPj([...e.dataTransfer.files]); } });
@@ -1726,7 +1776,7 @@
   }, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 21;
+  const VERSION_PORTAIL = 22;
   const occupe = () => { const a = document.activeElement; return !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
