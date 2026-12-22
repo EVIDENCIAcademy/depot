@@ -147,7 +147,7 @@
   }
 
   async function chargerEchanges() {
-    const [l, m] = await Promise.all([api('p_lus?select=nid,lu').catch(() => null), api('p_messages?select=id,de,a,sess,tache,texte,cree,tags&order=id.desc&limit=500').catch(() => null)]);
+    const [l, m] = await Promise.all([api('p_lus?select=nid,lu').catch(() => null), api('p_messages?select=id,de,a,sess,tache,texte,cree,tags,conv&order=id.desc&limit=500').catch(() => null), chargerGroupes()]);
     if (l) E.lus = new Map(l.map(x => [x.nid, x.lu]));
     if (m) E.msgs = m;
     if (!E.annu) api('p_equipe?select=cle,nom,fonction,tel,photo').then(a => { E.annu = new Map(a.map(x => [x.cle, x])); rafraichirPhotos(); }).catch(() => {});
@@ -255,9 +255,9 @@
       reagir: !t.data.recu && !E.retours.some(r => r.cible === t.id && r.type === 'tache_recu') && !estFini(t) ? ['👍 Bien reçue', async () => { await envoyerRetour('tache_recu', t.id, ''); }] : null });
     for (const r of E.retours) if (r.traite) N.push({ nid: 'ret:' + r.id, le: r.traite, pic: /refus/i.test(r.resultat || '') ? '✕' : '⟳', titre: /refus/i.test(r.resultat || '') ? 'Votre mise à jour n\'a pas été intégrée' : 'Votre mise à jour est intégrée dans l\'application',
       sous: (LIB_RET[r.type] || r.type) + (r.type === 'etape' || r.type === 'renvoi' ? '' : r.texte ? ' · ' + r.texte : '') + (r.resultat ? ' · ' + r.resultat : ''), go: () => r.type.startsWith('tache_') ? aller('taches') : ficheSession(r.cible) });
-    for (const m of E.msgs) if (m.de !== me && (m.a === me || m.a === 'tous' || E.profil.scope === 'tout' || (m.tags || []).includes(me))) { const s = m.sess && sessionDe(m.sess), tag = (m.tags || []).includes(me);
-      N.push({ nid: 'msg:' + m.id, le: m.cree, pic: tag ? '🏷' : '💬', titre: tag ? nomComplet(m.de) + ' vous a tagué' + (m.a === 'tous' ? ' dans un message à l\'équipe' : '') : 'Message de ' + nomComplet(m.de) + (m.a === 'tous' ? ' à l\'équipe' : m.a === me ? '' : ' à ' + nomComplet(m.a)), sous: (s ? (s.data.client || '') + ' · ' : '') + m.texte.slice(0, 140),
-        go: () => s ? ficheSession(s.id) : aller('messages'), reagir: ['↩ Répondre', () => repondre(m)] }); }
+    for (const m of E.msgs) if (!estMoi(m.de)) { const s = m.sess && sessionDe(m.sess), tag = (m.tags || []).some(estMoi), g = m.conv && groupeDe(m.conv);
+      N.push({ nid: 'msg:' + m.id, le: m.cree, pic: tag ? '🏷' : '💬', titre: tag ? nomComplet(m.de) + ' vous a tagué' + (g ? ' dans « ' + g.nom + ' »' : m.a === 'tous' ? ' dans un message à l\'équipe' : '') : 'Message de ' + nomComplet(m.de) + (g ? ' dans « ' + g.nom + ' »' : m.a === 'tous' ? ' à l\'équipe' : estMoi(m.a) ? ' (privé)' : ' à ' + nomComplet(m.a)), sous: (s ? (s.data.client || '') + ' · ' : '') + m.texte.slice(0, 140),
+        go: () => { (E.wa || (E.wa = { q: '', mode: '' })).k = cleConv(m); aller('messages'); }, reagir: ['↩ Répondre', () => repondre(m)] }); }
     { const parS = {};
       for (const r of E.evals || []) { const k = r.session + ':' + String(r.created_at || '').slice(0, 10); (parS[k] = parS[k] || []).push(r); }
       for (const [k, L] of Object.entries(parS)) N.push({ nid: 'ev:' + k, le: L[0].created_at, pic: '★', titre: L.length + ' évaluation(s) à chaud reçue(s)', sous: [L[0].client, L[0].formation].filter(Boolean).join(' · '), go: () => ficheEval(L[0].session) }); }
@@ -882,38 +882,128 @@
     return h('span', { class: 'appel' }, h('a', { class: 'btn btn-petit', href: 'tel:+' + intl, title: 'Appeler ' + a.nom }, '📞 Appeler'),
       h('a', { class: 'btn btn-petit', href: 'https://wa.me/' + intl, target: '_blank', rel: 'noopener', title: 'WhatsApp avec ' + a.nom }, '🟢 WhatsApp'));
   }
-  function repondre(m) {
-    const me = E.profil.cle;
-    E.fil = { a: m.a === 'tous' ? 'tous' : m.de === me ? m.a : m.de, sess: m.sess || '', tache: m.tache || '', tags: m.a === 'tous' && m.de !== me ? [m.de] : [] };
+  function repondre(m) { // v16 : ouvre la discussion concernée (privée, groupe ou équipe)
+    (E.wa || (E.wa = { q: '', mode: '' })).k = cleConv(m) === 'mentions' ? 'p:' + m.de : cleConv(m); E.wa.mode = '';
     fermerPanneau(); aller('messages');
-    setTimeout(() => { const z = document.getElementById('composeur'); if (z) { z.scrollIntoView({ behavior: 'smooth', block: 'center' }); z.querySelector('textarea').focus(); } }, 60);
+    setTimeout(() => { const z = document.querySelector('.wa-fil textarea'); if (z) z.focus(); }, 80);
   }
+  // ---------- v16 (22/12) : messagerie façon WhatsApp : Toute l'équipe, groupes, discussions privées ----------
+  // Privé = messages directs (lisibles seulement par les 2 personnes, règle appliquée dans la base) ; groupe = table p_conv.
+  const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const estMoi = k => k === E.profil.cle || (E.profil.cle === 'direction' && k === 'fethi'); // compte direction partagé avec le Dr FERHANE
+  const cleConv = m => m.conv ? 'g:' + m.conv : m.a === 'tous' ? 'equipe' : estMoi(m.de) ? 'p:' + m.a : estMoi(m.a) ? 'p:' + m.de : 'mentions';
+  const groupeDe = id => (E.groupes || []).find(g => String(g.id) === String(id));
+  const nonLu = m => !estMoi(m.de) && !E.lus.has('msg:' + m.id) && String(m.cree) > coupure();
+  function infoConv(k) {
+    if (k === 'equipe') return { titre: 'Toute l\'équipe', sous: 'Annonces et échanges avec tout le monde', ico: '👥', membres: Object.keys(EQUIPE).filter(x => x !== 'essai') };
+    if (k === 'mentions') return { titre: 'Mentions', sous: 'Messages où l\'on vous a tagué', ico: '🏷', membres: [] };
+    if (k.startsWith('g:')) { const g = groupeDe(k.slice(2)); return g ? { titre: g.nom, sous: g.membres.map(x => estMoi(x) ? 'vous' : nomDe(x)).join(', '), ico: '👥', membres: g.membres, g } : { titre: 'Groupe', sous: '', ico: '👥', membres: [] }; }
+    const c = k.slice(2), e = EQUIPE[c] || [c, '#7281A4', '']; return { titre: e[0], sous: e[2] || '', perso: c, membres: [E.profil.cle, c] };
+  }
+  function listeConvs() {
+    const M = new Map(); for (const m of E.msgs) { const k = cleConv(m); if (!M.has(k)) M.set(k, []); M.get(k).push(m); }
+    const L = [['equipe', M.get('equipe') || []], ...(E.groupes || []).map(g => ['g:' + g.id, M.get('g:' + g.id) || []]), ...[...M].filter(([k]) => k.startsWith('p:')), ...(M.has('mentions') ? [['mentions', M.get('mentions')]] : [])];
+    const dern = ms => ms.length ? ms[0].cree : '';
+    return L.map(([k, ms]) => ({ k, ms, dern: dern(ms) || (k.startsWith('g:') ? (groupeDe(k.slice(2)) || {}).cree || '' : ''), nl: ms.filter(nonLu).length }))
+      .sort((x, y) => (x.k === 'equipe' ? -1 : y.k === 'equipe' ? 1 : String(y.dern).localeCompare(String(x.dern))));
+  }
+  function avatarConv(k, inf) { return inf.perso ? avatar(inf.perso) : h('span', { class: 'avatar groupe' }, inf.ico); }
   function vMessages(c) {
-    const me = E.profil.cle, o = E.mq || (E.mq = { f: 'tous', s: '' });
-    const recus = m => m.de !== me && (m.a === me || m.a === 'tous' || (m.tags || []).includes(me));
-    const nonlus = E.msgs.filter(m => m.de !== me && !E.lus.has('msg:' + m.id) && String(m.cree) > coupure() && (recus(m) || E.profil.scope === 'tout'));
-    entete(c, 'Messagerie', 'Échangez des instructions, des questions et des précisions avec l\'équipe et la direction. Reliez votre message à une session ou à une tâche : il apparaît aussi dans la fiche de la session, dans le portail comme dans l\'application.', 'Équipe');
-    ajout(c, h('div', { class: 'kpis' }, kpi(nonlus.length, 'message(s) non lu(s)', () => { o.f = 'nonlus'; aller('messages', !E.pile.length); }, nonlus.length ? 'urgent' : 'ok'),
-      kpi(E.msgs.filter(recus).length, 'reçus', () => { o.f = 'recus'; aller('messages', !E.pile.length); }),
-      kpi(E.msgs.filter(m => m.de === me).length, 'envoyés', () => { o.f = 'envoyes'; aller('messages', !E.pile.length); }),
-      kpi(new Set(E.msgs.filter(m => m.sess).map(m => m.sess)).size, 'session(s) avec des échanges', () => { o.f = 'sessions'; aller('messages', !E.pile.length); })));
-    ajout(c, h('div', { class: 'bloc' }, h('div', { class: 'bloc-titre' }, h('h3', {}, '✏️ Nouveau message')), composeur(E.fil || {})));
-    const F = { tous: ['Tous', () => true], nonlus: ['Non lus', m => nonlus.includes(m)], recus: ['Reçus', recus], envoyes: ['Envoyés', m => m.de === me], equipe: ['À toute l\'équipe', m => m.a === 'tous'], sessions: ['Liés à une session', m => !!m.sess] };
-    const ss = [...new Set(E.msgs.filter(m => m.sess).map(m => m.sess))].map(sessionDe).filter(Boolean).sort((x, y) => y.debut.localeCompare(x.debut));
-    const sSel = h('select', {}, [['', 'Toutes les sessions'], ...ss.map(s => [s.id, dCourt(s.debut) + ' · ' + (s.data.client || '') + ' · ' + (s.data.titre || s.id)])].map(([v, l]) => h('option', { value: v, selected: o.s === v }, l.slice(0, 110))));
-    sSel.addEventListener('input', () => { o.s = sSel.value; aller('messages', !E.pile.length); });
-    ajout(c, h('div', { class: 'puces-filtre' }, Object.entries(F).map(([k, [l, f]]) => h('button', { class: 'chip' + (o.f === k ? ' actif' : ''), onclick: () => { o.f = k; aller('messages', !E.pile.length); } }, l, h('small', {}, E.msgs.filter(f).length)))));
-    const L = E.msgs.filter(F[o.f][1]).filter(m => !o.s || m.sess === o.s);
-    // Regroupement par session (les messages sans session à part)
-    const G = new Map(); for (const m of L) { const k = m.sess || ''; if (!G.has(k)) G.set(k, []); G.get(k).push(m); }
-    const zone = h('div', {});
-    for (const [k, M] of G) { const s = k && sessionDe(k);
-      zone.append(h('div', { class: 'bloc fil-s' }, h('div', { class: 'bloc-titre' }, s ? h('h3', { class: 'cl-fil', onclick: () => ficheSession(s.id) }, logo(s.data.client, true), (s.data.client || '') + ' · ' + (s.data.titre || s.id), h('small', { class: 'gris' }, ' ' + periode(s))) : h('h3', {}, k ? 'Session ' + k : '💬 Messages généraux'), h('span', { class: 'nb' }, M.length)),
-        h('div', { class: 'fil-msg' }, M.slice(0, 40).map(carteMsg)))); }
-    ajout(c, h('div', { class: 'bloc-titre' }, h('h2', {}, 'Échanges', h('span', { class: 'nb' }, L.length)), h('div', { class: 'outils' }, sSel,
-      nonlus.length ? h('button', { class: 'btn btn-petit', onclick: async () => { try { await marquerLu(nonlus.map(m => 'msg:' + m.id)); aller('messages', !E.pile.length); } catch (e) { toast('Échec : ' + e.message); } } }, '✓ Tout marquer comme lu') : null)),
-      L.length ? zone : h('p', { class: 'vide' }, 'Aucun message pour l\'instant. Écrivez le premier ci-dessus.'));
+    const o = E.wa || (E.wa = { k: 'equipe', q: '', mode: '' }); if (!o.k) o.k = 'equipe';
+    if (o.k.startsWith('g:') && !groupeDe(o.k.slice(2))) o.k = 'equipe';
+    { const aLire = E.msgs.filter(m => cleConv(m) === o.k && nonLu(m)).map(m => 'msg:' + m.id); // lus dès l'ouverture de la discussion
+      if (aLire.length) { api('p_lus', { method: 'POST', headers: { Prefer: 'return=minimal,resolution=ignore-duplicates' }, body: JSON.stringify(aLire.map(nid => ({ nid }))) }).catch(() => {}); const tl = new Date().toISOString(); aLire.forEach(n => E.lus.set(n, tl)); setTimeout(lateral, 0); } }
+    const convs = listeConvs();
+    entete(c, 'Messagerie', 'Comme sur WhatsApp : écrivez à toute l\'équipe, dans un groupe ou en privé. Une discussion privée n\'est lisible que par vous deux ; un groupe, que par ses membres.', 'Équipe');
+    const wa = h('div', { class: 'wa' }), liste = h('aside', { class: 'wa-liste' }), fil = h('section', { class: 'wa-fil' });
+    // --- colonne de gauche
+    const q = h('input', { type: 'search', placeholder: '🔎 Rechercher une discussion ou une personne', value: o.q });
+    q.addEventListener('input', () => { o.q = q.value; dessinerListe(); });
+    const actions = h('div', { class: 'wa-actions' },
+      h('button', { class: 'btn btn-petit', onclick: () => { o.mode = o.mode === 'prive' ? '' : 'prive'; dessinerListe(); } }, '＋ Discussion privée'),
+      h('button', { class: 'btn btn-petit', onclick: () => { o.mode = o.mode === 'groupe' ? '' : 'groupe'; dessinerListe(); } }, '＋ Nouveau groupe'));
+    const zl = h('div', { class: 'wa-items' });
+    liste.append(q, actions, zl);
+    function dessinerListe() {
+      vider(zl); const qq = norm(o.q);
+      if (o.mode === 'prive') {
+        zl.append(h('p', { class: 'wa-aide' }, 'Choisissez la personne :'));
+        for (const k of DEST()) if (!qq || norm(EQUIPE[k][0]).includes(qq)) zl.append(h('button', { class: 'wa-item', onclick: () => { o.k = 'p:' + k; o.mode = ''; aller('messages', !E.pile.length); } }, avatar(k), h('span', { class: 'wa-tx' }, h('b', {}, EQUIPE[k][0]), h('small', {}, EQUIPE[k][2] || ''))));
+        return;
+      }
+      if (o.mode === 'groupe') { zl.append(formGroupe()); return; }
+      for (const x of convs) { const inf = infoConv(x.k), m = x.ms[0];
+        if (qq && !norm(inf.titre + ' ' + inf.sous).includes(qq)) continue;
+        zl.append(h('button', { class: 'wa-item' + (o.k === x.k ? ' actif' : ''), onclick: () => { o.k = x.k; aller('messages', !E.pile.length); } }, avatarConv(x.k, inf),
+          h('span', { class: 'wa-tx' }, h('b', {}, inf.titre), h('small', {}, m ? (estMoi(m.de) ? 'Vous : ' : x.k.startsWith('p:') ? '' : nomDe(m.de) + ' : ') + m.texte.slice(0, 60) : inf.sous)),
+          h('span', { class: 'wa-meta' }, m ? h('small', {}, heureCourte(m.cree)) : null, x.nl ? h('span', { class: 'wa-nl' }, x.nl) : null))); }
+    }
+    function formGroupe(g) {
+      const nom = h('input', { type: 'text', maxlength: '60', placeholder: 'Nom du groupe (ex. Session AGB janvier)', value: g ? g.nom : '' }), choisis = new Set(g ? g.membres.filter(x => !estMoi(x)) : []), msg = h('p', { class: 'msg' });
+      const chips = h('div', { class: 'wa-membres' }, DEST().map(k => { const b = h('button', { type: 'button', class: 'chip tag' + (choisis.has(k) ? ' actif' : '') }, avatar(k, 'mini'), EQUIPE[k][0].replace(/^Dr /, '').split(' ')[0]);
+        b.addEventListener('click', () => { choisis.has(k) ? choisis.delete(k) : choisis.add(k); b.classList.toggle('actif', choisis.has(k)); }); return b; }));
+      const ok = h('button', { class: 'btn btn-plein', onclick: async () => {
+        const n = nom.value.trim(); if (!n) { msg.textContent = 'Donnez un nom au groupe.'; return; } if (!choisis.size) { msg.textContent = 'Choisissez au moins une personne.'; return; }
+        ok.disabled = true; const membres = [E.profil.cle, ...choisis];
+        try {
+          if (g) await api('p_conv?id=eq.' + g.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ nom: n, membres, maj: new Date().toISOString() }) });
+          else await api('p_conv', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ nom: n, membres, cree_par: E.profil.cle }) });
+          await chargerGroupes(); if (!g) { const nv = (E.groupes || []).filter(x => x.nom === n && x.cree_par === E.profil.cle).pop(); if (nv) o.k = 'g:' + nv.id; } o.mode = ''; toast(g ? 'Groupe « ' + n + ' » mis à jour.' : 'Groupe « ' + n + ' » créé avec ' + [...choisis].map(nomDe).join(', ') + '.'); aller('messages', !E.pile.length);
+        } catch (e) { msg.textContent = 'Échec : ' + e.message; ok.disabled = false; }
+      } }, g ? '✓ Enregistrer' : '✓ Créer le groupe');
+      return h('div', { class: 'wa-form' }, h('b', {}, g ? 'Modifier le groupe' : 'Nouveau groupe'), nom, h('small', {}, 'Membres (vous en faites partie) :'), chips, h('div', { class: 'bas-comp' }, ok, h('button', { class: 'btn btn-petit btn-lien', onclick: () => { o.mode = ''; aller('messages', !E.pile.length); } }, 'Annuler'), msg));
+    }
+    dessinerListe();
+    // --- fil de la discussion
+    const inf = infoConv(o.k), cur = convs.find(x => x.k === o.k), ms = (cur ? cur.ms : []).slice(0, 200).reverse();
+    const peutModif = inf.g && (inf.g.cree_par === E.profil.cle || E.profil.scope === 'tout');
+    fil.append(h('div', { class: 'wa-tete' }, avatarConv(o.k, inf), h('div', { class: 'wa-tx' }, h('b', {}, inf.titre), h('small', {}, inf.sous)),
+      inf.perso ? boutonsAppel(inf.perso) : null,
+      peutModif ? h('button', { class: 'btn btn-petit', onclick: () => { vider(zl); zl.append(formGroupe(inf.g)); } }, '✎ Membres / nom') : null));
+    const zm = h('div', { class: 'wa-msgs' }); let jour = '';
+    if (!ms.length) zm.append(h('p', { class: 'vide' }, o.k.startsWith('p:') ? 'Aucun message avec ' + inf.titre + ' pour l\'instant. Écrivez le premier ci-dessous : lui seul (elle seule) le lira.' : 'Aucun message pour l\'instant.'));
+    for (const m of ms) { const j = String(m.cree).slice(0, 10); if (j !== jour) { jour = j; zm.append(h('div', { class: 'wa-jour' }, h('span', {}, dateFr(j)))); } zm.append(bulle(m, o.k)); }
+    fil.append(zm);
+    if (o.k !== 'mentions') fil.append(composeurWa(o.k, inf)); else fil.append(h('p', { class: 'wa-aide' }, 'Pour répondre, ouvrez la discussion avec la personne (↩ sur le message).'));
+    wa.append(liste, fil); ajout(c, wa);
+    requestAnimationFrame(() => { zm.scrollTop = zm.scrollHeight; });
   }
+  const heureCourte = d => { const x = new Date(d), aj = new Date(); return x.toDateString() === aj.toDateString() ? x.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : x.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }); };
+  function bulle(m, k) {
+    const moi = estMoi(m.de), s = m.sess && sessionDe(m.sess), t = m.tache && E.taches.find(x => x.id === m.tache);
+    return h('div', { class: 'wa-b' + (moi ? ' moi' : '') }, moi ? null : avatar(m.de, 'mini'),
+      h('div', { class: 'wa-bc' },
+        !moi && !k.startsWith('p:') ? h('b', { class: 'wa-auteur', style: { color: (EQUIPE[m.de] || [0, '#1F5FA8'])[1] } }, nomComplet(m.de)) : (moi && m.de === 'fethi' ? h('b', { class: 'wa-auteur' }, 'Dr Fethi FERHANE') : null),
+        (m.tags || []).length ? h('div', { class: 'tags-msg' }, m.tags.map(x => h('span', { class: 'tag-m' + (estMoi(x) ? ' moi' : '') }, '@' + (estMoi(x) ? 'vous' : nomDe(x))))) : null,
+        s ? h('a', { href: '#', class: 'lien-s', style: { borderLeftColor: coulSession(s) }, onclick: e => { e.preventDefault(); ficheSession(s.id); } }, logo(s.data.client, true), h('span', {}, (s.data.client || '') + ' · ' + (s.data.titre || s.id) + ' · ' + dateFr(s.debut))) : null,
+        t ? h('div', { class: 'lien-t' }, '✅ Tâche : ' + (t.data.titre || t.id)) : null,
+        h('div', { class: 'mt' }, m.texte),
+        h('div', { class: 'wa-pied' }, k === 'mentions' || (k !== 'equipe' && !k.startsWith('p:') && !moi) ? h('button', { class: 'btn-lien', title: 'Répondre en privé', onclick: () => { E.wa.k = 'p:' + m.de; aller('messages', !E.pile.length); } }, '↩ en privé') : null,
+          h('small', {}, new Date(m.cree).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })))));
+  }
+  function composeurWa(k, inf) {
+    const ta = h('textarea', { maxlength: '2000', rows: '2', placeholder: 'Écrire un message… (Entrée pour envoyer, Maj + Entrée pour aller à la ligne)' }), msg = h('p', { class: 'msg' });
+    const tags = new Set(), peutTaguer = !k.startsWith('p:');
+    const candidats = (k === 'equipe' ? DEST() : inf.membres.filter(x => !estMoi(x))).filter(x => EQUIPE[x]);
+    const zTags = peutTaguer && candidats.length ? h('div', { class: 'tags-comp' }, h('span', { class: 'tags-lib' }, '🏷'), candidats.map(x => { const bt = h('button', { type: 'button', class: 'chip tag' }, avatar(x, 'mini'), '@' + EQUIPE[x][0].replace(/^Dr /, '').split(' ')[0]);
+      bt.addEventListener('click', () => { tags.has(x) ? tags.delete(x) : tags.add(x); bt.classList.toggle('actif', tags.has(x)); }); return bt; })) : null;
+    const ss = E.tout.filter(s => !exclue(s) && (s.fin || s.debut) >= ajoutJours(auj(), -45)).sort((x, y) => x.debut.localeCompare(y.debut));
+    const sSel = h('select', { 'aria-label': 'Session liée' }, [['', 'Aucune session liée'], ...ss.map(s => [s.id, dCourt(s.debut) + ' · ' + (s.data.client || '') + ' · ' + (s.data.titre || s.id)])].map(([v, l]) => h('option', { value: v }, l.slice(0, 110))));
+    const tt = (E.profil.scope === 'tout' ? E.taches : mesTaches()).filter(t => !estFini(t));
+    const tSel = h('select', { 'aria-label': 'Tâche liée' }, [['', 'Aucune tâche liée'], ...tt.map(t => [t.id, (t.data.titre || t.id) + (t.pour !== E.profil.cle ? ' (' + nomDe(t.pour) + ')' : '')])].map(([v, l]) => h('option', { value: v }, l.slice(0, 110))));
+    const lier = h('details', { class: 'wa-lier' }, h('summary', {}, '📎 Lier à une session ou une tâche'), h('div', { class: 'outils' }, sSel, tSel));
+    const envoyer = async () => {
+      const t = ta.value.trim(); if (!t || b.disabled) return; b.disabled = true; msg.textContent = '';
+      const corps = { de: E.profil.cle, texte: t, tags: [...tags], sess: sSel.value || null, tache: tSel.value || null };
+      if (k === 'equipe') corps.a = 'tous'; else if (k.startsWith('g:')) { corps.a = 'groupe'; corps.conv = +k.slice(2); } else corps.a = k.slice(2);
+      try { await api('p_messages', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(corps) }); await chargerEchanges(); aller('messages', !E.pile.length); setTimeout(() => { const z = document.querySelector('.wa-fil textarea'); z && z.focus(); }, 50); }
+      catch (e) { msg.textContent = 'Message non envoyé : ' + e.message; b.disabled = false; }
+    };
+    const b = h('button', { class: 'btn btn-plein wa-env', title: 'Envoyer', onclick: envoyer }, '➤');
+    ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); envoyer(); } });
+    return h('div', { class: 'wa-comp', id: 'composeur' }, zTags, lier, h('div', { class: 'wa-saisie' }, ta, b), msg);
+  }
+  async function chargerGroupes() { try { E.groupes = await api('p_conv?select=id,nom,membres,cree_par,cree,maj&order=id'); } catch (e) { E.groupes = E.groupes || []; } }
 
   // ---------- Prospection MBA Corporate (v14, 22/12) : chiffres Fenekio du matin, lecture seule ----------
   const MBA_CONS = ['mohamed', 'akila', 'radia'];
@@ -1464,10 +1554,10 @@
     const cache = document.visibilityState !== 'visible'; veilleMsg = true;
     try {
       const max = E.msgs.reduce((x, m) => Math.max(x, +m.id || 0), 0);
-      const L = await api('p_messages?select=id,de,a,sess,tache,texte,cree,tags&order=id.desc&limit=50&id=gt.' + max);
+      const L = await api('p_messages?select=id,de,a,sess,tache,texte,cree,tags,conv&order=id.desc&limit=50&id=gt.' + max);
       if (!L.length) return;
-      E.msgs = [...L, ...E.msgs];
-      const nv = L.filter(m => m.de !== E.profil.cle && (m.a === E.profil.cle || m.a === 'tous' || (m.tags || []).includes(E.profil.cle)));
+      E.msgs = [...L, ...E.msgs]; if (L.some(m => m.conv && !groupeDe(m.conv))) await chargerGroupes();
+      const nv = L.filter(m => !estMoi(m.de)); // v16 : la base ne renvoie que les messages qui vous concernent (privés, groupes, équipe, tags)
       lateral();
       if (E.vue === 'messages' && !cache && !(document.activeElement && /TEXTAREA|INPUT|SELECT/.test(document.activeElement.tagName))) aller('messages', !E.pile.length);
       if (nv.length) { const tg = nv.filter(m => (m.tags || []).includes(E.profil.cle)); bip(); if (tg.length) setTimeout(bip, 650); alerteMac(nv);
@@ -1476,7 +1566,7 @@
   }, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 15;
+  const VERSION_PORTAIL = 16;
   const occupe = () => { const a = document.activeElement; return !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
