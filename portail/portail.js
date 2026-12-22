@@ -122,7 +122,7 @@
   const double = () => !!autreEsp() && E.profil.modules.includes('esp:' + autreEsp());
   const SC = () => (double() && E.volet) || E.profil.scope;
   const ecoleBZ = s => /bab ?ez+ouar|rezig kadda/i.test((s.data && s.data.lieu) || ''); // école EVIDENCIA de Bab Ezzouar
-  const dansPerim = s => (SC() === 'tout' || s.esp === SC()) && (!E.profil.pf || s.pf === E.profil.pf) && (E.profil.scope === 'tout' || s.esp === E.profil.scope || ecoleBZ(s));
+  const dansPerim = s => (SC() === 'tout' || s.esp === SC()) && (E.total || !E.profil.pf || s.pf === E.profil.pf) && (E.profil.scope === 'tout' || s.esp === E.profil.scope || ecoleBZ(s));
   const dansEcole = s => SC() === 'tout' || s.esp === SC(); // v10 : programme commun de l'école
   const sessionDe = id => E.tout.find(x => x.id === id) || E.sessions.find(x => x.id === id);
   const coupure = () => E.lus.get('tout') || localStorage.getItem(cleVu()) || new Date(Date.now() - 7 * 864e5).toISOString();
@@ -131,7 +131,7 @@
   async function charger() {
     const [p] = await api('p_profils?select=cle,nom,email,pf,scope,modules');
     if (!p) { garder(null); afficherConnexion("Votre compte n'est pas encore activé. Contactez la direction."); return false; }
-    E.profil = p; E.volet = double() ? (localStorage.getItem('ev-volet-' + p.cle) || p.scope) : null;
+    E.profil = p; E.total = await api('p_portail?select=version').then(r => !!r[0] && r[0].version >= 24).catch(() => false); E.volet = double() ? (localStorage.getItem('ev-volet-' + p.cle) || p.scope) : null;
     if (!E.filtres.pf) E.filtres.pf = 'tous'; if (!E.filtres.pfj) E.filtres.pfj = p.pf ? 'moi' : 'tous';
     const att = [];
     att.push(api('p_sync?select=dernier,details').then(r => E.sync = r[0] || null));
@@ -286,7 +286,7 @@
   }
   // Alertes de documents selon le poste (Loudmila : rapports et évaluations ; les autres : tout)
   const FOCUS = { loudmila: ['rp', 'ev'] };
-  const LIB_RET = { tache_cours: 'Tâche commencée', tache_fait: 'Tâche achevée', tache_bloq: 'Tâche bloquée', tache_note: 'Note sur une tâche', tache_recu: 'Tâche bien reçue', remarque: 'Remarque de session', champ: 'Modification de la fiche session', etape: 'Action de session cochée', doc: 'Document marqué envoyé ou reçu', renvoi: 'Renvoi à l\'intervenant' };
+  const LIB_RET = { tache_cours: 'Tâche commencée', tache_fait: 'Tâche achevée', tache_bloq: 'Tâche bloquée', tache_note: 'Note sur une tâche', tache_recu: 'Tâche bien reçue', remarque: 'Remarque de session', champ: 'Modification de la fiche session', nouvelle: 'Session créée', interv: 'Intervenant ajouté', etape: 'Action de session cochée', doc: 'Document marqué envoyé ou reçu', renvoi: 'Renvoi à l\'intervenant' };
 
   // ---------- Écrans et navigation ----------
   function afficherConnexion(msg) {
@@ -434,6 +434,7 @@
     const f = E.filtres, base = E.sessions, aj = auj(), dl = new Date(aj + 'T12:00:00'), dim = ajoutJours(aj, -dl.getDay()), sam = ajoutJours(dim, 6);
     const L0 = filtrerPf(base, f.pf);
     entete(c, 'Programme commun', 'ⓘ Toutes les sessions de l\'école, tous portefeuilles confondus : ' + L0.filter(s => s.debut >= '2026-11-01' || (s.fin || s.debut) >= aj).length + ' session(s) · depuis le 1er novembre 2026 et à venir' + '. Le point de couleur indique le portefeuille.');
+    if (E.total) ajout(c, h('div', { class: 'puces' }, h('button', { class: 'btn btn-plein', onclick: nouvelleSession }, '＋ Nouvelle session')), creationsEnAttente());
     ajout(c, pucesPf(f.pf, base.filter(s => (s.fin || s.debut) >= aj), v => { f.pf = v; aller('sessions', !E.pile.length); }));
     bandeauPartenaires(c, L0, nom => { f.q = nom; f.per = 'toutes'; aller('sessions', !E.pile.length); });
     // Sessions prioritaires de la semaine
@@ -503,7 +504,7 @@
       h('h3', {}, '✔ Actions de la session', h('span', { class: 'nb' + (manq ? ' rouge' : '') }, manq ? manq + ' action(s) restante(s)' : 'tout est fait')),
       sec('Avant la formation', L.filter(x => AVANT.includes(x))), sec('Après la formation', L.filter(x => APRES.includes(x))),
       r.ph === 'avant' ? h('p', { class: 'chapo' }, 'Les actions « Après la formation » seront contrôlées à partir du ' + dateFr(s.debut, true) + '.') : null,
-      !peut ? h('p', { class: 'chapo' }, 'Session hors de votre périmètre : consultation seulement.') : lim ? h('p', { class: 'chapo' }, 'Votre poste vous permet de cocher : ' + [...AVANT, ...APRES].filter(([k]) => lim.includes(k)).map(x => x[1]).join(', ') + '.') : null);
+      !peut ? h('p', { class: 'chapo' }, 'Session de l\'autre espace : consultation seulement.') : lim ? h('p', { class: 'chapo' }, 'Votre poste vous permet de cocher : ' + [...AVANT, ...APRES].filter(([k]) => lim.includes(k)).map(x => x[1]).join(', ') + '.') : null);
   }
 
   // ---------- Renvoi d'un document à l'intervenant (confirmé par le collaborateur, envoyé à la synchronisation suivante) ----------
@@ -512,7 +513,7 @@
     const d = (Array.isArray(s.data.renvdem) ? s.data.renvdem : []).find(x => x && x.k === k && !x.fait && !x.bloque); return d ? { le: d.le, par: d.par || '' } : null; };
   const renvoiBloque = (s, k) => (Array.isArray(s.data.renvdem) ? s.data.renvdem : []).filter(x => x && x.k === k && x.bloque && !x.fait).pop() || null;
   const dernierRenvoi = (s, k) => (Array.isArray(s.data.renvois) ? s.data.renvois : []).filter(x => x && x.k === k && x.le).sort((x, y) => String(y.le).localeCompare(String(x.le)))[0] || null;
-  const TXT_RENVOI = 'Votre confirmation est transmise à l\'application de la direction : elle part dans la minute si celle-ci est ouverte, sinon à sa prochaine ouverture. L\'application fait alors le contrôle qualité et envoie l\'e-mail depuis hkeddari@evidencia.dz, avec les copies habituelles, exactement comme un renvoi demandé dans l\'application.';
+  const TXT_RENVOI = 'Votre confirmation est transmise à l\'application de la direction : elle part dans la minute si celle-ci est ouverte, sinon dans l\'heure (du dimanche au jeudi, de 8 h à 19 h). L\'application fait alors le contrôle qualité et envoie l\'e-mail depuis hkeddari@evidencia.dz, avec les copies habituelles, exactement comme un renvoi demandé dans l\'application.';
   // ---------- Main complète (22/12) : dates corrigibles, tous les renvois, fiche modifiable, support et scan déposés par l'équipe ----------
   const DEJA = { j7: 'j7env', j2: 'j2env', fp: 'fpenv', ev: 'qrenv', rp: 'rpenv', sp: 'spenv' };
   const ENVX_K = { j7: 'j7', j2: 'j2', fp: 'fp', ev: 'qr', rp: 'rp', sp: 'sp' };
@@ -592,7 +593,7 @@
 
   // --- Modifier la fiche de la session (hors client, portefeuille et facturation)
   const OUI = ['', 'Oui', 'Non', 'N/A'];
-  const CHAMPS_MOD = [['titre', 'Formation', 'text', 300], ['parcours', 'Parcours / module / groupe', 'text', 300], ['formateur', 'Intervenant', 'interv', 120], ['lieu', 'Lieu', 'text', 300], ['debut', 'Début', 'date'], ['fin', 'Fin', 'date'], ['nbapp', 'Nombre d\'apprenants', 'number'],
+  const CHAMPS_MOD = [['client', 'Client', 'client', 120], ['coord', 'Portefeuille', 'coord'], ['titre', 'Formation', 'text', 300], ['parcours', 'Parcours / module / groupe', 'text', 300], ['formateur', 'Intervenant', 'interv', 120], ['lieu', 'Lieu', 'text', 300], ['debut', 'Début', 'date'], ['fin', 'Fin', 'date'], ['nbapp', 'Nombre d\'apprenants', 'number'],
     ['statut', 'Statut', 'statut'], ['prep', 'Documents préparés', 'oui'], ['logist', 'Logistique validée', 'oui'], ['rapred', 'Rapport post-formation rédigé', 'oui'], ['daterap', 'Date d\'envoi du rapport au client', 'date'],
     ['attdeb', 'N° de la 1re attestation', 'text', 20], ['attfin', 'N° de la dernière attestation', 'text', 20], ['dateatt', 'Date d\'envoi des attestations', 'date'], ['obs', 'Observations', 'long', 5000]];
   const LIB_CHAMP = Object.fromEntries(CHAMPS_MOD.map(x => [x[0], x[1]]));
@@ -611,13 +612,39 @@
     if (a && b && (a[0] !== b[0] || b[1] < a[1])) return 'La dernière attestation doit suivre la première, la même année.';
     return '';
   }
-  async function modifierFiche(id) {
-    const s = sessionDe(id); if (!s || !dansPerim(s)) return; const d = Object.assign({}, s.data, ...champsEnAttente(s).reverse()), c = vider($('p-corps')), I = {};
+  // ---------- La main à 100 % (22/12) : créer une session, ajouter un intervenant, toutes les sessions de son espace ----------
+  const monEspace = () => SC() === 'tout' ? '' : SC();
+  const clientsDe = s => { const esp = s.neuve ? monEspace() : s.esp; return [...new Set(E.tout.filter(x => !esp || x.esp === esp).map(x => x.data.client).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr')).map(x => [x, x]); };
+  const alea = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), x => (x % 36).toString(36)).join('');
+  function nouvelleSession() { const id = 'EQ-' + auj().slice(2).replace(/-/g, '') + '-' + alea(6); modifierFiche(id, { id, neuve: true, esp: monEspace() || 'fc', pf: '', debut: '', fin: '', data: {} }); }
+  function creationsEnAttente() {
+    const L = E.retours.filter(r => r.type === 'nouvelle' && !r.traite); if (!L.length) return null;
+    return h('div', { class: 'alerte orange' }, h('span', { class: 'pic' }, '⟳'), h('div', { class: 'txt' }, h('b', {}, L.length + (L.length > 1 ? ' sessions créées' : ' session créée') + ', en attente de synchronisation'), h('small', {}, L.map(r => { const m = lireJ(r.texte).m || {}; return [m.client, m.titre, m.debut ? dateFr(m.debut) : ''].filter(Boolean).join(' · '); }).join(' | '))));
+  }
+  function nouvelIntervenant(nom) {
+    const c = vider($('p-corps')), I = {}, msg = h('p', { class: 'msg' }), L = [['nom', 'Nom et prénom *'], ['email', 'Adresse e-mail'], ['tel', 'Téléphone'], ['ville', 'Ville'], ['domaine', 'Domaine'], ['spec', 'Spécialités']];
+    const b = h('button', { class: 'btn btn-plein', onclick: async () => {
+      const v = Object.fromEntries(L.map(([k]) => [k, I[k].value.trim()])); msg.textContent = '';
+      if (!v.nom) { msg.textContent = 'Le nom est obligatoire.'; return; }
+      if (v.email && !/^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(v.email)) { msg.textContent = 'Adresse e-mail non valide.'; return; }
+      if ((E.rep || []).some(x => x.cat === 'intervenant' && nrm(x.data.nom) === nrm(v.nom))) { msg.textContent = 'Cet intervenant existe déjà au Répertoire.'; return; }
+      if (!b.dataset.ok) { b.dataset.ok = '1'; b.textContent = 'Confirmer l\'ajout de ' + v.nom; return; }
+      b.disabled = true;
+      try { await envoyerRetour('interv', 'RP-EQ-' + alea(10), JSON.stringify(v)); fermerPanneau(); toast(v.nom + ' est ajouté(e). La fiche apparaîtra au Répertoire à la prochaine synchronisation horaire.'); }
+      catch (e) { msg.textContent = 'Échec : ' + e.message; b.disabled = false; }
+    } }, 'Ajouter au Répertoire');
+    ajout(c, h('h2', {}, '＋ Ajouter un intervenant'), h('div', { class: 'form-fiche', oninput: () => { delete b.dataset.ok; b.textContent = 'Ajouter au Répertoire'; } }, L.map(([k, l]) => { I[k] = h('input', { type: k === 'email' ? 'email' : 'text', maxlength: 140 }); if (k === 'nom') I[k].value = nom || ''; I[k].dataset.champ = 'i-' + k; return h('label', {}, l, I[k]); })), msg,
+      h('div', { class: 'puces' }, b, h('button', { class: 'btn', onclick: fermerPanneau }, 'Annuler')), h('p', { class: 'chapo' }, 'L\'adresse e-mail sert à envoyer les documents de formation : vérifiez-la bien.'));
+    ouvrirPanneau();
+  }
+  async function modifierFiche(id, neuve) {
+    const s = neuve || sessionDe(id); if (!s || (!neuve && !dansPerim(s))) return; const d = Object.assign({}, s.data, ...champsEnAttente(s).reverse()), c = vider($('p-corps')), I = {};
     if (!E.rep) { try { E.rep = await api('p_repertoire?select=id,cat,data'); } catch (e) { E.rep = []; } }
-    const manuel = ST_MAIN.includes(d.statut), avant = k => k === 'statut' ? (manuel ? d.statut : '__auto') : String(d[k] == null ? '' : d[k]).trim();
+    if (neuve) d.lieu = d.lieu || ''; const manuel = ST_MAIN.includes(d.statut), avant = k => k === 'statut' ? (manuel ? d.statut : '__auto') : String(d[k] == null ? '' : d[k]).trim();
     const lib = (k, v) => k === 'statut' ? (v === '__auto' ? 'automatique selon les dates' : v) : /^\d{4}-\d\d-\d\d$/.test(v) ? dateFr(v, true) : v || 'vide';
     const champ = ([k, l, ty, mx]) => { const v = avant(k); let e;
       if (ty === 'long') { e = h('textarea', { maxlength: mx, rows: '4' }); e.value = v; }
+      else if (ty === 'client' || ty === 'coord') { const O = ty === 'client' ? clientsDe(s) : [['', 'Selon le client'], ['Sabrina', 'Sabrina'], ['Rahim', 'Rahim']]; if (!O.some(x => x[0] === v)) O.unshift([v, v || 'À choisir']); e = h('select', {}, O.map(([x, l2]) => h('option', { value: x }, l2))); e.value = v; }
       else if (ty === 'oui' || ty === 'statut') { e = h('select', {}, (ty === 'oui' ? OUI.map(x => [x, x || 'Non renseigné']) : [['__auto', 'Automatique (selon les dates)'], ...ST_MAIN.map(x => [x, x])]).map(([x, t]) => h('option', { value: x }, t))); e.value = v; }
       else { e = h('input', { type: ty === 'interv' ? 'text' : ty, maxlength: mx, list: ty === 'interv' ? 'l-interv' : null, min: ty === 'number' ? '0' : null, max: ty === 'number' ? '999' : null }); e.value = v; }
       I[k] = e; e.dataset.champ = k; return h('label', { class: ['titre', 'lieu', 'obs', 'parcours'].includes(k) ? 'large' : null }, l, e); };
@@ -626,7 +653,7 @@
     const diff = f => CHAMPS_MOD.map(x => x[0]).filter(k => f[k] !== avant(k));
     const raz = () => { delete b.dataset.ok; b.textContent = 'Vérifier les modifications'; vider(recap); msg.textContent = ''; };
     b.addEventListener('click', async () => {
-      const f = lire(), K = diff(f), er = controleFiche(f); vider(recap); msg.textContent = '';
+      const f = lire(), K = diff(f), er = (!f.client ? 'Choisissez le client.' : '') || controleFiche(f) || (neuve && E.sessions.some(x => x.data.client === f.client && nrm(x.data.titre) === nrm(f.titre) && x.debut === f.debut && nrm(x.data.parcours || '') === nrm(f.parcours)) ? 'Cette session existe déjà.' : ''); vider(recap); msg.textContent = '';
       if (er) { delete b.dataset.ok; msg.textContent = er; return; } if (!K.length) { msg.textContent = 'Aucune modification.'; return; }
       if (!b.dataset.ok) { b.dataset.ok = '1'; b.textContent = 'Confirmer et enregistrer';
         const connu = !f.formateur || (E.rep || []).some(x => x.cat === 'intervenant' && nrm(x.data.nom) === nrm(f.formateur));
@@ -636,14 +663,16 @@
           K.some(k => ['debut', 'fin'].includes(k)) ? h('p', { class: 'chapo' }, 'Pensez aussi à corriger l\'événement dans Google Agenda.') : null)); recap.scrollIntoView({ block: 'nearest' }); return; }
       b.disabled = true;
       try { const m = {}, a = {}; for (const k of K) { m[k] = f[k]; a[k] = avant(k); }
+        if (neuve) { await envoyerRetour('nouvelle', s.id, JSON.stringify({ m })); toast('Session créée. Elle apparaîtra dans le Programme commun à la prochaine synchronisation.'); fermerPanneau(); lateral(); return; }
         await envoyerRetour('champ', s.id, JSON.stringify({ m, a })); toast('Modifications enregistrées. L\'application sera mise à jour à la synchronisation (une minute si elle est ouverte).'); ficheSession(id); lateral(); }
       catch (e) { msg.textContent = 'Échec : ' + e.message; b.disabled = false; }
     });
-    ajout(c, h('h2', {}, '✏️ Modifier la session'), h('p', { class: 'chapo' }, [d.client, d.titre || s.id, periode(s)].filter(Boolean).join(' · ')),
+    ajout(c, h('h2', {}, neuve ? '＋ Nouvelle session' : '✏️ Modifier la session'), h('p', { class: 'chapo' }, [d.client, d.titre || s.id, periode(s)].filter(Boolean).join(' · ')),
       h('datalist', { id: 'l-interv' }, (E.rep || []).filter(x => x.cat === 'intervenant').map(x => h('option', { value: x.data.nom }))),
       h('div', { class: 'form-fiche', oninput: raz, onchange: raz }, CHAMPS_MOD.map(champ)), recap, msg,
-      h('div', { class: 'puces' }, b, h('button', { class: 'btn', onclick: () => ficheSession(id) }, 'Annuler')),
-      h('p', { class: 'chapo' }, 'Chaque modification est inscrite dans l\'historique avec votre nom et l\'ancienne valeur. Le client, le portefeuille et la facturation restent gérés par la direction.'));
+      h('div', { class: 'puces' }, b, h('button', { class: 'btn', onclick: () => neuve ? fermerPanneau() : ficheSession(id) }, 'Annuler')),
+      neuve ? h('p', { class: 'chapo' }, 'Si la session est aussi dans Google Agenda, ne validez pas une seconde fois l\'événement : ce serait un doublon.') : null,
+      h('p', { class: 'chapo' }, 'Chaque modification est inscrite dans l\'historique avec votre nom et l\'ancienne valeur. Les montants et la facturation restent gérés par la direction.'));
     ouvrirPanneau();
   }
   async function renvoyer(s, k) {
@@ -657,7 +686,7 @@
     const b = h('button', { class: 'btn btn-plein', disabled: !d.formateur, onclick: async () => {
       if (!cb.checked) { msg.textContent = 'Cochez d\'abord la vérification ci-dessus.'; return; }
       b.disabled = true;
-      try { await envoyerRetour('renvoi', s.id, JSON.stringify({ doc: k, a: d.formateur || '', email: mail })); fermerPanneau(); toast('Envoi confirmé. L\'application de la direction l\'envoie après le contrôle qualité, dès qu\'elle est ouverte.'); aller(E.vue, !E.pile.length); }
+      try { await envoyerRetour('renvoi', s.id, JSON.stringify({ doc: k, a: d.formateur || '', email: mail })); fermerPanneau(); toast('Envoi confirmé. L\'e-mail part après le contrôle qualité : dans la minute ou, au plus tard, dans l\'heure (du dimanche au jeudi, de 8 h à 19 h).'); aller(E.vue, !E.pile.length); }
       catch (e) { msg.textContent = 'Échec : ' + e.message; b.disabled = false; }
     } }, deja ? 'Oui, renvoyer à nouveau' : 'Oui, envoyer');
     vider(c);
@@ -679,7 +708,7 @@
     ajout(c, h('div', { class: 'tete-fiche' }, logo(d.client), h('div', {}, h('small', {}, d.client || ''), h('h2', {}, d.titre || s.id))),
       h('div', { class: 'puces' }, h('span', { class: 'etat', style: { background: coulSession(s), color: '#fff' } }, s.esp === 'mba' ? 'MBA Corporate' : s.pf ? 'Portefeuille ' + s.pf : 'Hors portefeuille'), puce(s), d.statut ? h('span', { class: 'etat gris' }, d.statut) : null,
         h('button', { class: 'btn btn-petit', onclick: () => { E.fil = { a: 'tous', sess: s.id }; fermerPanneau(); aller('messages'); } }, '💬 Écrire à l\'équipe sur cette session')));
-    if (!peut) ajout(c, h('div', { class: 'alerte bleu' }, h('span', { class: 'pic' }, '👁'), h('div', { class: 'txt' }, h('b', {}, 'Consultation : session ' + (s.pf ? 'du portefeuille de ' + s.pf : 'hors de votre portefeuille')), h('small', {}, 'Vous voyez tout (documents, rapports, évaluations, présence) pour assurer la continuité. Les cases et les renvois restent au chargé de compte ; en cas d\'absence, la direction vous confie la session par une tâche.'))));
+    if (!peut) ajout(c, h('div', { class: 'alerte bleu' }, h('span', { class: 'pic' }, '👁'), h('div', { class: 'txt' }, h('b', {}, 'Consultation'), h('small', {}, E.total ? 'Cette session relève de l\'autre espace (formation continue ou MBA Corporate) : vous voyez tout, sans pouvoir la modifier.' : 'Cette session est suivie par un autre portefeuille : vous voyez tout, sans pouvoir la modifier.'))));
     ajout(c, blocEtapes(s));
     ajout(c, h('h3', { style: { marginTop: '18px' } }, '📨 Documents et envois', h('span', { class: 'nb' }, r.faits + '/' + r.total)),
       h('div', { class: 'doc-lignes' }, DOCS.filter(([k]) => r.R[k].st !== 'na').map(([k, lib]) => { const att = renvoiEnAttente(s, k); let ed = null;
@@ -1384,6 +1413,7 @@
   async function vRepertoire(c) {
     if (!E.rep) { ajout(c, h('p', { class: 'vide' }, 'Chargement…')); E.rep = await api('p_repertoire?select=id,cat,data'); return aller('repertoire', !E.pile.length); }
     entete(c, 'Répertoire', 'Intervenants, contacts des partenaires et prestataires, tels qu\'ils sont dans l\'application.', 'Ressources');
+    if (E.total) ajout(c, h('div', { class: 'puces' }, h('button', { class: 'btn btn-plein', onclick: () => nouvelIntervenant('') }, '＋ Ajouter un intervenant')));
     const cats = [['intervenant', 'Intervenants'], ['contact', 'Contacts clients'], ['prestataire', 'Prestataires']];
     const q = h('input', { type: 'search', placeholder: 'Rechercher un nom, une entreprise, une ville…', value: E.repQ });
     const zone = h('div', { class: 'defile' });
@@ -1914,13 +1944,14 @@
   }, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 23;
+  const VERSION_PORTAIL = 24;
   const occupe = () => { const a = document.activeElement; return !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
     if (!E.profil) return;
     try {
       const [v] = await api('p_portail?select=version');
+      if (v && v.version >= 24 && !E.total && !occupe()) { location.reload(); return; }
       if (v && v.version > VERSION_PORTAIL && !occupe()) { toast('Nouvelle version de l\'application EVIDENCIA : mise à jour…'); setTimeout(() => location.replace(location.pathname + '?v=' + v.version), 800); return; }
       const [sy] = await api('p_sync?select=dernier,details');
       if (sy && E.sync && sy.dernier !== E.sync.dernier && $('voile').hidden && !occupe()) {
