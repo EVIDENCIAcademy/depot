@@ -12,6 +12,42 @@ self.addEventListener('fetch', e => {
     return rep;
   }).catch(() => caches.match(r, { ignoreSearch: r.mode === 'navigate' }).then(x => x || caches.match('./', { ignoreSearch: true })).then(x => x || new Response('Pas de connexion internet : reconnectez-vous puis rouvrez EVIDENCIA.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }))));
 });
-// v30 : clic sur l'alerte d'appel = revenir à l'application ouverte
-self.addEventListener('notificationclick', e => { e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(L => L.length ? L[0].focus() : self.clients.openWindow('./'))); });
+// v32 : clic sur une alerte = ouvrir la bonne discussion, décrocher ou raccrocher
+const ALERTER = 'https://kmjmmyymmkczlaauyzlx.supabase.co/functions/v1/alerter', finis = new Set();
+const dire = c => fetch(ALERTER, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c) }).catch(() => {});
+const patience = ms => new Promise(r => setTimeout(r, ms));
+async function ouvrir(hash) {
+  const L = await self.clients.matchAll({ type: 'window', includeUncontrolled: true }), c = L.find(x => x.focused) || L.find(x => x.visibilityState === 'visible') || L[0];
+  if (!c) return self.clients.openWindow('./' + hash);
+  c.postMessage({ ev: 'ouvrir', hash }); try { await c.focus(); } catch (e) {}
+}
+self.addEventListener('notificationclick', e => {
+  const n = e.notification, d = n.data || {}; n.close(); if (d.id && d.t === 'appel') finis.add(d.id);
+  if (d.t === 'appel' && e.action === 'non') return e.waitUntil(dire({ refus: d.id, n: d.n }));
+  const lien = d.k ? '#msg=' + encodeURIComponent(d.k) : '';
+  e.waitUntil(ouvrir(d.t === 'appel' ? lien + '&rep=' + Date.now() : d.t === 'manque' && e.action === 'rappeler' ? lien + '&app=' + Date.now() : lien));
+});
+self.addEventListener('message', e => { if (e.data && e.data.ev === 'fini') finis.add(e.data.id); });
+// Alertes reçues même quand l'application est fermée
+self.addEventListener('push', e => { let d = {}; try { d = e.data.json(); } catch (x) {} e.waitUntil(alerter(d)); });
+async function alerter(d) {
+  const nom = String(d.nom || 'EVIDENCIA').slice(0, 60), base = { icon: 'icone-192.png', badge: 'icone-192.png', lang: 'fr', data: d };
+  if (d.t === 'appel' && Date.now() - d.ts < 55000) {
+    dire({ accuse: d.id, n: d.n });
+    const opt = { ...base, body: 'Appel audio dans l\'application EVIDENCIA', tag: 'ev-appel', renotify: true, requireInteraction: true, vibrate: [600, 300, 600, 300, 600, 300, 600], actions: [{ action: 'oui', title: 'Décrocher' }, { action: 'non', title: 'Raccrocher' }] };
+    // Sonne à nouveau toutes les 6 s tant que l'appel attend et que l'alerte n'a pas été fermée
+    for (let i = 0; i < 7 && !finis.has(d.id) && Date.now() - d.ts < 44000; i++) {
+      await self.registration.showNotification('📞 ' + nom + ' vous appelle', opt); await patience(6000);
+      if (!(await self.registration.getNotifications({ tag: 'ev-appel' })).length) break;
+    }
+    return;
+  }
+  if (d.t === 'appel' || d.t === 'manque') {
+    (await self.registration.getNotifications({ tag: 'ev-appel' })).forEach(n => { if (n.data && n.data.id) finis.add(n.data.id); });
+    return self.registration.showNotification('📞 Appel manqué de ' + nom, { ...base, data: { ...d, t: 'manque' }, body: 'Cliquez pour ouvrir la discussion', tag: 'ev-appel', renotify: false, silent: true, actions: [{ action: 'rappeler', title: 'Rappeler' }] });
+  }
+  const L = await self.clients.matchAll({ type: 'window', includeUncontrolled: true }); if (L.some(c => c.visibilityState === 'visible')) return; // l'application est à l'écran : elle prévient elle-même
+  let muet = false; try { const r = await (await caches.open('evidencia-reglages')).match('son'); muet = !!r && await r.text() === 'non'; } catch (x) {}
+  return self.registration.showNotification('💬 Nouveau message de ' + nom, { ...base, body: d.ou === 'groupe' ? 'Dans un groupe' : d.ou === 'equipe' ? 'À toute l\'équipe' : 'Cliquez pour le lire', tag: 'ev-msg-' + (d.k || 'x'), renotify: !muet, silent: muet, ...(muet ? {} : { vibrate: [200, 100, 200] }) });
+}
+self.addEventListener('pushsubscriptionchange', () => {}); // l'application se réabonne seule à sa prochaine ouverture

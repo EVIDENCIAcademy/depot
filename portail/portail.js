@@ -290,7 +290,7 @@
 
   // ---------- Écrans et navigation ----------
   // v30 (22/12) : appels audio dans l'application (appels.js) ; ce que ce fichier lui prête
-  const outilsAppel = { api, h, toast, avatar: k => avatar(k), nom: k => k === 'direction' ? 'La direction' : nomComplet(k), moi: () => E.profil.cle, jeton: valide, url: C.url, cle: C.cle, secours: k => { const x = boutonsAppel(k); if (!x || !x.querySelector('a')) return null; const b = x.querySelector('.ap-app'); if (b) b.remove(); return x; },
+  const outilsAppel = { ouvrir: k => ouvrirLien('msg=' + encodeURIComponent(k)), api, h, toast, avatar: k => avatar(k), nom: k => k === 'direction' ? 'La direction' : nomComplet(k), moi: () => E.profil.cle, jeton: valide, url: C.url, cle: C.cle, secours: k => { const x = boutonsAppel(k); if (!x || !x.querySelector('a')) return null; const b = x.querySelector('.ap-app'); if (b) b.remove(); return x; },
     aideMicro: e => { const d = h('div'); aideMicro(e, d); d.querySelectorAll('li').forEach(l => { l.textContent = l.textContent.replace(/(cliquez|touchez)( à nouveau)?( sur)? 🎤/i, 'cliquez sur « Rappeler »'); }); return d; },
     pret: () => { document.querySelectorAll('.appel[data-pour]').forEach(z => z.replaceWith(boutonsAppel(z.dataset.pour))); }, // sans redessiner l'écran ni la saisie
     rafraichir: () => veillerMsg(),
@@ -300,11 +300,16 @@
     $('ecran-portail').hidden = true; $('ecran-connexion').hidden = false;
     $('c-msg').textContent = msg || ''; $('c-mdp').value = '';
   }
+  function ouvrirLien(voulu) { // v32 : clic sur une alerte alors que l'application est déjà ouverte
+    const l = /^msg=([^&]+)(?:&(app|rep)=\d{13})?$/.exec(voulu); if (!E.profil) return; if (!l) { if (visible('messages')) aller('messages', true); return; }
+    const k = decodeURIComponent(l[1]); if (l[2] && k.startsWith('p:') && window.EVA) EVA.lancer(k.slice(2), l[2] === 'rep');
+    if (/^(equipe|p:[a-z]+|g:\d+)$/.test(k) && !(k.startsWith('g:') && !groupeDe(k.slice(2))) && !(k.startsWith('p:') && (!EQUIPE[k.slice(2)] || estMoi(k.slice(2)))) && !E.voc) { fermerPanneau(); E.wa = { ...(E.wa || {}), k, q: '', mode: '' }; aller('messages', true); }
+  }
   async function demarrer() {
     if (!auth) return afficherConnexion();
     try { if (!(await charger())) return; }
     catch (e) { if (e.message !== '401') afficherConnexion(e.message === 'session expirée' ? 'Votre session a expiré, reconnectez-vous.' : 'Connexion impossible : ' + e.message); return; }
-    $('ecran-connexion').hidden = true; $('ecran-portail').hidden = false; if (window.EVA) EVA.demarrer(outilsAppel);
+    $('ecran-connexion').hidden = true; $('ecran-portail').hidden = false; if (window.EVA) EVA.demarrer(outilsAppel); if (window.EVN) EVN.demarrer({ api, h, toast, ouvrir: ouvrirLien });
     const eq = EQUIPE[E.profil.cle] || [E.profil.nom, '#7281A4', ''];
     vider($('moi')).append(avatar(E.profil.cle), h('div', {}, h('b', {}, E.profil.nom), h('small', {}, eq[2] + (monPf() ? ' · portefeuille ' + monPf() : ''))));
     const voulu = (location.hash || '').slice(1), sid = /^s-/.test(voulu) ? voulu.slice(2) : '';
@@ -364,6 +369,7 @@
     const ae = document.activeElement, foc = ae && ae.closest && ae.closest('#composeur') ? ae : null, sel = foc && foc.tagName === 'TEXTAREA' ? [foc.selectionStart, foc.selectionEnd] : null; // v29
     const c = vider($('contenu'));
     ({ evaluations: vEvaluations, journee: vJournee, monplanning: vMonPlanning, sessions: vSessions, documents: vDocuments, planning: vPlanning, taches: vTaches, messages: vMessages, prospection: vProspection, equipe: vEquipe, repertoire: vRepertoire, logistique: vLogistique, rapports: vRapports, dossiers: vDossiers, envois: vEnvois, attestations: vAttestations }[v] || vJournee)(c);
+    try { if (E.profil && !EVP.dernier) presTic(); else presMaj(); } catch (e) {} // v32
     if (foc && foc.isConnected) { if (document.activeElement !== foc) try { foc.focus({ preventScroll: true }); if (sel) foc.setSelectionRange(sel[0], sel[1]); } catch (e) {} }
     else window.scrollTo(0, 0);
   }
@@ -1125,6 +1131,39 @@
     return L.map(([k, ms]) => ({ k, ms, dern: dern(ms) || (k.startsWith('g:') ? (groupeDe(k.slice(2)) || {}).cree || '' : ''), nl: ms.filter(nonLu).length }))
       .sort((x, y) => (x.k === 'equipe' ? -1 : y.k === 'equipe' ? 1 : String(y.dern).localeCompare(String(x.dern))));
   }
+
+  // ---------- v32 : présence « en ligne » (table p_presence) ----------
+  const EVP = { m: new Map(), dec: 0, act: Date.now(), dernier: 0, etat: '' };
+  const presCles = c => (c === 'direction' || c === 'fethi') ? ['direction', 'fethi'] : [c]; // compte partagé : une seule présence
+  function presEtat(c) { let r0 = 'hors'; for (const k of presCles(c)) { const r = EVP.m.get(k); if (!r) continue; const age = Date.now() + EVP.dec - Date.parse(r.vu); if (r.etat === 'hors' || age > 150000) continue; if (r.etat === 'actif') return 'enligne'; r0 = 'inactif'; } return r0; }
+  function presVu(c) { let v = 0; for (const k of presCles(c)) { const r = EVP.m.get(k); if (r) v = Math.max(v, Date.parse(r.vu)); } return v ? v - EVP.dec : 0; }
+  function presTexte(c) { const e = presEtat(c); if (e === 'enligne') return 'En ligne'; if (e === 'inactif') return 'En ligne · inactif'; const v = presVu(c); if (!v) return 'Hors ligne';
+    const d = new Date(v), hh = d.getHours() + ' h ' + String(d.getMinutes()).padStart(2, '0'), auj = new Date(), hier = new Date(Date.now() - 864e5);
+    return d.toDateString() === auj.toDateString() ? 'Vu(e) à ' + hh : d.toDateString() === hier.toDateString() ? 'Vu(e) hier à ' + hh : 'Vu(e) le ' + d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }); }
+  const presMonEtat = () => document.visibilityState === 'visible' && Date.now() - EVP.act < 300000 ? 'actif' : 'inactif';
+  async function presTic() {
+    if (!E.profil) return; EVP.dernier = Date.now(); EVP.etat = presMonEtat();
+    try { await api('rpc/p_je_suis_la', { method: 'POST', body: JSON.stringify({ p_etat: EVP.etat }) }); } catch (e) {}
+    try { const t0 = Date.now(), L = await api('p_presence?select=cle,vu,etat'); EVP.m = new Map((L || []).map(r => [r.cle, r])); const moi = EVP.m.get(E.profil.cle); if (moi) EVP.dec = Date.parse(moi.vu) - t0; } catch (e) {}
+    presMaj();
+  }
+  function presMaj() {
+    { const sig = [...EVP.m.keys()].map(k => k + ':' + presEtat(k)).join(','); if (sig !== presSig) { presSig = sig; presCb.forEach(f => { try { f(); } catch (e) {} }); } }
+    document.querySelectorAll('.avatar[data-cle]').forEach(a => { const c = a.dataset.cle; if (!c || !EQUIPE[c] || estMoi(c)) { delete a.dataset.pres; return; } const e = presEtat(c); if (a.dataset.pres !== e) a.dataset.pres = e; const n = (EQUIPE[c] || [c])[0]; a.title = n + ' · ' + presTexte(c); });
+    document.querySelectorAll('[data-prestx]').forEach(s => { const c = s.dataset.prestx, e = presEtat(c); s.textContent = presTexte(c); s.className = 'pres-tx ' + e; });
+    document.querySelectorAll('.pres-rangee').forEach(z => {
+      const L = DEST().filter(k => k !== 'fethi' && !estMoi(k)).map(k => [k, presEtat(k)]).filter(([, e]) => e !== 'hors').sort((x, y) => (x[1] === 'enligne' ? 0 : 1) - (y[1] === 'enligne' ? 0 : 1) || EQUIPE[x[0]][0].localeCompare(EQUIPE[y[0]][0]));
+      const sig = L.map(x => x.join(':')).join(','); if (z.dataset.sig === sig) return; z.dataset.sig = sig; vider(z);
+      if (!L.length) { z.append(h('small', { class: 'pres-vide' }, '⚪ Personne d\'autre n\'est en ligne pour l\'instant')); return; }
+      z.append(h('small', { class: 'pres-titre' }, '🟢 En ligne maintenant (' + L.length + ')'), h('div', { class: 'pres-l' }, L.map(([k]) => h('button', { type: 'button', class: 'pres-p', title: 'Écrire à ' + EQUIPE[k][0] + ' · ' + presTexte(k), onclick: () => { (E.wa || (E.wa = { q: '', mode: '' })).k = 'p:' + k; E.wa.mode = ''; aller('messages', !E.pile.length); } }, avatar(k), h('span', {}, k === 'direction' ? 'Direction' : EQUIPE[k][0].replace(/^Dr /, '').split(' ')[0])))));
+      presMaj();
+    });
+  }
+  ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(ev => addEventListener(ev, () => { EVP.act = Date.now(); if (E.profil && EVP.etat !== 'actif' && Date.now() - EVP.dernier > 3000) presTic(); }, { passive: true, capture: true }));
+  document.addEventListener('visibilitychange', () => { if (E.profil && Date.now() - EVP.dernier > 3000) presTic(); });
+  const presCb = []; let presSig = '';
+  addEventListener('pagehide', () => { try { if (E.profil && auth && auth.access_token) fetch(C.url + '/rest/v1/rpc/p_je_suis_la', { method: 'POST', keepalive: true, headers: enTetes(auth.access_token), body: JSON.stringify({ p_etat: 'hors' }) }); } catch (e) {} }); // fermeture : hors ligne aussitôt
+  window.EVpres = { etat: presEtat, texte: presTexte, vu: presVu, maj: () => presTic(), surChange: fn => { if (typeof fn === 'function') presCb.push(fn); } }; // pour les appels : savoir si la personne peut décrocher
   function avatarConv(k, inf) { return inf.perso ? avatar(inf.perso) : h('span', { class: 'avatar groupe' }, inf.ico); }
   function vMessages(c) {
     const o = E.wa || (E.wa = { k: 'equipe', q: '', mode: '' }); if (!o.k) o.k = 'equipe';
@@ -1133,7 +1172,7 @@
       if (aLire.length) { api('p_lus', { method: 'POST', headers: { Prefer: 'return=minimal,resolution=ignore-duplicates' }, body: JSON.stringify(aLire.map(nid => ({ nid }))) }).catch(() => {}); const tl = new Date().toISOString(); aLire.forEach(n => E.lus.set(n, tl)); setTimeout(lateral, 0); } }
     marquerVu(o.k);
     const convs = listeConvs();
-    entete(c, 'Messagerie', 'Comme sur WhatsApp : écrivez à toute l\'équipe, dans un groupe ou en privé. Une discussion privée n\'est lisible que par vous deux ; un groupe, que par ses membres.', 'Équipe');
+    entete(c, 'Messagerie', '🔒 Une discussion privée n\'est lisible que par vous deux ; un groupe, que par ses membres.', 'Équipe');
     const wa = h('div', { class: 'wa' }), liste = h('aside', { class: 'wa-liste' }), fil = h('section', { class: 'wa-fil' });
     // --- colonne de gauche
     const q = h('input', { type: 'search', placeholder: '🔎 Rechercher une discussion ou une personne', value: o.q });
@@ -1142,7 +1181,7 @@
       h('button', { class: 'btn btn-petit', onclick: () => { o.mode = o.mode === 'prive' ? '' : 'prive'; dessinerListe(); } }, '＋ Discussion privée'),
       h('button', { class: 'btn btn-petit', onclick: () => { o.mode = o.mode === 'groupe' ? '' : 'groupe'; dessinerListe(); } }, '＋ Nouveau groupe'));
     const zl = h('div', { class: 'wa-items' });
-    liste.append(q, actions, zl);
+    liste.append(q, h('div', { class: 'pres-rangee' }), actions, zl);
     function dessinerListe() {
       vider(zl); const qq = norm(o.q);
       if (o.mode === 'prive') {
@@ -1176,7 +1215,7 @@
     // --- fil de la discussion
     const inf = infoConv(o.k), cur = convs.find(x => x.k === o.k), ms = (cur ? cur.ms : []).slice(0, 200).reverse();
     const peutModif = inf.g && (inf.g.cree_par === E.profil.cle || E.profil.scope === 'tout');
-    fil.append(h('div', { class: 'wa-tete' }, avatarConv(o.k, inf), h('div', { class: 'wa-tx' }, h('b', {}, inf.titre), h('small', {}, inf.sous)),
+    fil.append(h('div', { class: 'wa-tete' }, avatarConv(o.k, inf), h('div', { class: 'wa-tx' }, h('b', {}, inf.titre), inf.perso && !estMoi(inf.perso) ? h('small', {}, h('span', { 'data-prestx': inf.perso, class: 'pres-tx ' + presEtat(inf.perso) }, presTexte(inf.perso)), inf.sous ? ' · ' + inf.sous : '') : h('small', {}, inf.sous)),
       inf.perso ? boutonsAppel(inf.perso) : null,
       peutModif ? h('button', { class: 'btn btn-petit', onclick: () => { vider(zl); zl.append(formGroupe(inf.g)); } }, '✎ Membres / nom') : null));
     const zm = h('div', { class: 'wa-msgs' }); let jour = '';
@@ -2026,7 +2065,7 @@
     b.disabled = false;
   });
   $('b-deco').addEventListener('click', async () => {
-    if (window.EVA) EVA.arreter();
+    if (window.EVA) EVA.arreter(); if (window.EVN) await EVN.arreter();
     try { const t = await valide(); await fetch(C.url + '/auth/v1/logout', { method: 'POST', headers: enTetes(t) }); } catch (e) {}
     garder(null); E.profil = null; E.vue = null; location.hash = ''; afficherConnexion('Vous êtes déconnecté(e).');
   });
@@ -2086,7 +2125,7 @@
       o.connect(g).connect(ctxAudio.destination); o.start(t0 + dt); o.stop(t0 + dt + 0.35); });
   }
   function alerteMac(nv) {
-    try { if (!sonActif() || document.visibilityState === 'visible' || !('Notification' in window) || Notification.permission !== 'granted') return;
+    try { if ((window.EVN && EVN.abonne()) || !sonActif() || document.visibilityState === 'visible' || !('Notification' in window) || Notification.permission !== 'granted') return;
       const m = nv[0], n = new Notification('💬 ' + nomComplet(m.de) + (nv.length > 1 ? ' (+' + (nv.length - 1) + ')' : ''), { body: apercu(String(m.texte || '')).slice(0, 140), tag: 'ev-msg', silent: true });
       n.onclick = () => { focus(); aller('messages'); n.close(); }; } catch (e) {}
   }
@@ -2097,8 +2136,9 @@
       toast(sonActif() ? '🔔 Bip activé : chaque nouveau message sonne.' : '🔕 Bip coupé pour les messages.'); }); }
     majSon();
   }
-  function majSon() { const b = $('b-son'); if (b) b.textContent = sonActif() ? '🔔 Bip des messages : activé' : '🔕 Bip des messages : coupé'; }
+  function majSon() { if (window.EVN) EVN.son(sonActif()); const b = $('b-son'); if (b) b.textContent = sonActif() ? '🔔 Bip des messages : activé' : '🔕 Bip des messages : coupé'; }
   boutonSon();
+  presTic(); setInterval(presTic, 30000); // v32 : présence
   let veilleMsg = false;
   async function veillerMsg() {
     if (!E.profil || veilleMsg) return;
@@ -2121,7 +2161,7 @@
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 31;
+  const VERSION_PORTAIL = 32;
   const occupe = () => { const a = document.activeElement; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {

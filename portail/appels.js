@@ -5,7 +5,7 @@
    Aucune donnée n'est injectée en HTML (textContent seulement). */
 (() => {
   'use strict';
-  const SONNERIE = 45000, LIAISON = 25000, COUPURE = 15000;
+  const SONNERIE = 50000, LIAISON = 25000, COUPURE = 15000;
   let O = null;          // outils prêtés par portail.js
   let dispo = false;     // les fonctions existent dans la base
   let relais = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
@@ -19,7 +19,7 @@
   // ---------- Sonneries (aucun fichier : sons fabriqués par le navigateur) ----------
   let ac = null, sonneT = null;
   const debloquer = () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume().catch(() => {}); } catch (e) {} };
-  addEventListener('pointerdown', debloquer, { capture: true }); addEventListener('keydown', debloquer, { capture: true });
+  addEventListener('pointerdown', () => { debloquer(); const m = boite && boite.querySelector('.ap-muet'); if (m) m.remove(); }, { capture: true }); addEventListener('keydown', debloquer, { capture: true });
   function notes(L, vol) {
     if (!ac || ac.state !== 'running') return; const t0 = ac.currentTime + 0.03;
     for (const [fq, dt, d] of L) { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = fq;
@@ -28,28 +28,40 @@
   }
   function sonner(genre) {
     taire(); debloquer();
-    const jouer = () => genre === 'recu' ? notes([[660, 0, .3], [880, .32, .3], [660, .64, .3], [880, .96, .45]], .32) : notes([[440, 0, 1.2]], .09);
+    const jouer = () => genre === 'recu' ? (vibrer(), notes([[660, 0, .3], [880, .32, .3], [660, .64, .3], [880, .96, .45]], .32)) : notes([[440, 0, 1.2]], .09);
     jouer(); sonneT = setInterval(jouer, genre === 'recu' ? 2400 : 4000);
-    if (genre === 'recu' && navigator.vibrate) { try { navigator.vibrate([400, 250, 400]); } catch (e) {} }
   }
-  function taire() { clearInterval(sonneT); sonneT = null; }
+  function vibrer() { try { if (navigator.vibrate) navigator.vibrate([600, 250, 600]); } catch (e) {} }
+  function taire() { try { if (sonneT && navigator.vibrate) navigator.vibrate(0); } catch (e) {} clearInterval(sonneT); sonneT = null; }
 
   // ---------- Fenêtre d'appel ----------
+  // v32 : même parcours que les messageries connues. Une grande carte au centre, des boutons ronds, puis une barre réduite pour continuer à travailler.
+  const SVG = d => '<svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true" fill="currentColor">' + d + '</svg>', COMBINE = '<path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.2.4 2.4.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.200.2 2.400.6 3.600.1.300 0 .700-.2 1z"/>';
+  const ICO = { oui: SVG(COMBINE), non: SVG('<g transform="rotate(135 12 12)">' + COMBINE + '</g>'), fermer: SVG('<path d="M18.300 5.700 12 12l6.300 6.300-1.400 1.400L10.600 13.400 4.300 19.700 2.900 18.300 9.200 12 2.900 5.700 4.300 4.300l6.300 6.300 6.300-6.300z" transform="translate(1.400 0)"/>'),
+    micro: SVG('<path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.900V21h2v-3.100A7 7 0 0 0 19 11z"/>'), coupe: SVG('<path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.900V21h2v-3.100A7 7 0 0 0 19 11z"/><path d="M3 4.300 4.300 3 21 19.700 19.700 21z"/>'),
+    msg: SVG('<path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-5 4v-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/>'), son: SVG('<path d="M4 9v6h4l5 5V4L8 9zm12 3a4 4 0 0 0-2-3.500v7a4 4 0 0 0 2-3.500z"/>') };
+  const TITRE = document.title; let titreT = null; // l'onglet clignote pendant qu'on vous appelle
+  function titre() { clearInterval(titreT); titreT = null; document.title = TITRE; if (A && O && A.etat === 'recu') { const t = '📞 ' + O.nom(A.avec) + ' vous appelle'; document.title = t; titreT = setInterval(() => { document.title = document.title === t ? TITRE : t; }, 1000); } }
   function dessiner() {
     if (boite) { boite.remove(); boite = null; }
-    if (!A || !O) return;
-    const h = O.h, x = A, qui = O.nom(x.avec), recu = x.etat === 'recu', fini = x.etat === 'fini';
-    const bt = (cls, ico, lib, f) => h('button', { type: 'button', class: 'ap-bt ' + cls, onclick: f }, h('i', { 'aria-hidden': 'true' }, ico), h('span', {}, lib));
+    titre(); if (!A || !O) return;
+    const h = O.h, x = A, qui = O.nom(x.avec), recu = x.etat === 'recu', fini = x.etat === 'fini', parle = !!x.t0 && !fini;
+    const bt = (cls, ico, lib, f) => { const i = h('i', { 'aria-hidden': 'true' }); i.innerHTML = ICO[ico]; return h('button', { type: 'button', class: 'ap-bt ' + cls, onclick: f }, i, h('span', {}, lib)); };
+    const fermer = () => { A = null; dessiner(); }, reduire = oui => () => { x.reduit = oui; dessiner(); };
     x.zEtat = h('p', { class: 'ap-etat', role: 'status' }, x.texte || '');
     x.zTemps = h('b', { class: 'ap-temps' }, x.t0 ? duree((Date.now() - x.t0) / 1000) : '');
-    const boutons = recu ? [bt('non', '✕', 'Refuser', refuser), bt('oui', '📞', 'Décrocher', decrocher)]
-      : fini ? [...secours(x), bt('gris', '✕', 'Fermer', () => { A = null; dessiner(); }), x.sens === 'sortant' || x.echec ? bt('oui', '📞', 'Rappeler', () => { const k = x.avec; A = null; appeler(k); }) : null]
-      : [x.micro ? bt(x.muet ? 'gris on' : 'gris', x.muet ? '🔇' : '🎙', x.muet ? 'Micro coupé' : 'Couper le micro', muet) : null, x.bloque ? bt('oui', '🔊', 'Activer le son', () => { x.audio.play().then(() => { x.bloque = false; dessiner(); }).catch(() => {}); }) : null, bt('non', '✕', 'Raccrocher', () => raccrocher())];
-    boite = h('div', { class: 'ap-boite ' + (recu ? 'recu' : fini ? 'fini' : 'actif'), role: 'dialog', 'aria-label': 'Appel avec ' + qui },
-      h('div', { class: 'ap-tete' }, O.avatar(x.avec), h('div', {}, h('b', {}, qui), x.zEtat), x.zTemps),
+    const boutons = recu ? [bt('non', 'non', 'Raccrocher', refuser), bt('oui', 'oui', 'Décrocher', decrocher)]
+      : fini ? [bt('gris', 'fermer', 'Fermer', fermer), O.ouvrir ? bt('gris', 'msg', 'Message', () => { const k = x.avec; fermer(); O.ouvrir('p:' + k); }) : null, x.sens === 'sortant' || x.echec || x.manque ? bt('oui', 'oui', 'Rappeler', () => { const k = x.avec; A = null; appeler(k); }) : null]
+      : [x.micro ? bt(x.muet ? 'gris on' : 'gris', x.muet ? 'coupe' : 'micro', x.muet ? 'Micro coupé' : 'Couper le micro', muet) : null, x.bloque ? bt('oui', 'son', 'Activer le son', () => { x.audio.play().then(() => { x.bloque = false; dessiner(); }).catch(() => {}); }) : null, bt('non', 'non', 'Raccrocher', () => raccrocher())];
+    const petit = (x.reduit && !recu) || x.manque;
+    boite = h('div', { class: 'ap-boite ' + (recu ? 'recu' : fini ? 'fini' : 'actif') + (petit ? ' petit' : '') + (!recu && !fini && !parle ? ' attente' : ''), role: 'dialog', 'aria-label': 'Appel avec ' + qui },
+      !recu && !fini ? h('button', { type: 'button', class: 'ap-reduire', onclick: reduire(!petit) }, petit ? 'Agrandir' : 'Réduire') : null,
+      h('div', { class: 'ap-tete' }, h('div', { class: 'ap-photo' }, O.avatar(x.avec)), h('div', { class: 'ap-qui' }, h('b', {}, qui), x.zEtat, x.zTemps)),
       x.aide ? h('p', { class: 'ap-aide' }, x.aide) : null,
-      h('div', { class: 'ap-bts' }, boutons));
-    document.body.append(boite);
+      h('div', { class: 'ap-bts' }, boutons), fini && !petit ? h('div', { class: 'ap-secours' }, secours(x)) : null,
+      recu && !(ac && ac.state === 'running') ? h('p', { class: 'ap-muet' }, 'Cliquez n\'importe où pour entendre la sonnerie') : null);
+    if (!petit) boite = h('div', { class: 'ap-voile' }, boite);
+    document.body.append(boite); if (recu) { const b = boite.querySelector('.ap-bt.oui'); if (b && !/^(TEXTAREA|INPUT|SELECT)$/.test((document.activeElement || {}).tagName)) b.focus(); }
   }
   function secours(x) { if (!x.echec) return []; const t = O.secours(x.avec); return t ? [t] : []; }
   function etat(txt) { if (!A) return; A.texte = txt; if (A.zEtat) A.zEtat.textContent = txt; }
@@ -88,7 +100,7 @@
     taire(); for (const k of ['tCoupure', 'tLiaison', 'tSonne']) clearTimeout(x[k]); clearInterval(x.chrono);
     try { if (x.micro) x.micro.getTracks().forEach(t => t.stop()); } catch (e) {} x.micro = null;
     const pc = x.pc; x.pc = null; if (pc) { pc.onconnectionstatechange = pc.ontrack = pc.ondatachannel = null; setTimeout(() => { try { pc.close(); } catch (e) {} }, 300); }
-    if (x.audio) x.audio.srcObject = null; if (x.veille) x.veille.release().catch(() => {}); x.veille = null; if (x.notif) { try { x.notif.close(); } catch (e) {} x.notif = null; } fermerNotifs();
+    if (x.audio) x.audio.srcObject = null; if (x.veille) x.veille.release().catch(() => {}); x.veille = null; if (x.notif) { try { x.notif.close(); } catch (e) {} x.notif = null; } if (x.id && window.EVN) EVN.fini(x.id); fermerNotifs();
   }
   // Fin locale : prévenir = l'annoncer aussi à la base (sans effet si l'autre l'a déjà fait)
   function terminer(texte, echec, prevenir) {
@@ -113,7 +125,7 @@
       if (A !== x || x.etat === 'fini') { if (r && r.etat === 'sonne') rpc('p_appel_finir', { p_id: r.id }).catch(() => {}); return; }
       if (r.etat === 'occupe') { x.garder = 9000; return terminer(O.nom(cle) + ' est déjà en ligne. Un appel manqué lui est laissé.', false, false); }
       if (r.etat === 'croise') { const m = x.micro; x.micro = null; liberer(x); A = null; const L = await rpc('p_appel_moi'), y = L.find(z => z.id === r.id); if (!y) { m.getTracks().forEach(t => t.stop()); dessiner(); return O.toast('L\'appel a été annulé, réessayez.'); } A = entrant(y); A.micro = m; return decrocher(); }
-      x.id = r.id; x.etat = 'sonne'; etat('Ça sonne…'); sonner('sortant'); dessiner();
+      x.id = r.id; x.etat = 'sonne'; x.tAppel = Date.now(); etat('Appel en cours…'); sonner('sortant'); dessiner();
       x.tSonne = setTimeout(() => { if (A === x && x.etat === 'sonne') { x.garder = 9000; terminer('Pas de réponse. Un appel manqué lui est laissé dans la discussion.', false, true); } }, SONNERIE);
       suivre(x);
     } catch (e) { if (A === x) { liberer(x); x.etat = 'fini'; x.texte = 'Appel impossible : ' + e.message; dessiner(); } }
@@ -129,12 +141,16 @@
         if (x.sens === 'sortant' && x.etat === 'sonne' && r.etat === 'decroche' && r.reponse) {
           x.etat = 'liaison'; clearTimeout(x.tSonne); taire(); etat('Mise en relation…'); limite(x);
           try { await x.pc.setRemoteDescription({ type: 'answer', sdp: r.reponse }); } catch (e) { return terminer('', true, true); }
-        } else if (r.etat === 'refuse') { x.garder = 9000; return terminer(O.nom(x.avec) + ' ne peut pas répondre maintenant.', false, false); }
+        } else if (x.sens === 'sortant' && x.etat === 'sonne' && r.etat === 'sonne') etat(ouSonne(x, r));
+        else if (r.etat === 'refuse') { x.garder = 9000; return terminer(O.nom(x.avec) + ' ne peut pas répondre maintenant.', false, false); }
         else if (!['sonne', 'decroche'].includes(r.etat)) return terminer('Appel terminé', false, false);
       }
       await Promise.race([attendre(x.etat === 'sonne' ? 1500 : 20000), new Promise(ok => { x.reveil = ok; })]);
     }
   }
+  // Ce que l'appelant lit : « ça sonne » seulement quand l'application de l'autre a vraiment reçu l'appel
+  function ouSonne(x, r) { const n = O.nom(x.avec); if (!('recu' in r)) return window.EVpres && EVpres.etat(x.avec) === 'hors' ? n + ' n\'est pas en ligne : un appel manqué lui sera laissé.' : 'Ça sonne…'; if (r.recu === 'ecran') return 'Ça sonne chez ' + n + '…'; if (r.recu === 'alerte') return 'Ça sonne : ' + n + ' a reçu l\'alerte…';
+    if (Date.now() - x.tAppel < 7000) return 'Appel en cours…'; return r.alertes ? 'Application fermée : une alerte est envoyée à ' + n + '…' : 'L\'application de ' + n + ' est fermée. Un appel manqué lui sera laissé.'; }
   function limite(x) { clearTimeout(x.tLiaison); x.tLiaison = setTimeout(() => { if (A === x && !x.t0) terminer('', true, true); }, LIAISON); }
 
   // ---------- Recevoir ----------
@@ -144,7 +160,7 @@
     try {
       const L = await rpc('p_appel_moi'); if (g !== generation || !O) return;
       if (!dispo) { dispo = true; O.pret(); rpc('p_appel_relais').then(r => { if (Array.isArray(r) && r.length) relais = r; }).catch(() => {}); brancher(); }
-      if (A && A.etat === 'recu' && !L.some(y => y.id === A.id)) { liberer(A); A = null; dessiner(); O.rafraichir(); }
+      if (A && A.etat === 'recu' && !L.some(y => y.id === A.id)) { const x = A; liberer(x); let r = null; try { r = await rpc('p_appel_etat', { p_id: x.id }); } catch (e) {} if (A === x) { if (r && r.etat === 'manque') { x.etat = 'fini'; x.manque = true; x.texte = 'Appel manqué'; } else A = null; dessiner(); } O.rafraichir(); }
       const y = L.filter(z => !refuses.has(z.id)).pop();
       if (y && (!A || A.etat === 'fini')) { A = entrant(y); sonner('recu'); dessiner(); alerter(A); }
     } catch (e) { if (/Could not find|schema cache|404/i.test(e.message)) dispo = false; } finally { enTour = false; }
@@ -168,7 +184,7 @@
   // ---------- Alertes quand la fenêtre est cachée ----------
   function demanderAlertes() { try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().then(() => O && O.pret()).catch(() => {}); } catch (e) {} }
   async function alerter(x) {
-    try { if (document.visibilityState === 'visible' || !('Notification' in window) || Notification.permission !== 'granted') return;
+    try { if (window.EVN && EVN.abonne()) return; if (document.visibilityState === 'visible' || !('Notification' in window) || Notification.permission !== 'granted') return;
       const titre = '📞 ' + O.nom(x.avec) + ' vous appelle', opt = { body: 'Cliquez pour répondre dans l\'application EVIDENCIA', tag: 'ev-appel', requireInteraction: true, icon: 'icone-192.png' };
       const sw = navigator.serviceWorker && await navigator.serviceWorker.getRegistration().catch(() => null);
       if (A !== x) return;
