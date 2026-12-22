@@ -524,3 +524,11 @@ tr.dpdone td{background:rgba(14,159,110,.05)}tr.dplate td{background:rgba(214,58
 .voc-point{width:10px;height:10px;border-radius:50%;background:#E0393E;animation:voc-clig 1s infinite}@keyframes voc-clig{50%{opacity:.25}}
 .wa-outils button.on{background:#FFE3E3!important}
 .voc-chip{padding:2px 6px 2px 4px}.voc-chip .voc{min-width:200px}
+
+/* 22/12 : main complète sur les sessions */
+.ed-dates{flex-basis:100%;border-top:1px dashed var(--ciel-ligne);margin-top:4px;padding-top:8px;display:grid;gap:8px}
+.ed-l{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-weight:700}.ed-l>span{flex:1 1 200px}.ed-l input{width:auto;margin:0;padding:.4em .6em}
+.doc-l{flex-wrap:wrap}.doc-l .tx{min-width:180px}.doc-l .tx .fic{display:block}.doc-l .tx .fic a{color:var(--gauloise);font-weight:800;word-break:break-word}
+.form-fiche{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin:12px 0}.form-fiche .large{grid-column:1/-1}
+.recap{border:1px solid var(--ciel-ligne);background:var(--ciel-pale);border-radius:12px;padding:10px 14px;margin:10px 0}.recap ul{margin:6px 0 0;padding-left:20px}.recap li{word-break:break-word}
+@media (max-width:640px){.form-fiche{grid-template-columns:1fr}}

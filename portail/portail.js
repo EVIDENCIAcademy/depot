@@ -152,7 +152,7 @@
     const [l, m] = await Promise.all([api('p_lus?select=nid,lu').catch(() => null), api('p_messages?select=id,de,a,sess,tache,texte,cree,tags,conv,repond&order=id.desc&limit=500').catch(() => null), chargerGroupes()]);
     if (l) E.lus = new Map(l.map(x => [x.nid, x.lu]));
     if (m) E.msgs = m;
-    await chargerReac(); await chargerVu(); await chargerPj();
+    await chargerReac(); await chargerVu(); await chargerPj(); await chargerFichiers();
     if (!E.annu) api('p_equipe?select=cle,nom,fonction,tel,photo').then(a => { E.annu = new Map(a.map(x => [x.cle, x])); rafraichirPhotos(); }).catch(() => {});
   }
   async function marquerLu(nids) {
@@ -169,14 +169,29 @@
 
   // ---------- Règles des documents (mêmes étapes que l'écran « Suivi des documents » de l'application) ----------
   // États : ok (fait), part (en cours), todo (à faire maintenant), wait (prévu plus tard), na (non concerné)
-  const DOCS = [['j7', 'E-mail J-7', 'support, feuille de présence, QR'], ['fp', 'Feuille de présence', 'archive signée'], ['ev', 'Évaluations à chaud', 'QR remis aux apprenants'],
-    ['rp', 'Rapport de l\'intervenant', 'lien envoyé le dernier jour'], ['at', 'Attestations', 'remises au partenaire']];
+  const DOCS = [['j7', 'E-mail J-7', 'support, feuille de présence, QR'], ['j2', 'Rappel J-2', 'mêmes documents'], ['fp', 'Feuille de présence', 'archive signée'], ['pl', 'Présence en ligne', 'QR et code du jour'], ['ev', 'Évaluations à chaud', 'QR remis aux apprenants'],
+    ['rp', 'Rapport de l\'intervenant', 'lien envoyé le dernier jour'], ['sp', 'Support de l\'intervenant', 'version finale'], ['at', 'Attestations', 'remises au partenaire']];
   const ICO = { ok: '✓', part: '…', todo: '!', wait: '○', na: '—' };
   const exclue = s => ['Annulée', 'Reportée'].includes(s.data.statut) || /^(DEMO|TEST)/i.test(s.id) || /\bTEST\b/.test(s.data.titre || '') || !s.debut;
   function docs(s) {
     const x = s.data, d = ecart(s.debut), e = ecart(s.fin || s.debut), mba = s.esp === 'mba';
     const ph = d > 0 ? 'avant' : e >= 0 ? 'pendant' : 'apres';
     const R = {}, put = (k, st, txt) => R[k] = { st, txt };
+    const j2le = x.j2env || (x.envx && x.envx.j2 && String(x.envx.j2.le).slice(0, 10)) || '';
+    if (mba) put('j2', 'na', 'Non concerné (MBA)');
+    else if (j2le) put('j2', 'ok', 'Rappel envoyé le ' + dCourt(j2le));
+    else if (ph !== 'avant') put('j2', 'na', 'Pas de rappel J-2 envoyé');
+    else if (x.j7env && Math.round((new Date(s.debut) - new Date(x.j7env)) / 864e5) < 3) put('j2', 'na', 'Pas de rappel : l\'e-mail J-7 est parti moins de 3 jours avant');
+    else if (d <= 1 && x.envx) put('j2', 'todo', 'Rappel J-2 à envoyer');
+    else put('j2', 'wait', 'Envoi automatique, 48 h avant la session');
+    if (ph === 'avant') put('pl', 'wait', 'S\'ouvre chaque jour de la session (QR et code du jour)');
+    else if (ph === 'pendant') put('pl', 'part', 'Ouverte pendant la session · signatures dans « Résultats de la session »');
+    else put('pl', 'na', 'Voir « Résultats de la session »');
+    if (mba || x.form === 'N/A') put('sp', 'na', 'Non concerné');
+    else if (x.suprecu) put('sp', 'ok', 'Support reçu le ' + dCourt(x.suprecu));
+    else if (ph !== 'apres') put('sp', 'wait', 'Demandé à l\'intervenant à la fin de la session');
+    else if (x.spenv) put('sp', 'part', 'Rappel envoyé le ' + dCourt(x.spenv) + ' · support attendu');
+    else put('sp', e < -2 ? 'todo' : 'part', 'Support attendu (48 h après la fin)');
     if (mba) put('j7', 'na', 'Non concerné (MBA)');
     else if (x.j7env) put('j7', 'ok', 'Envoyé à l\'intervenant le ' + dCourt(x.j7env));
     else if (x.fpenv || x.qrenv) put('j7', 'ok', 'Documents envoyés séparément');
@@ -257,7 +272,7 @@
     for (const t of mesTaches()) if (t.data.cree) N.push({ nid: 'tache:' + t.id, le: t.data.cree, pic: '✓', titre: 'Nouvelle tâche confiée par ' + nomDe(t.data.parM || 'direction'), sous: t.data.titre || '', go: () => aller('taches'),
       reagir: !t.data.recu && !E.retours.some(r => r.cible === t.id && r.type === 'tache_recu') && !estFini(t) ? ['👍 Bien reçue', async () => { await envoyerRetour('tache_recu', t.id, ''); }] : null });
     for (const r of E.retours) if (r.traite) N.push({ nid: 'ret:' + r.id, le: r.traite, pic: /refus/i.test(r.resultat || '') ? '✕' : '⟳', titre: /refus/i.test(r.resultat || '') ? 'Votre mise à jour n\'a pas été intégrée' : 'Votre mise à jour est intégrée dans l\'application',
-      sous: (LIB_RET[r.type] || r.type) + (r.type === 'etape' || r.type === 'renvoi' ? '' : r.texte ? ' · ' + r.texte : '') + (r.resultat ? ' · ' + r.resultat : ''), go: () => r.type.startsWith('tache_') ? aller('taches') : ficheSession(r.cible) });
+      sous: (LIB_RET[r.type] || r.type) + (['etape', 'renvoi', 'doc', 'champ'].includes(r.type) ? (x => x && x.data ? ' · ' + (x.data.client || '') + ' · ' + (x.data.titre || '') : '')(sessionDe(r.cible)) : r.texte ? ' · ' + r.texte : '') + (r.resultat ? ' · ' + r.resultat : ''), go: () => r.type.startsWith('tache_') ? aller('taches') : ficheSession(r.cible) });
     for (const m of E.msgs) if (!estMoi(m.de)) { const s = m.sess && sessionDe(m.sess), tag = (m.tags || []).some(estMoi), g = m.conv && groupeDe(m.conv);
       N.push({ nid: 'msg:' + m.id, le: m.cree, pic: tag ? '🏷' : '💬', titre: tag ? nomComplet(m.de) + ' vous a tagué' + (g ? ' dans « ' + g.nom + ' »' : m.a === 'tous' ? ' dans un message à l\'équipe' : '') : 'Message de ' + nomComplet(m.de) + (g ? ' dans « ' + g.nom + ' »' : m.a === 'tous' ? ' à l\'équipe' : estMoi(m.a) ? ' (privé)' : ' à ' + nomComplet(m.a)), sous: (s ? (s.data.client || '') + ' · ' : '') + apercu(m.texte).slice(0, 140),
         go: () => { (E.wa || (E.wa = { q: '', mode: '' })).k = cleConv(m); aller('messages'); }, reagir: ['↩ Répondre', () => repondre(m)] }); }
@@ -271,7 +286,7 @@
   }
   // Alertes de documents selon le poste (Loudmila : rapports et évaluations ; les autres : tout)
   const FOCUS = { loudmila: ['rp', 'ev'] };
-  const LIB_RET = { tache_cours: 'Tâche commencée', tache_fait: 'Tâche achevée', tache_bloq: 'Tâche bloquée', tache_note: 'Note sur une tâche', tache_recu: 'Tâche bien reçue', remarque: 'Remarque de session', etape: 'Action de session cochée', doc: 'Document marqué envoyé ou reçu', renvoi: 'Renvoi à l\'intervenant' };
+  const LIB_RET = { tache_cours: 'Tâche commencée', tache_fait: 'Tâche achevée', tache_bloq: 'Tâche bloquée', tache_note: 'Note sur une tâche', tache_recu: 'Tâche bien reçue', remarque: 'Remarque de session', champ: 'Modification de la fiche session', etape: 'Action de session cochée', doc: 'Document marqué envoyé ou reçu', renvoi: 'Renvoi à l\'intervenant' };
 
   // ---------- Écrans et navigation ----------
   function afficherConnexion(msg) {
@@ -296,8 +311,8 @@
     vider(es).append(h('span', { class: 'nuage' }, '☁'), h('div', { class: 'es-txt' }, h('b', {}, s ? (frais ? 'À jour' : 'Données anciennes') : 'En attente'), h('small', {}, s ? ilYa(s) : 'première synchronisation')), h('span', { class: 'es-fl' }, '▾'));
     es.onclick = () => { const c = vider($('p-corps'));
       ajout(c, h('h2', {}, '☁ Synchronisation avec l\'application'), h('dl', { class: 'champs' },
-        [['Dernière mise à jour', s ? dateFr(s, true) + ' (' + ilYa(s) + ')' : 'en attente'], ['Fréquence', 'toutes les heures, du dimanche au jeudi, de 8 h 17 à 18 h 17 (heure d\'Alger)'],
-         ['Ce qui descend', 'sessions, planning, documents et envois, tâches, logistique, répertoire'], ['Ce qui remonte', 'tâches (bien reçue, commencée, achevée, bloquée, note), actions de session cochées, documents marqués envoyés ou reçus, rapport transmis au client, renvois aux intervenants et remarques : intégrés à la synchronisation suivante'], ['Messagerie et notifications', 'en direct, sans attendre la synchronisation'],
+        [['Dernière mise à jour', s ? dateFr(s, true) + ' (' + ilYa(s) + ')' : 'en attente'], ['Fréquence', 'chaque minute quand l\'application de la direction est ouverte ; sinon toutes les heures, du dimanche au jeudi, de 8 h 17 à 18 h 17 (heure d\'Alger)'],
+         ['Ce qui descend', 'sessions, planning, documents et envois, tâches, logistique, répertoire'], ['Ce qui remonte', 'tâches (bien reçue, commencée, achevée, bloquée, note), actions de session cochées, documents marqués envoyés ou reçus, modifications de la fiche, supports et scans, rapport transmis au client, renvois aux intervenants et remarques : intégrés à la synchronisation suivante'], ['Messagerie et notifications', 'en direct, sans attendre la synchronisation'],
          ['Envois automatiques', 'faits par l\'application chaque matin : e-mail J-7, rappel J-2, feuille de présence, QR d\'évaluation, lien du rapport le dernier jour'],
          ['Rapports et évaluations', 'lus en direct dès qu\'un intervenant ou un apprenant répond']].map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
         h('button', { class: 'btn btn-plein', onclick: async () => { try { await charger(); fermerPanneau(); aller(E.vue, !E.pile.length); toast('Données rechargées.'); } catch (e) { toast('Échec : ' + e.message); } } }, '⟳ Recharger maintenant'));
@@ -455,7 +470,7 @@
   const AVANT = [['bc', 'BC reçu'], ['form', 'Formateur confirmé'], ['liste', 'Liste apprenants'], ['docs', 'Documents envoyés']];
   const APRES = [['pres', 'Présence & évaluations'], ['rapport', 'Rapport transmis'], ['attest', 'Attestations envoyées'], ['factenv', 'Facture envoyée']];
   const MODES_DOCS = ['Mail', 'Physique', 'Mail + physique', 'FedEx', 'Remis sur place'];
-  const ETAPES_POSTE = { loudmila: ['pres', 'rapport', 'attest'] };
+  /* tri de « Mon planning » seulement */ const ETAPES_POSTE = { loudmila: ['pres', 'rapport', 'attest'] };
   const lireJ = t => { try { return JSON.parse(t || '{}') || {}; } catch (e) { return {}; } };
   function valEtape(s, k) {
     const att = E.retours.filter(r => r.type === 'etape' && r.cible === s.id && !r.traite && lireJ(r.texte).k === k);
@@ -466,7 +481,7 @@
   const etapesManquantes = s => exclue(s) ? 0 : etapesSession(s).filter(([k]) => { const v = valEtape(s, k).v; return v !== 'N/A' && !faitEtape(k, v); }).length;
   function blocEtapes(s) {
     if (exclue(s)) return null;
-    const peut = dansPerim(s), lim = ETAPES_POSTE[E.profil.cle], r = D(s), L = etapesSession(s), manq = etapesManquantes(s);
+    const peut = dansPerim(s), lim = null, r = D(s), L = etapesSession(s), manq = etapesManquantes(s);
     const ligne = ([k, l]) => {
       const { v, attente } = valEtape(s, k), na = v === 'N/A', ok = faitEtape(k, v), autorise = peut && (!lim || lim.includes(k));
       const poser = async (val, b) => {
@@ -492,48 +507,167 @@
   }
 
   // ---------- Renvoi d'un document à l'intervenant (confirmé par le collaborateur, envoyé à la synchronisation suivante) ----------
-  const LIB_RENVOI = { j7: 'l\'e-mail J-7 complet (support, feuille de présence, QR)', fp: 'la feuille de présence', ev: 'le QR code d\'évaluation à chaud', rp: 'le lien du rapport de l\'intervenant' };
-  const DEJA = { j7: 'j7env', fp: 'fpenv', ev: 'qrenv', rp: 'rpenv' };
+  const LIB_RENVOI = { j7: 'l\'e-mail J-7 complet (support, feuille de présence, QR)', j2: 'l\'aimable rappel J-2 (mêmes documents)', pl: 'les QR et codes du jour de la présence en ligne', sp: 'la relance du support final', fp: 'la feuille de présence', ev: 'le QR code d\'évaluation à chaud', rp: 'le lien du rapport de l\'intervenant' };
   const renvoiEnAttente = (s, k) => { const r = E.retours.find(x => x.type === 'renvoi' && x.cible === s.id && !x.traite && lireJ(x.texte).doc === k); if (r) return { le: r.cree, par: 'vous', ici: true };
     const d = (Array.isArray(s.data.renvdem) ? s.data.renvdem : []).find(x => x && x.k === k && !x.fait && !x.bloque); return d ? { le: d.le, par: d.par || '' } : null; };
   const renvoiBloque = (s, k) => (Array.isArray(s.data.renvdem) ? s.data.renvdem : []).filter(x => x && x.k === k && x.bloque && !x.fait).pop() || null;
   const dernierRenvoi = (s, k) => (Array.isArray(s.data.renvois) ? s.data.renvois : []).filter(x => x && x.k === k && x.le).sort((x, y) => String(y.le).localeCompare(String(x.le)))[0] || null;
-  const TXT_RENVOI = 'Votre confirmation remonte à la synchronisation suivante (toutes les heures, du dimanche au jeudi). L\'application de la direction fait alors le contrôle qualité et envoie l\'e-mail depuis hkeddari@evidencia.dz, avec les copies habituelles, exactement comme un renvoi demandé dans l\'application.';
-  // v12 : marquer un document « envoyé » ou « reçu » à la main (même champ que l'appli : j7env, fprecu, qrenv, rprecu…)
-  const MARQ = { j7: ['j7env', 'Marquer envoyé', 'E-mail J-7 envoyé'], fp: ['fprecu', 'Marquer la feuille signée reçue', 'Feuille de présence signée reçue'], ev: ['qrenv', 'Marquer le QR envoyé', 'QR d\'évaluation envoyé'], rp: ['rprecu', 'Marquer le rapport reçu', 'Rapport de l\'intervenant reçu'] };
-  const DOC_POSTE = { loudmila: ['fprecu', 'rprecu', 'qrenv', 'rpenv'] };
+  const TXT_RENVOI = 'Votre confirmation est transmise à l\'application de la direction : elle part dans la minute si celle-ci est ouverte, sinon à sa prochaine ouverture. L\'application fait alors le contrôle qualité et envoie l\'e-mail depuis hkeddari@evidencia.dz, avec les copies habituelles, exactement comme un renvoi demandé dans l\'application.';
+  // ---------- Main complète (22/12) : dates corrigibles, tous les renvois, fiche modifiable, support et scan déposés par l'équipe ----------
+  const DEJA = { j7: 'j7env', j2: 'j2env', fp: 'fpenv', ev: 'qrenv', rp: 'rpenv', sp: 'spenv' };
+  const ENVX_K = { j7: 'j7', j2: 'j2', fp: 'fp', ev: 'qr', rp: 'rp', sp: 'sp' };
+  const LIB_MARQ = { j7env: 'E-mail J-7 envoyé', j2env: 'Rappel J-2 envoyé', fpenv: 'Feuille de présence envoyée', fprecu: 'Feuille de présence signée reçue', qrenv: 'QR d\'évaluation envoyé', rpenv: 'Lien du rapport envoyé', rprecu: 'Rapport de l\'intervenant reçu', spenv: 'Relance du support envoyée', suprecu: 'Support de l\'intervenant reçu' };
+  const DOC_MARQ = { j7: ['j7env'], j2: ['j2env'], fp: ['fprecu', 'fpenv'], ev: ['qrenv'], rp: ['rprecu', 'rpenv'], sp: ['suprecu', 'spenv'] }; // le premier est le bouton direct
+  const BTN_MARQ = { j7env: 'Marquer envoyé', j2env: 'Marquer envoyé', fprecu: 'Marquer la feuille signée reçue', qrenv: 'Marquer le QR envoyé', rprecu: 'Marquer le rapport reçu', suprecu: 'Marquer le support reçu' };
+  const MBA_DOCS = ['fp', 'pl']; // MBA Corporate : feuille papier et présence en ligne, comme dans l'application de la direction
+  // Date du dernier envoi connu : champ de la fiche, sinon journal des envois automatiques
+  const dejaEnvoye = (s, k) => { const v = s.data.envx && ENVX_K[k] && s.data.envx[ENVX_K[k]], r = dernierRenvoi(s, k), L = [s.data[DEJA[k]], v && v.le, r && r.le].filter(Boolean).map(x => String(x).slice(0, 10)).sort(); return L.pop() || ''; };
+  const peutRenvoyer = (s, k) => dansPerim(s) && !exclue(s) && !!LIB_RENVOI[k] && (s.esp !== 'mba' || MBA_DOCS.includes(k)) && !(['j7', 'j2'].includes(k) && D(s).ph === 'apres');
   const docEnAttente = (s, champ) => E.retours.find(x => x.type === 'doc' && x.cible === s.id && !x.traite && lireJ(x.texte).k === champ) || null;
-  const peutMarquer = (s, champ) => dansPerim(s) && s.esp !== 'mba' && (!DOC_POSTE[E.profil.cle] || DOC_POSTE[E.profil.cle].includes(champ));
+  const peutMarquer = (s, champ) => dansPerim(s) && (s.esp !== 'mba' || ['fpenv', 'fprecu'].includes(champ));
+  const valMarq = (s, champ) => { const a = docEnAttente(s, champ); return a ? { v: lireJ(a.texte).v || '', att: true } : { v: s.data[champ] || '', att: false }; };
+  const rafraichir = s => { lateral(); if (!$('voile').hidden) ficheSession(s.id); else aller(E.vue, !E.pile.length); };
+  async function marquer(s, champ, val, b) {
+    if (b) b.disabled = true;
+    try { await envoyerRetour('doc', s.id, JSON.stringify({ k: champ, v: val })); toast('C\'est noté : « ' + LIB_MARQ[champ] + ' » ' + (val ? 'le ' + dateFr(val, true) : 'annulé') + '. L\'application sera mise à jour à la synchronisation (une minute si elle est ouverte).'); rafraichir(s); return true; }
+    catch (e) { toast('Échec : ' + e.message); if (b) b.disabled = false; return false; }
+  }
   function boutonMarquer(s, k) {
-    const m = MARQ[k]; if (!m || !peutMarquer(s, m[0])) return null;
-    const att = docEnAttente(s, m[0]), v = att ? lireJ(att.texte).v : s.data[m[0]];
-    if (att) return h('small', { class: 'att' }, '⟳ ' + (v ? m[2] + ' (' + dateFr(v) + ')' : 'annulation') + ' · en attente de synchronisation');
-    const go = async (val, b) => { b.disabled = true;
-      try { await envoyerRetour('doc', s.id, JSON.stringify({ k: m[0], v: val })); toast('C\'est noté : « ' + m[2] + ' » ' + (val ? 'le ' + dateFr(val, true) : 'annulé') + '. L\'application sera mise à jour à la synchronisation (une minute si elle est ouverte).'); lateral(); if (!$('voile').hidden) ficheSession(s.id); else aller(E.vue, !E.pile.length); }
-      catch (e) { toast('Échec : ' + e.message); b.disabled = false; } };
-    const conf = (lib, val) => h('button', { class: 'btn btn-petit' + (val ? ' btn-plein' : ''), onclick: e => { e.stopPropagation(); const b = e.currentTarget; if (b.dataset.ok) return go(val, b); b.dataset.ok = '1'; b.textContent = val ? 'Confirmer : ' + m[2].toLowerCase() + ' aujourd\'hui ?' : (k === 'rp' || k === 'fp' ? 'Confirmer : pas encore reçu ?' : 'Confirmer : pas encore envoyé ?'); } }, lib);
-    return v ? conf('Annuler', '') : conf('✓ ' + m[1], auj());
+    const champ = (DOC_MARQ[k] || [])[0]; if (!champ || !peutMarquer(s, champ)) return null;
+    const { v, att } = valMarq(s, champ), recu = /recu$/.test(champ);
+    if (att) return h('small', { class: 'att' }, '⟳ ' + (v ? LIB_MARQ[champ] + ' (' + dateFr(v) + ')' : 'annulation') + ' · en attente de synchronisation');
+    const conf = (lib, val) => h('button', { class: 'btn btn-petit' + (val ? ' btn-plein' : ''), onclick: e => { e.stopPropagation(); const b = e.currentTarget; if (b.dataset.ok) return marquer(s, champ, val, b); b.dataset.ok = '1'; b.textContent = val ? 'Confirmer : ' + LIB_MARQ[champ].toLowerCase() + ' aujourd\'hui ?' : recu ? 'Confirmer : pas encore reçu ?' : 'Confirmer : pas encore envoyé ?'; } }, lib);
+    return v ? conf('Annuler', '') : conf('✓ ' + BTN_MARQ[champ], auj());
+  }
+  // « Dates » : choisir une autre date que le jour même, ou corriger une date déjà notée
+  function editeurDates(s, k) {
+    return h('div', { class: 'ed-dates' }, (DOC_MARQ[k] || []).filter(c => peutMarquer(s, c)).map(c => {
+      const { v, att } = valMarq(s, c), i = h('input', { type: 'date', value: v, max: auj(), min: '2026-01-01', 'aria-label': LIB_MARQ[c] });
+      return h('div', { class: 'ed-l' }, h('span', {}, LIB_MARQ[c], att ? h('small', { class: 'att' }, ' ⟳ en attente') : null), i,
+        h('button', { class: 'btn btn-petit btn-plein', onclick: e => { if (!i.value) return toast('Choisissez d\'abord une date.'); if (i.value > auj()) return toast('La date ne peut pas être dans le futur.'); if (i.value === v) return toast('Cette date est déjà enregistrée.'); marquer(s, c, i.value, e.currentTarget); } }, 'Enregistrer'),
+        v ? h('button', { class: 'btn btn-petit', onclick: e => { const b = e.currentTarget; if (b.dataset.ok) return marquer(s, c, '', b); b.dataset.ok = '1'; b.textContent = 'Confirmer ?'; } }, 'Effacer la date') : null);
+    }));
+  }
+
+  // --- Fichiers déposés par l'équipe : support complété par l'intervenant, scan de la feuille signée
+  const GENRE = { sp: 'support', fp: 'feuille' }, F_MAX = 8 * 1024 * 1024;
+  async function chargerFichiers() { try { E.fich = await api('p_fichiers?select=id,sess,genre,nom,type,taille,cle,cree,traite,resultat&order=id.desc&limit=2000'); } catch (e) { E.fich = null; } }
+  const fichiersDe = (s, k) => (E.fich || []).filter(f => f.sess === s.id && f.genre === GENRE[k]);
+  const lire64 = f => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => ko(new Error('lecture du fichier impossible')); r.readAsDataURL(f); });
+  // Le scan est réduit comme dans l'application de la direction (photo 1 600 px, PDF 700 Ko au plus)
+  async function preparerFichier(genre, f) {
+    if (genre === 'support') {
+      if (!/\.(pptx|ppt|pdf)$/i.test(f.name)) throw new Error('format accepté : PowerPoint (.pptx, .ppt) ou PDF');
+      if (f.size > F_MAX) throw new Error('fichier trop lourd (8 Mo maximum) : enregistrez-le en PDF ou compressez les images');
+      return { nom: f.name.slice(-200), type: f.type || 'application/octet-stream', taille: f.size, data: await lire64(f) };
+    }
+    if (f.type === 'application/pdf') { if (f.size > 700000) throw new Error('PDF trop lourd (700 Ko maximum) : prenez plutôt une photo'); return { nom: f.name.slice(-200), type: f.type, taille: f.size, data: await lire64(f) }; }
+    if (!/^image\//.test(f.type)) throw new Error('format accepté : photo (JPG, PNG) ou PDF');
+    const u = await lire64(f), im = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(new Error('photo illisible : enregistrez-la en JPG')); i.src = u; });
+    const z = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * z); c.height = Math.round(im.height * z);
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+    let q = .72, d = c.toDataURL('image/jpeg', q); while (d.length > 900000 && q > .3) { q -= .12; d = c.toDataURL('image/jpeg', q); }
+    return { nom: f.name.replace(/\.[^.]+$/, '').slice(-180) + '.jpg', type: 'image/jpeg', taille: Math.round((d.length - 23) * .75), data: d };
+  }
+  function boutonDeposer(s, k) {
+    if (!GENRE[k] || !E.fich || !dansPerim(s) || (s.esp === 'mba' && k !== 'fp')) return null;
+    const i = h('input', { type: 'file', accept: k === 'sp' ? '.pptx,.ppt,.pdf' : 'image/*,application/pdf', hidden: true }), lib = k === 'sp' ? '📎 Déposer le support' : '📎 Joindre le scan ou la photo';
+    const b = h('button', { class: 'btn btn-petit', onclick: () => i.click() }, lib);
+    i.addEventListener('change', async () => {
+      const f = i.files && i.files[0]; if (!f) return; b.disabled = true; b.textContent = '⏳ Dépôt en cours…';
+      try {
+        const p = await preparerFichier(GENRE[k], f), champ = DOC_MARQ[k][0];
+        await api('p_fichiers', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(Object.assign({ sess: s.id, genre: GENRE[k], cle: E.profil.cle }, p)) });
+        await chargerFichiers();
+        let note = true; if (!valMarq(s, champ).v) try { await envoyerRetour('doc', s.id, JSON.stringify({ k: champ, v: auj() })); } catch (e) { note = false; }
+        toast(note ? '📎 « ' + p.nom + ' » déposé, document marqué reçu.' : '📎 « ' + p.nom + ' » est déposé, mais pas encore marqué reçu : cliquez sur « ' + BTN_MARQ[champ] + ' ».'); rafraichir(s);
+      } catch (e) { toast('Dépôt impossible : ' + e.message); b.disabled = false; b.textContent = lib; }
+    });
+    return [b, i];
+  }
+  const listeFichiers = (s, k) => fichiersDe(s, k).slice(0, 5).map(f => h('small', { class: 'fic' }, '📎 ', h('a', { href: '#', onclick: async e => { e.preventDefault(); e.stopPropagation();
+    try { const [x] = await api('p_fichiers?select=data&id=eq.' + f.id), d = x.data, bin = atob(d.slice(d.indexOf(',') + 1)), u8 = new Uint8Array(bin.length); for (let j = 0; j < bin.length; j++) u8[j] = bin.charCodeAt(j);
+      const url = URL.createObjectURL(new Blob([u8], { type: f.type })), a = h('a', { href: url, download: f.nom }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); }
+    catch (er) { toast('Téléchargement impossible : ' + er.message); } } }, f.nom), ' · déposé le ' + dateFr(f.cree, true) + ' par ' + nomDe(f.cle) + (f.traite ? /^refus/.test(f.resultat || '') ? ' · ⚠ ' + f.resultat : ' · rangé dans l\'application' : ' · sera rangé dans l\'application dès qu\'elle est ouverte')));
+
+  // --- Modifier la fiche de la session (hors client, portefeuille et facturation)
+  const OUI = ['', 'Oui', 'Non', 'N/A'];
+  const CHAMPS_MOD = [['titre', 'Formation', 'text', 300], ['parcours', 'Parcours / module / groupe', 'text', 300], ['formateur', 'Intervenant', 'interv', 120], ['lieu', 'Lieu', 'text', 300], ['debut', 'Début', 'date'], ['fin', 'Fin', 'date'], ['nbapp', 'Nombre d\'apprenants', 'number'],
+    ['statut', 'Statut', 'statut'], ['prep', 'Documents préparés', 'oui'], ['logist', 'Logistique validée', 'oui'], ['rapred', 'Rapport post-formation rédigé', 'oui'], ['daterap', 'Date d\'envoi du rapport au client', 'date'],
+    ['attdeb', 'N° de la 1re attestation', 'text', 20], ['attfin', 'N° de la dernière attestation', 'text', 20], ['dateatt', 'Date d\'envoi des attestations', 'date'], ['obs', 'Observations', 'long', 5000]];
+  const LIB_CHAMP = Object.fromEntries(CHAMPS_MOD.map(x => [x[0], x[1]]));
+  const ST_MAIN = ['À programmer', 'Reportée', 'Annulée', 'Clôturée'];
+  const champsEnAttente = s => E.retours.filter(r => r.type === 'champ' && r.cible === s.id && !r.traite).map(r => lireJ(r.texte).m || {});
+  const numAtt = x => { const m = /^\s*(\d{4})\s*[|\/-]\s*(\d{1,6})\s*$/.exec(x || ''); return m ? [+m[1], +m[2]] : null; };
+  function controleFiche(f) { // mêmes contrôles que l'application de la direction
+    const dOk = x => !x || (/^\d{4}-\d{2}-\d{2}$/.test(x) && x >= '2020-01-01' && x <= '2035-12-31');
+    if (!f.titre) return 'L\'intitulé de la formation est obligatoire.';
+    if (['debut', 'fin', 'daterap', 'dateatt'].some(k => !dOk(f[k]))) return 'Une date n\'est pas valide (entre 2020 et 2035).';
+    if (!f.debut) return 'Indiquez la date de début.';
+    if (f.fin && f.fin < f.debut) return 'La date de fin est avant la date de début.';
+    if (f.nbapp && !/^\d{1,3}$/.test(f.nbapp)) return 'Le nombre d\'apprenants doit être compris entre 0 et 999.';
+    const a = numAtt(f.attdeb), b = numAtt(f.attfin);
+    if ((f.attdeb && !a) || (f.attfin && !b)) return 'Numéro d\'attestation non valide (format 2026|408).';
+    if (a && b && (a[0] !== b[0] || b[1] < a[1])) return 'La dernière attestation doit suivre la première, la même année.';
+    return '';
+  }
+  async function modifierFiche(id) {
+    const s = sessionDe(id); if (!s || !dansPerim(s)) return; const d = Object.assign({}, s.data, ...champsEnAttente(s).reverse()), c = vider($('p-corps')), I = {};
+    if (!E.rep) { try { E.rep = await api('p_repertoire?select=id,cat,data'); } catch (e) { E.rep = []; } }
+    const manuel = ST_MAIN.includes(d.statut), avant = k => k === 'statut' ? (manuel ? d.statut : '__auto') : String(d[k] == null ? '' : d[k]).trim();
+    const lib = (k, v) => k === 'statut' ? (v === '__auto' ? 'automatique selon les dates' : v) : /^\d{4}-\d\d-\d\d$/.test(v) ? dateFr(v, true) : v || 'vide';
+    const champ = ([k, l, ty, mx]) => { const v = avant(k); let e;
+      if (ty === 'long') { e = h('textarea', { maxlength: mx, rows: '4' }); e.value = v; }
+      else if (ty === 'oui' || ty === 'statut') { e = h('select', {}, (ty === 'oui' ? OUI.map(x => [x, x || 'Non renseigné']) : [['__auto', 'Automatique (selon les dates)'], ...ST_MAIN.map(x => [x, x])]).map(([x, t]) => h('option', { value: x }, t))); e.value = v; }
+      else { e = h('input', { type: ty === 'interv' ? 'text' : ty, maxlength: mx, list: ty === 'interv' ? 'l-interv' : null, min: ty === 'number' ? '0' : null, max: ty === 'number' ? '999' : null }); e.value = v; }
+      I[k] = e; e.dataset.champ = k; return h('label', { class: ['titre', 'lieu', 'obs', 'parcours'].includes(k) ? 'large' : null }, l, e); };
+    const msg = h('p', { class: 'msg' }), recap = h('div', {}), b = h('button', { class: 'btn btn-plein' }, 'Vérifier les modifications');
+    const lire = () => Object.fromEntries(CHAMPS_MOD.map(([k]) => [k, I[k].value.trim()]));
+    const diff = f => CHAMPS_MOD.map(x => x[0]).filter(k => f[k] !== avant(k));
+    const raz = () => { delete b.dataset.ok; b.textContent = 'Vérifier les modifications'; vider(recap); msg.textContent = ''; };
+    b.addEventListener('click', async () => {
+      const f = lire(), K = diff(f), er = controleFiche(f); vider(recap); msg.textContent = '';
+      if (er) { delete b.dataset.ok; msg.textContent = er; return; } if (!K.length) { msg.textContent = 'Aucune modification.'; return; }
+      if (!b.dataset.ok) { b.dataset.ok = '1'; b.textContent = 'Confirmer et enregistrer';
+        const connu = !f.formateur || (E.rep || []).some(x => x.cat === 'intervenant' && nrm(x.data.nom) === nrm(f.formateur));
+        ajout(recap, h('div', { class: 'recap' }, h('b', {}, K.length + (K.length > 1 ? ' modifications à confirmer' : ' modification à confirmer')), h('ul', {}, K.map(k => h('li', {}, LIB_CHAMP[k] + ' : ' + lib(k, avant(k)).slice(0, 160) + ' → ', h('b', {}, lib(k, f[k]).slice(0, 160))))),
+          K.includes('formateur') && !connu ? h('p', { class: 'chapo' }, '⚠ Cet intervenant n\'est pas au Répertoire : les envois seront bloqués tant que sa fiche n\'existe pas.') : null,
+          K.some(k => ['debut', 'fin', 'formateur', 'lieu'].includes(k)) && dejaEnvoye(s, 'j7') ? h('p', { class: 'chapo' }, '⚠ Le dossier J-7 est déjà parti le ' + dateFr(dejaEnvoye(s, 'j7'), true) + ' : après l\'enregistrement, renvoyez-le depuis la fiche.') : null,
+          K.some(k => ['debut', 'fin'].includes(k)) ? h('p', { class: 'chapo' }, 'Pensez aussi à corriger l\'événement dans Google Agenda.') : null)); recap.scrollIntoView({ block: 'nearest' }); return; }
+      b.disabled = true;
+      try { const m = {}, a = {}; for (const k of K) { m[k] = f[k]; a[k] = avant(k); }
+        await envoyerRetour('champ', s.id, JSON.stringify({ m, a })); toast('Modifications enregistrées. L\'application sera mise à jour à la synchronisation (une minute si elle est ouverte).'); ficheSession(id); lateral(); }
+      catch (e) { msg.textContent = 'Échec : ' + e.message; b.disabled = false; }
+    });
+    ajout(c, h('h2', {}, '✏️ Modifier la session'), h('p', { class: 'chapo' }, [d.client, d.titre || s.id, periode(s)].filter(Boolean).join(' · ')),
+      h('datalist', { id: 'l-interv' }, (E.rep || []).filter(x => x.cat === 'intervenant').map(x => h('option', { value: x.data.nom }))),
+      h('div', { class: 'form-fiche', oninput: raz, onchange: raz }, CHAMPS_MOD.map(champ)), recap, msg,
+      h('div', { class: 'puces' }, b, h('button', { class: 'btn', onclick: () => ficheSession(id) }, 'Annuler')),
+      h('p', { class: 'chapo' }, 'Chaque modification est inscrite dans l\'historique avec votre nom et l\'ancienne valeur. Le client, le portefeuille et la facturation restent gérés par la direction.'));
+    ouvrirPanneau();
   }
   async function renvoyer(s, k) {
     const c = vider($('p-corps')), d = s.data;
     ajout(c, h('p', { class: 'vide' }, 'Vérification de l\'intervenant…')); ouvrirPanneau();
     if (!E.rep) { try { E.rep = await api('p_repertoire?select=id,cat,data'); } catch (e) { E.rep = []; } }
     const it = E.rep.filter(x => x.cat === 'intervenant' && d.formateur && nrm(x.data.nom) === nrm(d.formateur));
-    const mail = it.length === 1 ? (it[0].data.email || '') : '', deja = d[DEJA[k]], att = renvoiEnAttente(s, k);
+    const mail = it.length === 1 ? (it[0].data.email || '') : '', deja = dejaEnvoye(s, k), att = renvoiEnAttente(s, k), futur = D(s).R[k] && D(s).R[k].st === 'wait';
+    const auto = !futur ? '' : ['j7', 'j2', 'rp'].includes(k) ? 'Cet e-mail est prévu en automatique. Si vous l\'envoyez maintenant, l\'envoi automatique ne partira pas une seconde fois.' : ['fp', 'ev'].includes(k) ? 'Ce document est aussi compris dans le dossier J-7 automatique, qui partira quand même à sa date.' : '';
     const cb = h('input', { type: 'checkbox' }), msg = h('p', { class: 'msg' });
     const b = h('button', { class: 'btn btn-plein', disabled: !d.formateur, onclick: async () => {
       if (!cb.checked) { msg.textContent = 'Cochez d\'abord la vérification ci-dessus.'; return; }
       b.disabled = true;
-      try { await envoyerRetour('renvoi', s.id, JSON.stringify({ doc: k, a: d.formateur || '', email: mail })); fermerPanneau(); toast('Renvoi confirmé. Il est transmis à l\'application à la prochaine synchronisation, puis envoyé après le contrôle qualité.'); aller(E.vue, !E.pile.length); }
+      try { await envoyerRetour('renvoi', s.id, JSON.stringify({ doc: k, a: d.formateur || '', email: mail })); fermerPanneau(); toast('Envoi confirmé. L\'application de la direction l\'envoie après le contrôle qualité, dès qu\'elle est ouverte.'); aller(E.vue, !E.pile.length); }
       catch (e) { msg.textContent = 'Échec : ' + e.message; b.disabled = false; }
     } }, deja ? 'Oui, renvoyer à nouveau' : 'Oui, envoyer');
     vider(c);
-    ajout(c, h('h2', {}, '↻ Renvoyer à l\'intervenant'), h('p', { class: 'chapo' }, [d.client, d.titre || s.id, periode(s)].filter(Boolean).join(' · ')),
+    ajout(c, h('h2', {}, (deja ? '↻ Renvoyer' : '✉ Envoyer') + ' à l\'intervenant'), h('p', { class: 'chapo' }, [d.client, d.titre || s.id, periode(s)].filter(Boolean).join(' · ')),
       h('dl', { class: 'champs' }, [['Document', LIB_RENVOI[k]], ['Intervenant', d.formateur || '— non renseigné dans l\'application'],
         ['Adresse e-mail', mail || (it.length > 1 ? 'plusieurs fiches au Répertoire : le contrôle qualité choisira' : 'introuvable au Répertoire : l\'envoi sera bloqué par le contrôle qualité')],
         ['Déjà envoyé', deja ? 'oui, le ' + dateFr(deja, true) : 'non']].map(([x, y]) => [h('dt', {}, x), h('dd', {}, y)])),
       deja ? h('div', { class: 'alerte orange' }, h('span', { class: 'pic' }, '⚠'), h('div', { class: 'txt' }, h('b', {}, 'Déjà envoyé le ' + dateFr(deja, true) + '.'), h('small', {}, 'Voulez-vous renvoyer à nouveau ?'))) : null,
       att ? h('div', { class: 'alerte orange' }, h('span', { class: 'pic' }, '⟳'), h('div', { class: 'txt' }, h('b', {}, 'Un renvoi est déjà demandé'), h('small', {}, 'le ' + dateFr(att.le, true) + (att.par ? ' par ' + att.par : '') + ' : il est en cours de traitement.'))) : null,
+      auto ? h('div', { class: 'alerte bleu' }, h('span', { class: 'pic' }, 'ⓘ'), h('div', { class: 'txt' }, h('small', {}, auto))) : null,
       h('label', { class: 'case-v' }, cb, h('span', {}, 'J\'ai vérifié l\'intervenant, son adresse e-mail et la session : ce n\'est pas une erreur de frappe.')),
       h('p', { class: 'chapo' }, TXT_RENVOI),
       b, msg);
@@ -547,23 +681,28 @@
         h('button', { class: 'btn btn-petit', onclick: () => { E.fil = { a: 'tous', sess: s.id }; fermerPanneau(); aller('messages'); } }, '💬 Écrire à l\'équipe sur cette session')));
     if (!peut) ajout(c, h('div', { class: 'alerte bleu' }, h('span', { class: 'pic' }, '👁'), h('div', { class: 'txt' }, h('b', {}, 'Consultation : session ' + (s.pf ? 'du portefeuille de ' + s.pf : 'hors de votre portefeuille')), h('small', {}, 'Vous voyez tout (documents, rapports, évaluations, présence) pour assurer la continuité. Les cases et les renvois restent au chargé de compte ; en cas d\'absence, la direction vous confie la session par une tâche.'))));
     ajout(c, blocEtapes(s));
-    const renv = ['j7', 'fp', 'ev', 'rp'];
     ajout(c, h('h3', { style: { marginTop: '18px' } }, '📨 Documents et envois', h('span', { class: 'nb' }, r.faits + '/' + r.total)),
-      h('div', { class: 'doc-lignes' }, DOCS.filter(([k]) => r.R[k].st !== 'na').map(([k, lib]) => { const att = renvoiEnAttente(s, k);
-        return h('div', { class: 'doc-l ' + r.R[k].st },
+      h('div', { class: 'doc-lignes' }, DOCS.filter(([k]) => r.R[k].st !== 'na').map(([k, lib]) => { const att = renvoiEnAttente(s, k); let ed = null;
+        const ligne = h('div', { class: 'doc-l ' + r.R[k].st },
           h('span', { class: 'ic ' + r.R[k].st }, ICO[r.R[k].st]), h('div', { class: 'tx' }, h('b', {}, lib), h('small', {}, r.R[k].txt), att ? h('small', { class: 'att' }, '⟳ Renvoi demandé le ' + dateFr(att.le, true) + (att.par ? ' par ' + att.par : '') + (att.ici ? ' · remonte à la prochaine synchronisation' : ' · contrôle qualité puis envoi')) : null,
             !att && renvoiBloque(s, k) ? h('small', { class: 'att' }, '⚠ Renvoi bloqué par le contrôle qualité : ' + renvoiBloque(s, k).bloque) : null,
-            dernierRenvoi(s, k) ? h('small', {}, '↻ Dernier renvoi le ' + dateFr(dernierRenvoi(s, k).le, true) + (dernierRenvoi(s, k).par ? ' (demandé par ' + dernierRenvoi(s, k).par + ')' : '')) : null),
+            dernierRenvoi(s, k) ? h('small', {}, '↻ Dernier renvoi le ' + dateFr(dernierRenvoi(s, k).le, true) + (dernierRenvoi(s, k).par ? ' (demandé par ' + dernierRenvoi(s, k).par + ')' : '')) : null,
+            GENRE[k] ? listeFichiers(s, k) : null),
           h('span', { class: 'etat ' + { ok: 'vert', todo: 'rouge', part: 'bleu', wait: 'gris' }[r.R[k].st] }, { ok: 'Fait', todo: 'À faire', part: 'En cours', wait: 'Prévu' }[r.R[k].st]),
           h('span', { class: 'acts-doc' }, k === 'at' ? null : boutonMarquer(s, k),
-            peut && s.esp !== 'mba' && renv.includes(k) && r.R[k].st !== 'wait' ? h('button', { class: 'btn btn-petit', onclick: () => renvoyer(s, k) }, '↻ ' + (d[DEJA[k]] ? 'Renvoyer' : 'Envoyer')) : null)); })),
-      h('p', { class: 'chapo' }, 'Les envois partent automatiquement de l\'application (adresse de la direction). « Renvoyer » demande votre confirmation, puis suit le même circuit qu\'un renvoi demandé dans l\'application. « Marquer » note un envoi ou une réception faits en dehors (date du jour), comme dans l\'application.'));
+            (DOC_MARQ[k] || []).some(x => peutMarquer(s, x)) ? h('button', { class: 'btn btn-petit', title: 'Choisir une autre date ou corriger une date', onclick: () => { if (ed) { ed.remove(); ed = null; } else ligne.append(ed = editeurDates(s, k)); } }, '📅 Dates') : null,
+            boutonDeposer(s, k),
+            peutRenvoyer(s, k) ? h('button', { class: 'btn btn-petit', onclick: () => renvoyer(s, k) }, dejaEnvoye(s, k) ? '↻ Renvoyer' : k === 'sp' ? '✉ Relancer' : '✉ Envoyer') : null));
+        return ligne; })),
+      h('p', { class: 'chapo' }, 'Les envois partent automatiquement de l\'application (adresse de la direction). « Envoyer » et « Renvoyer » servent en plus, à la main, avec votre confirmation : un document envoyé à la main ne repart pas en double. « Marquer » note un envoi ou une réception faits en dehors ; « Dates » permet de choisir un autre jour ou de corriger.'));
     ajout(c, blocResultats(s));
     const ch = [['Référence', d.ref || s.id], ['Dates', periode(s)], ['Lieu', d.lieu], ['Intervenant', d.formateur], ['Coordinateur', d.coord], ['Parcours', d.parcours], ['Nombre d\'apprenants', d.nbapp],
       ['Chargé(e) de compte', s.pf || (s.esp === 'mba' ? 'MBA Corporate' : 'Hors portefeuille')], ['Statut', d.statut], ['Remise des documents', d.docs], ['Documents préparés', d.prep], ['Logistique validée', d.logist],
       ['Rapport rédigé', d.rapred], ['Date d\'envoi du rapport', d.daterap ? dateFr(d.daterap, true) : ''], ['1re attestation', d.attdeb], ['Dernière attestation', d.attfin], ['Date d\'envoi des attestations', d.dateatt ? dateFr(d.dateatt, true) : ''],
       ['N° devis', d.devis], ['N° BC', d.bcnum], ['N° facture', d.facture], ['Date de facture', d.datefact ? dateFr(d.datefact, true) : ''], ['Réglée', d.regle], ['Observations', d.obs]];
-    ajout(c, h('h3', {}, '📋 Fiche'), h('dl', { class: 'champs' }, ch.filter(x => x[1] != null && x[1] !== '').map(([k, v]) => [h('dt', {}, k), h('dd', {}, String(v))])));
+    const modifs = champsEnAttente(s);
+    ajout(c, h('div', { class: 'bloc-titre' }, h('h3', {}, '📋 Fiche'), peut ? h('button', { class: 'btn btn-petit btn-plein', onclick: () => modifierFiche(id) }, '✏️ Modifier la fiche') : null),
+      modifs.length ? h('p', { class: 'att' }, '⟳ Modification en attente de synchronisation : ' + [...new Set(modifs.flatMap(m => Object.keys(m)))].map(k => LIB_CHAMP[k] || k).join(', ')) : null, h('dl', { class: 'champs' }, ch.filter(x => x[1] != null && x[1] !== '').map(([k, v]) => [h('dt', {}, k), h('dd', {}, String(v))])));
     const taches = E.taches.filter(t => t.data.sess === id);
     if (taches.length) ajout(c, h('h3', {}, '✅ Tâches liées', h('span', { class: 'nb' }, taches.length)), h('div', { class: 'liste' }, taches.map(t => carteTache(t, true))));
     // Échanges de l'équipe sur la session
@@ -914,7 +1053,7 @@
   function vMessages(c) {
     const o = E.wa || (E.wa = { k: 'equipe', q: '', mode: '' }); if (!o.k) o.k = 'equipe';
     if (o.k.startsWith('g:') && !groupeDe(o.k.slice(2))) o.k = 'equipe';
-    { const aLire = E.msgs.filter(m => cleConv(m) === o.k && nonLu(m)).map(m => 'msg:' + m.id); // lus dès l'ouverture de la discussion
+    if (!(window.EVM && EVM.listeSeule())) { const aLire = E.msgs.filter(m => cleConv(m) === o.k && nonLu(m)).map(m => 'msg:' + m.id); // lus dès l'ouverture de la discussion
       if (aLire.length) { api('p_lus', { method: 'POST', headers: { Prefer: 'return=minimal,resolution=ignore-duplicates' }, body: JSON.stringify(aLire.map(nid => ({ nid }))) }).catch(() => {}); const tl = new Date().toISOString(); aLire.forEach(n => E.lus.set(n, tl)); setTimeout(lateral, 0); } }
     marquerVu(o.k);
     const convs = listeConvs();
@@ -1129,7 +1268,7 @@
   const uni = c => c === 'fethi' ? 'direction' : c; // compte partagé : une lecture vaut pour Mme KEDDARI et Dr FERHANE
   async function chargerVu() { try { const min = E.msgs.reduce((x, m) => Math.min(x, +m.id), Infinity); const L = await api('p_vu?select=msg,cle,vu&order=vu.asc&limit=8000' + (isFinite(min) ? '&msg=gte.' + min : '')); const M = new Map(); for (const r of L || []) { if (!M.has(r.msg)) M.set(r.msg, []); M.get(r.msg).push(r); } E.vu = M; } catch (e) { E.vu = E.vu || new Map(); } }
   function marquerVu(k) {
-    if (document.visibilityState !== 'visible' || !E.vu) return;
+    if (document.visibilityState !== 'visible' || !E.vu || (window.EVM && EVM.listeSeule())) return; // téléphone : la liste seule ne vaut pas lecture
     const moi = E.profil.cle, L = E.msgs.filter(m => cleConv(m) === k && !estMoi(m.de) && !(E.vu.get(m.id) || []).some(r => uni(r.cle) === uni(moi)));
     if (!L.length) return; const tl = new Date().toISOString();
     L.forEach(m => { if (!E.vu.has(m.id)) E.vu.set(m.id, []); E.vu.get(m.id).push({ msg: m.id, cle: moi, vu: tl }); });
@@ -1366,14 +1505,13 @@
     ajout(c, bloc('Suggestions d\'amélioration', 'suggestions'), bloc('Formations souhaitées', 'souhaits'), bloc('Commentaires', 'commentaires'),
       h('div', { class: 'puces', style: { marginTop: '14px' } }, h('button', { class: 'btn', onclick: () => pdfEval(sid) }, '⬇ Télécharger en PDF'), h('button', { class: 'btn btn-petit', onclick: () => csvEval(sid) }, '⬇ Excel (CSV)'),
         s ? h('button', { class: 'btn btn-petit', onclick: () => ficheSession(s.id) }, 'Ouvrir la fiche session') : null,
-        s && dansPerim(s) && s.esp !== 'mba' ? h('button', { class: 'btn btn-petit', onclick: () => renvoyer(s, 'ev') }, '↻ Renvoyer le QR à l\'intervenant') : null));
+        s && peutRenvoyer(s, 'ev') ? h('button', { class: 'btn btn-petit', onclick: () => renvoyer(s, 'ev') }, '↻ Renvoyer le QR à l\'intervenant') : null));
     if (s && dansPerim(s)) ajout(c, blocEtapes(s));
     ouvrirPanneau();
   }
   // « Rapport final transmis au client » = étape « rapport » de la session (comme la case de l'appli)
   function boutonTransmis(s) {
     if (!s || !dansPerim(s) || exclue(s)) return null;
-    const lim = ETAPES_POSTE[E.profil.cle]; if (lim && !lim.includes('rapport')) return null;
     const { v, attente } = valEtape(s, 'rapport');
     if (attente) return h('small', { class: 'att' }, '⟳ en attente de synchronisation');
     const go = async (val, b) => { b.disabled = true; try { await envoyerRetour('etape', s.id, JSON.stringify({ k: 'rapport', v: val })); toast(val ? 'C\'est noté : rapport transmis au client.' : 'C\'est noté : rapport remis à faire.'); aller(E.vue, !E.pile.length); } catch (e) { toast('Échec : ' + e.message); b.disabled = false; } };
@@ -1425,7 +1563,7 @@
         ev.length ? ligne('✓', 'ok', 'Évaluations à chaud (questionnaire en ligne)', [st.n + (nbApp ? ' / ' + nbApp : '') + ' réponse' + (st.n > 1 ? 's' : '') + ' · satisfaction ' + st.taux + ' % (' + fr1(st.moy) + ' / 5)'],
             h('button', { class: 'btn btn-petit', onclick: () => ficheEval(id) }, '👁 Voir'), h('button', { class: 'btn btn-petit', onclick: () => pdfEval(id) }, '⬇ PDF'), h('button', { class: 'btn btn-petit', onclick: () => csvEval(id) }, '⬇ Excel'))
           : ligne('○', finie ? 'todo' : 'wait', 'Évaluations à chaud (questionnaire en ligne)', [finie ? 'Aucune réponse en ligne pour cette session.' : 'Les apprenants répondent le dernier jour (QR de l\'évaluation).'],
-            dansPerim(s) && s.esp !== 'mba' ? h('button', { class: 'btn btn-petit', onclick: () => renvoyer(s, 'ev') }, '↻ ' + (d.qrenv ? 'Renvoyer' : 'Envoyer') + ' le QR') : null),
+            peutRenvoyer(s, 'ev') ? h('button', { class: 'btn btn-petit', onclick: () => renvoyer(s, 'ev') }, '↻ ' + (d.qrenv ? 'Renvoyer' : 'Envoyer') + ' le QR') : null),
         zPres));
   }
   async function fichePresence(s) {
@@ -1691,7 +1829,7 @@
   let invite = null;
   const installe = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); invite = e; });
-  addEventListener('appinstalled', () => { invite = null; toast('EVIDENCIA est installée : retrouvez-la dans le Dock et le Launchpad.'); majInstall(); });
+  addEventListener('appinstalled', () => { invite = null; toast('EVIDENCIA est installée : retrouvez son icône parmi vos applications.'); majInstall(); });
   function majInstall() { for (const id of ['b-install', 'b-install-c']) if ($(id)) $(id).hidden = installe(); }
   function aideInstall() {
     const ua = navigator.userAgent, mac = /Macintosh|Mac OS X/.test(ua) && !/iPhone|iPad/.test(ua);
@@ -1776,7 +1914,7 @@
   }, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 22;
+  const VERSION_PORTAIL = 23;
   const occupe = () => { const a = document.activeElement; return !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
