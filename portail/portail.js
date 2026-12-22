@@ -1399,7 +1399,8 @@
     const CW = E.wa.comps || (E.wa.comps = {}), BR = E.wa.brou || (E.wa.brou = {}), repId = E.wa.rep || null; // v29
     if (CW[k] && CW[k].__rep === repId) return CW[k];
     const ta = h('textarea', { maxlength: '2000', rows: '2', placeholder: 'Écrire un message… (Entrée pour envoyer, Maj + Entrée pour aller à la ligne)' }), msg = h('p', { class: 'msg' });
-    ta.value = BR[k] || ''; ta.addEventListener('input', () => { BR[k] = ta.value; });
+    const taille = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, Math.round(innerHeight * (innerWidth < 760 ? 0.3 : 0.42))) + 'px'; }; // v29.1 : la zone grandit avec le texte
+    ta.value = BR[k] || ''; ta.addEventListener('input', () => { BR[k] = ta.value; taille(); }); if (ta.value) requestAnimationFrame(taille);
     const tags = new Set(), peutTaguer = !k.startsWith('p:');
     const candidats = (k === 'equipe' ? DEST() : inf.membres.filter(x => !estMoi(x))).filter(x => EQUIPE[x]);
     const zTags = peutTaguer && candidats.length ? h('div', { class: 'tags-comp' }, h('span', { class: 'tags-lib' }, '🏷'), candidats.map(x => { const bt = h('button', { type: 'button', class: 'chip tag' }, avatar(x, 'mini'), '@' + EQUIPE[x][0].replace(/^Dr /, '').split(' ')[0]);
@@ -1420,7 +1421,7 @@
       let t = typeof texteForce === 'string' ? texteForce : ta.value.trim(); const pj = typeof texteForce === 'string' ? [] : fichiers.slice();
       if (!t && pj.length) t = pj.length === 1 && pj[0].__duree != null ? '🎤 Message vocal (' + dureeTxt(pj[0].__duree) + ')' : '📎 ' + pj.map(f => f.name).join(', ');
       if (!t || b.disabled) return; b.disabled = true; msg.textContent = pj.length ? 'Envoi de ' + pj.length + ' fichier(s)…' : '';
-      const brut = typeof texteForce === 'string' ? null : ta.value; if (brut !== null) ta.value = ''; // v29 : la zone se vide aussitôt
+      const brut = typeof texteForce === 'string' ? null : ta.value; if (brut !== null) { ta.value = ''; ta.style.height = ''; } // v29 : la zone se vide aussitôt
       const corps = { de: E.profil.cle, texte: t, tags: [...tags], sess: sSel.value || null, tache: tSel.value || null };
       if (rep) corps.repond = rep.id;
       if (k === 'equipe') corps.a = 'tous'; else if (k.startsWith('g:')) { corps.a = 'groupe'; corps.conv = +k.slice(2); } else corps.a = k.slice(2);
