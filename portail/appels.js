@@ -158,7 +158,7 @@
   function limite(x) { clearTimeout(x.tLiaison); x.tLiaison = setTimeout(() => { if (A === x && !x.t0) terminer('', true, true); }, LIAISON); }
 
   // ---------- Recevoir ----------
-  const entrant = y => ({ sens: 'entrant', id: y.id, avec: y.de, pour: y.a, offre: y.offre, etat: 'recu', texte: y.a === 'fethi' ? 'Appel audio pour le Dr FERHANE' : 'Appel audio…' });
+  const entrant = y => ({ sens: 'entrant', id: y.id, avec: y.de, pour: y.a, offre: y.offre, etat: 'recu', texte: 'Appel audio…' });
   async function tour() { // y a-t-il un appel pour moi ?
     if (!O || enTour) return; enTour = true; dernierTour = Date.now(); const g = generation;
     try {
@@ -224,6 +224,7 @@
         coeur = setInterval(async () => { dire('phoenix', 'heartbeat', {}); try { const j = await O.jeton(); if (j !== jetonVu) { jetonVu = j; dire(sujet, 'access_token', { access_token: j }); } } catch (e) {} }, 25000); };
       s.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (x) { return; } if (m.topic !== sujet) return;
         if (m.event === 'phx_reply' && m.payload) { if (m.payload.status === 'ok') { wsOk = true; wsEssais = 0; } else s.close(); }
+        else if (m.event === 'broadcast' && m.payload && m.payload.event === 'message') O.rafraichir();
         else if (m.event === 'broadcast') { tour(); if (A && A.reveil) A.reveil(); }
         else if (m.event === 'phx_close' || m.event === 'phx_error') s.close(); };
       s.onclose = () => { clearInterval(coeur); if (ws === s) { ws = null; wsOk = false; } if (g === generation) setTimeout(() => { if (g === generation) brancher(); }, Math.min(300000, 5000 * 2 ** Math.min(6, wsEssais++))); };
