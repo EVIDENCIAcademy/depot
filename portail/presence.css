@@ -23,3 +23,6 @@
 body.a-rates .contenu{padding-bottom:84px}body.a-rates .toast{bottom:76px}
 @media (max-width:900px){#rates{left:10px;right:10px}}
 @media (max-width:700px){#rates{bottom:calc(66px + env(safe-area-inset-bottom));gap:6px;flex-wrap:nowrap}#rates .rt{min-height:44px;padding:6px 12px;font-size:.88rem;gap:6px;white-space:nowrap}#rates .rt small,#rates .rt-l{display:none}#rates .rt-ok{font-size:.82rem;padding:6px 10px}body.a-rates .contenu{padding-bottom:calc(144px + env(safe-area-inset-bottom))}body.a-rates .toast{bottom:calc(126px + env(safe-area-inset-bottom))}body.m-conv #rates,body.m-saisie #rates{display:none}}
+
+/* v36 : liens dans les messages */
+.mt a.lien-m{color:#1F5FA8;font-weight:700;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere;cursor:pointer}.mt a.lien-m:hover{color:#072F61}.mt a.lien-m:focus-visible{outline:3px solid #38B6FF;outline-offset:2px;border-radius:4px}

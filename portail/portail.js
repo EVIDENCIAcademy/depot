@@ -1113,7 +1113,7 @@
         (m.tags || []).length ? h('div', { class: 'tags-msg' }, m.tags.map(k => h('span', { class: 'tag-m' + (k === E.profil.cle ? ' moi' : '') }, avatar(k, 'mini'), '@' + (k === E.profil.cle ? 'vous' : nomComplet(k))))) : null,
         s ? h('a', { href: '#', class: 'lien-s', style: { borderLeftColor: coulSession(s) }, onclick: e => { e.preventDefault(); ficheSession(s.id); } }, logo(s.data.client, true), h('span', {}, (s.data.client || '') + ' · ' + (s.data.titre || s.id) + ' · ' + dateFr(s.debut))) : null,
         t ? h('div', { class: 'lien-t' }, '✅ Tâche : ' + (t.data.titre || t.id)) : null,
-        h('div', { class: 'mt' }, m.texte),
+        h('div', { class: 'mt' }, avecLiens(m.texte)),
         h('div', { class: 'actions' }, moi ? null : h('button', { class: 'btn btn-petit', onclick: () => repondre(m) }, '↩ Répondre'),
           nl ? h('button', { class: 'btn btn-petit btn-lien', onclick: async e => { e.stopPropagation(); try { await marquerLu(['msg:' + m.id]); lateral(); e.target.closest('.msg-c').classList.remove('nonlu'); e.target.remove(); } catch (er) { toast('Échec : ' + er.message); } } }, '✓ Marquer comme lu') : null)));
   }
@@ -1249,6 +1249,18 @@
     if (o.k !== 'mentions' && E.wa.kFoc !== o.k) { E.wa.kFoc = o.k; requestAnimationFrame(() => { const a = document.activeElement, z = document.querySelector('#composeur textarea'); if (z && !(a && a !== z && /TEXTAREA|INPUT|SELECT/.test(a.tagName))) z.focus({ preventScroll: true }); }); } // v29
   }
   const heureCourte = d => { const x = new Date(d), aj = new Date(); return x.toDateString() === aj.toDateString() ? x.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : x.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }); };
+  // v36 : adresses web et e-mail cliquables dans les messages
+  const RX_LIEN = /https?:\/\/[^\s<>"«»]+|www\.[^\s<>"«»]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?:[a-z0-9-]+\.)+(?:dz|com|fr|org|net|ai|io|app)(?![\w-])(?:\/[^\s<>"«»]*)?/gi;
+  function avecLiens(tx) {
+    tx = String(tx || ''); const S = []; let i = 0;
+    for (const r of tx.matchAll(RX_LIEN)) {
+      let u = r[0].replace(/[.,;:!?'’*]+$/, ''); while (/[)\]]$/.test(u) && u.split(/[(\[]/).length < u.split(/[)\]]/).length) u = u.slice(0, -1).replace(/[.,;:!?'’*]+$/, '');
+      const mel = !/^(https?:|www\.)/i.test(u) && /^[^\/]+@/.test(u); let href; try { href = new URL(mel ? 'mailto:' + u : /^https?:/i.test(u) ? u : 'https://' + u); } catch (e) { continue; }
+      if (!/^(https?|mailto):$/.test(href.protocol)) continue;
+      S.push(tx.slice(i, r.index), h('a', { class: 'lien-m', href: href.href, target: mel ? null : '_blank', rel: 'noopener noreferrer' }, u)); i = r.index + u.length;
+    }
+    S.push(tx.slice(i)); return S.filter(x => x !== '');
+  }
   function bulle(m, k) {
     const moi = estMoi(m.de), s = m.sess && sessionDe(m.sess), t = m.tache && E.taches.find(x => x.id === m.tache), stk = autocollant(m.texte);
     const bc = h('div', { class: 'wa-bc' + (stk ? ' wa-stk' : '') },
@@ -1258,7 +1270,7 @@
         (m.tags || []).length ? h('div', { class: 'tags-msg' }, m.tags.map(x => h('span', { class: 'tag-m' + (estMoi(x) ? ' moi' : '') }, '@' + (estMoi(x) ? 'vous' : nomMsg(x))))) : null,
         s ? h('a', { href: '#', class: 'lien-s', style: { borderLeftColor: coulSession(s) }, onclick: e => { e.preventDefault(); ficheSession(s.id); } }, logo(s.data.client, true), h('span', {}, (s.data.client || '') + ' · ' + (s.data.titre || s.id) + ' · ' + dateFr(s.debut))) : null,
         t ? h('div', { class: 'lien-t' }, '✅ Tâche : ' + (t.data.titre || t.id)) : null,
-        stk || (pjDe(m).length && /^(📎|🎤) /.test(m.texte) ? null : h('div', { class: 'mt' }, m.texte)),
+        stk || (pjDe(m).length && /^(📎|🎤) /.test(m.texte) ? null : h('div', { class: 'mt' }, avecLiens(m.texte))),
         lignePj(m),
         ligneReac(m),
         h('div', { class: 'wa-pied' }, /^📞 Appel (manqué|non abouti)/.test(m.texte) && k.startsWith('p:') && window.EVA && EVA.dispo() ? h('button', { class: 'btn-lien', onclick: e => { e.stopPropagation(); EVA.appeler(k.slice(2)); } }, '📞 Rappeler') : null, k === 'mentions' || (k !== 'equipe' && !k.startsWith('p:') && !moi) ? h('button', { class: 'btn-lien', title: 'Répondre en privé', onclick: () => { E.wa.k = 'p:' + m.de; aller('messages', !E.pile.length); } }, '↩ en privé') : null,
@@ -2183,7 +2195,7 @@
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 35;
+  const VERSION_PORTAIL = 36;
   const occupe = () => { const a = document.activeElement; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
