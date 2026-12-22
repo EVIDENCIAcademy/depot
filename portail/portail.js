@@ -290,7 +290,7 @@
 
   // ---------- Écrans et navigation ----------
   // v30 (22/12) : appels audio dans l'application (appels.js) ; ce que ce fichier lui prête
-  const outilsAppel = { ouvrir: k => ouvrirLien('msg=' + encodeURIComponent(k)), api, h, toast, avatar: k => avatar(k), nom: k => nomComplet(k), moi: () => E.profil.cle, jeton: valide, url: C.url, cle: C.cle, secours: k => { const x = boutonsAppel(k); if (!x || !x.querySelector('a')) return null; const b = x.querySelector('.ap-app'); if (b) b.remove(); return x; },
+  const outilsAppel = { ouvrir: k => ouvrirLien('msg=' + encodeURIComponent(k)), api, h, toast, avatar: k => avatar(k), nom: k => nomComplet(k), moi: () => E.profil.cle, jeton: valide, url: C.url, cle: C.cle, secours: k => { const x = boutonsAppel(k); if (!x || !x.querySelector('a')) return null; x.querySelectorAll('.ap-app').forEach(b => b.remove()); return x; },
     aideMicro: e => { const d = h('div'); aideMicro(e, d); d.querySelectorAll('li').forEach(l => { l.textContent = l.textContent.replace(/(cliquez|touchez)( à nouveau)?( sur)? 🎤/i, 'cliquez sur « Rappeler »'); }); return d; },
     pret: () => { document.querySelectorAll('.appel[data-pour]').forEach(z => z.replaceWith(boutonsAppel(z.dataset.pour))); }, // sans redessiner l'écran ni la saisie
     rafraichir: () => veillerMsg(),
@@ -301,8 +301,8 @@
     $('c-msg').textContent = msg || ''; $('c-mdp').value = '';
   }
   function ouvrirLien(voulu) { // v32 : clic sur une alerte alors que l'application est déjà ouverte
-    const l = /^msg=([^&]+)(?:&(app|rep)=\d{13})?$/.exec(voulu); if (!E.profil) return; if (!l) { if (visible('messages')) aller('messages', true); return; }
-    const k = decodeURIComponent(l[1]); if (l[2] && k.startsWith('p:') && window.EVA) EVA.lancer(k.slice(2), l[2] === 'rep');
+    const l = /^msg=([^&]+)(?:&(app|rep|vid)=\d{13})?$/.exec(voulu); if (!E.profil) return; if (!l) { if (visible('messages')) aller('messages', true); return; }
+    const k = decodeURIComponent(l[1]); if (l[2] && k.startsWith('p:') && window.EVA) EVA.lancer(k.slice(2), l[2] === 'rep', l[2] === 'vid');
     if (/^(equipe|p:[a-z]+|g:\d+)$/.test(k) && !(k.startsWith('g:') && !groupeDe(k.slice(2))) && !(k.startsWith('p:') && (!EQUIPE[k.slice(2)] || estMoi(k.slice(2)))) && !E.voc) { fermerPanneau(); E.wa = { ...(E.wa || {}), k, q: '', mode: '' }; aller('messages', true); }
   }
   async function demarrer() {
@@ -313,11 +313,11 @@
     const eq = EQUIPE[E.profil.cle] || [E.profil.nom, '#7281A4', ''];
     vider($('moi')).append(avatar(E.profil.cle), h('div', {}, h('b', {}, E.profil.nom), h('small', {}, eq[2] + (monPf() ? ' · portefeuille ' + monPf() : ''))));
     const voulu = (location.hash || '').slice(1), sid = /^s-/.test(voulu) ? voulu.slice(2) : '';
-    const lien = /^msg=([^&]+)(&voc=1|&app=1|&(?:app|rep)=\d{13})?$/.exec(voulu); // v27, v31
+    const lien = /^msg=([^&]+)(&voc=1|&app=1|&vid=1|&(?:app|rep|vid)=\d{13})?$/.exec(voulu); // v27, v31
     if (lien) { const k = decodeURIComponent(lien[1]); if (/^(equipe|p:[a-z]+|g:\d+)$/.test(k) && !(k.startsWith('g:') && !groupeDe(k.slice(2))) && !(k.startsWith('p:') && (!EQUIPE[k.slice(2)] || estMoi(k.slice(2))))) { E.wa = { k, q: '', mode: '' }; aller('messages', true);
-      const vif = /^&(app|rep)=(\d{13})$/.exec(lien[2] || ''); // v31 : lien daté, valable 2 min ; un vieux lien propose l'appel sans le lancer
-      if (vif && k.startsWith('p:') && window.EVA) { if (Math.abs(Date.now() - +vif[2]) < 120000) EVA.lancer(k.slice(2), vif[1] === 'rep'); else if (vif[1] === 'app') EVA.proposer(k.slice(2)); }
-      if (lien[2] === '&app=1' && k.startsWith('p:') && window.EVA) EVA.proposer(k.slice(2));
+      const vif = /^&(app|rep|vid)=(\d{13})$/.exec(lien[2] || ''); // v31 : lien daté, valable 2 min ; un vieux lien propose l'appel sans le lancer
+      if (vif && k.startsWith('p:') && window.EVA) { if (Math.abs(Date.now() - +vif[2]) < 120000) EVA.lancer(k.slice(2), vif[1] === 'rep', vif[1] === 'vid'); else if (vif[1] !== 'rep') EVA.proposer(k.slice(2), vif[1] === 'vid'); }
+      if (/^&(app|vid)=1$/.test(lien[2] || '') && k.startsWith('p:') && window.EVA) EVA.proposer(k.slice(2), lien[2] === '&vid=1');
       if (lien[2] === '&voc=1') setTimeout(() => { const b = document.querySelector('.wa-outils button[aria-label="Enregistrer un message vocal"]'); if (b) { b.classList.add('voc-appel'); b.focus(); toast('🎤 Cliquez sur le micro pour enregistrer votre message vocal.'); } }, 400);
       history.replaceState(null, '', location.pathname + location.search); return; } }
     aller(visible(voulu) ? voulu : MENU.map(m => m[0]).find(visible) || 'journee', true);
@@ -365,6 +365,7 @@
       rapports: [nvx.filter(n => n.nid.startsWith('rap:')).length, 'orange'], evaluations: [nvx.filter(n => n.nid.startsWith('ev:')).length, 'orange'],
       messages: [nvx.filter(n => n.nid.startsWith('msg:')).length, 'rouge'] };
     const menu = vider($('menu'));
+    try { presBloc(); } catch (e) {} // v38
     if (double()) { const vers = SC() === 'mba' ? 'fc' : 'mba', NOMV = { mba: 'MBA Corporate', fc: 'Formation continue' };
       menu.append(h('div', { class: 'bascule' }, h('small', {}, 'Volet affiché : ', h('b', {}, NOMV[SC()])), h('button', { class: 'btn btn-petit', onclick: () => basculer(vers) }, '⇄ Passer à la ' + NOMV[vers]))); }
     const GR = { journee: '👤 Mon espace', sessions: SC() === 'mba' ? '🏫 École · MBA Corporate' : SC() === 'tout' ? '🏫 École · programme commun' : '🏫 École · Formation continue', equipe: '🔒 Direction' };
@@ -1241,10 +1242,10 @@
   }
   // v13 : appeler un collègue (téléphone ou WhatsApp) si son numéro est dans l'annuaire de l'équipe
   function boutonsAppel(cle) {
-    const app = window.EVA && EVA.dispo() && cle !== E.profil.cle && !estMoi(cle) && EQUIPE[cle] ? h('button', { type: 'button', class: 'btn btn-petit ap-app', title: 'Appeler ' + nomComplet(cle) + ' dans l\'application', onclick: e => { e.stopPropagation(); EVA.appeler(cle); } }, '📞 Appeler') : null; // v30 : appel dans l'application
-    const a = E.annu && E.annu.get(cle), tel = a && String(a.tel || '').replace(/[^\d+]/g, ''); if (!tel) return app ? h('span', { class: 'appel', 'data-pour': cle }, app) : h('span', { class: 'appel', 'data-pour': cle, hidden: true });
+    const app = window.EVA && EVA.dispo() && cle !== E.profil.cle && !estMoi(cle) && EQUIPE[cle] ? h('button', { type: 'button', class: 'btn btn-petit ap-app', title: 'Appeler ' + nomComplet(cle) + ' dans l\'application', onclick: e => { e.stopPropagation(); EVA.appeler(cle); } }, '📞 Appeler') : null, vid = app ? h('button', { type: 'button', class: 'btn btn-petit ap-app ap-vid', title: 'Appel vidéo avec ' + nomComplet(cle), 'aria-label': 'Appel vidéo avec ' + nomComplet(cle), onclick: e => { e.stopPropagation(); EVA.appeler(cle, true); } }, '🎥 Vidéo') : null; // v30 : appel dans l'application
+    const a = E.annu && E.annu.get(cle), tel = a && String(a.tel || '').replace(/[^\d+]/g, ''); if (!tel) return app ? h('span', { class: 'appel', 'data-pour': cle }, app, vid) : h('span', { class: 'appel', 'data-pour': cle, hidden: true });
     const intl = tel.startsWith('+') ? tel.slice(1) : tel.startsWith('00') ? tel.slice(2) : tel.startsWith('0') ? '213' + tel.slice(1) : tel;
-    return h('span', { class: 'appel', 'data-pour': cle }, app, h('a', { class: 'btn btn-petit', 'data-ico': app ? '📱' : '📞', href: 'tel:+' + intl, title: 'Appeler ' + a.nom + ' par téléphone' }, app ? '📱 Téléphone' : '📞 Appeler'),
+    return h('span', { class: 'appel', 'data-pour': cle }, app, vid, h('a', { class: 'btn btn-petit', 'data-ico': app ? '📱' : '📞', href: 'tel:+' + intl, title: 'Appeler ' + a.nom + ' par téléphone' }, app ? '📱 Téléphone' : '📞 Appeler'),
       h('a', { class: 'btn btn-petit', 'data-ico': '🟢', href: 'https://wa.me/' + intl, target: '_blank', rel: 'noopener', title: 'WhatsApp avec ' + a.nom }, '🟢 WhatsApp'));
   }
   function repondre(m) { // v16 : ouvre la discussion concernée (privée, groupe ou équipe)
@@ -1286,10 +1287,11 @@
   async function presTic() {
     if (!E.profil) return; EVP.dernier = Date.now(); EVP.etat = presMonEtat();
     try { await api('rpc/p_je_suis_la', { method: 'POST', body: JSON.stringify({ p_etat: EVP.etat }) }); } catch (e) {}
-    try { const t0 = Date.now(), L = await api('p_presence?select=cle,vu,etat'); EVP.m = new Map((L || []).map(r => [r.cle, r])); const moi = EVP.m.get(E.profil.cle); if (moi) EVP.dec = Date.parse(moi.vu) - t0; } catch (e) {}
+    try { const t0 = Date.now(), L = await api('p_presence?select=cle,vu,etat,depuis'); EVP.m = new Map((L || []).map(r => [r.cle, r])); const moi = EVP.m.get(E.profil.cle); if (moi) EVP.dec = Date.parse(moi.vu) - t0; } catch (e) {}
     presMaj();
   }
   function presMaj() {
+    try { presBloc(); } catch (e) {} // v38
     { const sig = [...EVP.m.keys()].map(k => k + ':' + presEtat(k)).join(','); if (sig !== presSig) { presSig = sig; presCb.forEach(f => { try { f(); } catch (e) {} }); } }
     document.querySelectorAll('.avatar[data-cle]').forEach(a => { const c = a.dataset.cle; if (!c || !EQUIPE[c] || estMoi(c)) { delete a.dataset.pres; return; } const e = presEtat(c); if (a.dataset.pres !== e) a.dataset.pres = e; const n = (EQUIPE[c] || [c])[0]; a.title = n + ' · ' + presTexte(c); });
     document.querySelectorAll('[data-prestx]').forEach(s => { const c = s.dataset.prestx, e = presEtat(c); s.textContent = presTexte(c); s.className = 'pres-tx ' + e; });
@@ -1300,6 +1302,22 @@
       z.append(h('small', { class: 'pres-titre' }, '🟢 En ligne maintenant (' + L.length + ')'), h('div', { class: 'pres-l' }, L.map(([k]) => h('button', { type: 'button', class: 'pres-p', title: 'Écrire à ' + EQUIPE[k][0] + ' · ' + presTexte(k), onclick: () => { (E.wa || (E.wa = { q: '', mode: '' })).k = 'p:' + k; E.wa.mode = ''; aller('messages', !E.pile.length); } }, avatar(k), h('span', {}, EQUIPE[k][0].replace(/^Dr /, '').split(' ')[0])))));
       presMaj();
     });
+  }
+  const presDuree = ms => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? m + ' min' : m < 1440 ? Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') : Math.floor(m / 1440) + ' j'; }; // v38
+  const presPrenom = k => (EQUIPE[k] || [k])[0].replace(/^Dr /, '').split(' ')[0];
+  function presDetail(k) { const e = presEtat(k), r = EVP.m.get(k);
+    if (e !== 'hors') { const d = r && r.depuis ? Date.now() + EVP.dec - Date.parse(r.depuis) : -1; return (e === 'inactif' ? 'inactif · ' : '') + (d < 0 ? 'en ligne' : d < 60000 ? 'à l\'instant' : 'depuis ' + presDuree(d)); }
+    const v = presVu(k); return v ? 'vu(e) ' + ilYa(new Date(v).toISOString()) : 'pas encore connecté(e)'; }
+  function presBloc() { // v38 : qui est en ligne, visible sur tous les écrans
+    if (!E.profil || !$('menu')) return; let z = $('pres-bloc'); if (!z) { z = h('div', { class: 'pres-bloc', id: 'pres-bloc' }); $('menu').before(z); } // élément à part : peut être déplacé ailleurs dans la colonne
+    const tous = DEST().filter(k => !estMoi(k)), rang = k => presEtat(k) === 'enligne' ? 0 : 1;
+    const on = tous.filter(k => presEtat(k) !== 'hors').sort((a, b) => rang(a) - rang(b) || presPrenom(a).localeCompare(presPrenom(b))), off = tous.filter(k => presEtat(k) === 'hors').sort((a, b) => presVu(b) - presVu(a));
+    const ouv = localStorage.getItem('ev-pres-abs') === '1', sig = [...on, '|', ...off].map(k => k + ':' + presEtat(k) + ':' + presDetail(k)).join(',') + ouv; if (z.dataset.sig === sig) return; z.dataset.sig = sig; vider(z);
+    const ligne = k => h('button', { type: 'button', class: 'pres-li', title: 'Écrire à ' + (EQUIPE[k] || [k])[0], onclick: () => { (E.wa || (E.wa = { q: '', mode: '' })).k = 'p:' + k; E.wa.mode = ''; document.querySelector('.portail')?.classList.remove('menu-ouvert'); aller('messages', !E.pile.length); } },
+      avatar(k), h('span', { class: 'pres-nm' }, h('b', {}, presPrenom(k)), h('small', { class: 'pres-dt ' + presEtat(k) }, presDetail(k))));
+    z.append(h('div', { class: 'pres-bt' }, h('span', {}, '🟢 En ligne'), h('span', { class: 'pres-nb' }, String(on.length))), on.length ? h('div', { class: 'pres-on' }, on.map(ligne)) : h('small', { class: 'pres-vide' }, 'Personne d\'autre pour l\'instant'));
+    const det = h('details', { class: 'pres-abs' }); det.open = ouv; det.addEventListener('toggle', () => { localStorage.setItem('ev-pres-abs', det.open ? '1' : '0'); z.dataset.sig = ''; });
+    det.append(h('summary', {}, '⚪ Hors ligne (' + off.length + ')'), ...off.map(ligne)); z.append(det);
   }
   ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(ev => addEventListener(ev, () => { EVP.act = Date.now(); if (E.profil && EVP.etat !== 'actif' && Date.now() - EVP.dernier > 3000) presTic(); }, { passive: true, capture: true }));
   document.addEventListener('visibilitychange', () => { if (E.profil && Date.now() - EVP.dernier > 3000) presTic(); });
@@ -2317,7 +2335,7 @@
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 37;
+  const VERSION_PORTAIL = 38;
   const occupe = () => { const a = document.activeElement; if (a && a.id === 'rp-d') return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {

@@ -39,32 +39,72 @@
   const SVG = d => '<svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true" fill="currentColor">' + d + '</svg>', COMBINE = '<path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.2.4 2.4.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.200.2 2.400.6 3.600.1.300 0 .700-.2 1z"/>';
   const ICO = { oui: SVG(COMBINE), non: SVG('<g transform="rotate(135 12 12)">' + COMBINE + '</g>'), fermer: SVG('<path d="M18.300 5.700 12 12l6.300 6.300-1.400 1.400L10.600 13.400 4.300 19.700 2.900 18.300 9.200 12 2.900 5.700 4.300 4.300l6.300 6.300 6.300-6.300z" transform="translate(1.400 0)"/>'),
     micro: SVG('<path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.900V21h2v-3.100A7 7 0 0 0 19 11z"/>'), coupe: SVG('<path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.900V21h2v-3.100A7 7 0 0 0 19 11z"/><path d="M3 4.300 4.300 3 21 19.700 19.700 21z"/>'),
-    msg: SVG('<path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-5 4v-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/>'), son: SVG('<path d="M4 9v6h4l5 5V4L8 9zm12 3a4 4 0 0 0-2-3.500v7a4 4 0 0 0 2-3.500z"/>') };
+    msg: SVG('<path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-5 4v-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/>'), cam: SVG('<path d="M4 6h10a2 2 0 0 1 2 2v2.500l5-3.500v10l-5-3.500V16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/>'), camnon: SVG('<path d="M4 6h10a2 2 0 0 1 2 2v2.500l5-3.500v10l-5-3.500V16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/><path d="M3 4.300 4.300 3 21 19.700 19.700 21z"/>'), tourne: SVG('<path d="M12 5a7 7 0 0 1 6.300 4H16v2h6V5h-2v2.500A9 9 0 0 0 3 12h2a7 7 0 0 1 7-7zm7 7a7 7 0 0 1-13.300 3H8v-2H2v6h2v-2.500A9 9 0 0 0 21 12z"/>'), son: SVG('<path d="M4 9v6h4l5 5V4L8 9zm12 3a4 4 0 0 0-2-3.500v7a4 4 0 0 0 2-3.500z"/>') };
   const TITRE = document.title; let titreT = null; // l'onglet clignote pendant qu'on vous appelle
   function titre() { clearInterval(titreT); titreT = null; document.title = TITRE; if (A && O && A.etat === 'recu') { const t = '📞 ' + O.nom(A.avec) + ' vous appelle'; document.title = t; titreT = setInterval(() => { document.title = document.title === t ? TITRE : t; }, 1000); } }
   function dessiner() {
     if (boite) { boite.remove(); boite = null; }
     titre(); if (!A || !O) return;
+    if (A.video && !A.vAutre) ecrans(A);
     const h = O.h, x = A, qui = O.nom(x.avec), recu = x.etat === 'recu', fini = x.etat === 'fini', parle = !!x.t0 && !fini;
     const bt = (cls, ico, lib, f) => { const i = h('i', { 'aria-hidden': 'true' }); i.innerHTML = ICO[ico]; return h('button', { type: 'button', class: 'ap-bt ' + cls, onclick: f }, i, h('span', {}, lib)); };
     const fermer = () => { A = null; dessiner(); }, reduire = oui => () => { x.reduit = oui; dessiner(); };
     x.zEtat = h('p', { class: 'ap-etat', role: 'status' }, x.texte || '');
     x.zTemps = h('b', { class: 'ap-temps' }, x.t0 ? duree((Date.now() - x.t0) / 1000) : '');
-    const boutons = recu ? [bt('non', 'non', 'Raccrocher', refuser), bt('oui', 'oui', 'Décrocher', decrocher)]
-      : fini ? [bt('gris', 'fermer', 'Fermer', fermer), O.ouvrir ? bt('gris', 'msg', 'Message', () => { const k = x.avec; fermer(); O.ouvrir('p:' + k); }) : null, x.sens === 'sortant' || x.echec || x.manque ? bt('oui', 'oui', 'Rappeler', () => { const k = x.avec; A = null; appeler(k); }) : null]
-      : [x.micro ? bt(x.muet ? 'gris on' : 'gris', x.muet ? 'coupe' : 'micro', x.muet ? 'Micro coupé' : 'Couper le micro', muet) : null, x.bloque ? bt('oui', 'son', 'Activer le son', () => { x.audio.play().then(() => { x.bloque = false; dessiner(); }).catch(() => {}); }) : null, bt('non', 'non', 'Raccrocher', () => raccrocher())];
+    const boutons = recu ? [bt('non', 'non', 'Raccrocher', refuser), x.video ? bt('gris', 'oui', 'Sans caméra', () => { x.camNon = true; decrocher(); }) : null, bt('oui', x.video ? 'cam' : 'oui', 'Décrocher', () => decrocher())]
+      : fini ? [bt('gris', 'fermer', 'Fermer', fermer), O.ouvrir ? bt('gris', 'msg', 'Message', () => { const k = x.avec; fermer(); O.ouvrir('p:' + k); }) : null, x.sens === 'sortant' || x.echec || x.manque ? bt('oui', 'oui', 'Rappeler', () => { const k = x.avec; A = null; appeler(k, x.video); }) : null]
+      : [x.micro ? bt(x.muet ? 'gris on' : 'gris', x.muet ? 'coupe' : 'micro', x.muet ? 'Micro coupé' : 'Couper le micro', muet) : null, x.video ? bt(x.cam ? 'gris' : 'gris on', x.cam ? 'cam' : 'camnon', x.cam ? 'Couper la caméra' : 'Caméra', basculerCam) : null, x.video && x.cam && matchMedia('(pointer:coarse)').matches ? bt('gris tourner', 'tourne', 'Retourner', retourner) : null, x.bloque ? bt('oui', 'son', 'Activer le son', () => { x.audio.play().then(() => { x.bloque = false; dessiner(); }).catch(() => {}); }) : null, bt('non', 'non', 'Raccrocher', () => raccrocher())];
     const petit = (x.reduit && !recu) || x.manque;
-    boite = h('div', { class: 'ap-boite ' + (recu ? 'recu' : fini ? 'fini' : 'actif') + (petit ? ' petit' : '') + (!recu && !fini && !parle ? ' attente' : ''), role: 'dialog', 'aria-label': 'Appel avec ' + qui },
+    boite = h('div', { class: 'ap-boite ' + (recu ? 'recu' : fini ? 'fini' : 'actif') + (petit ? ' petit' : '') + (x.video && !fini ? ' video' : '') + (!recu && !fini && !parle ? ' attente' : ''), role: 'dialog', 'aria-label': 'Appel avec ' + qui },
       !recu && !fini ? h('button', { type: 'button', class: 'ap-reduire', onclick: reduire(!petit) }, petit ? 'Agrandir' : 'Réduire') : null,
+      x.scene = x.video && !fini && !recu ? h('div', { class: 'ap-scene' }, x.vAutre, x.vMoi) : null,
       h('div', { class: 'ap-tete' }, h('div', { class: 'ap-photo' }, O.avatar(x.avec)), h('div', { class: 'ap-qui' }, h('b', {}, qui), x.zEtat, x.zTemps)),
       x.aide ? h('p', { class: 'ap-aide' }, x.aide) : null,
       h('div', { class: 'ap-bts' }, boutons), fini && !petit ? h('div', { class: 'ap-secours' }, secours(x)) : null,
       recu && !(ac && ac.state === 'running') ? h('p', { class: 'ap-muet' }, 'Cliquez n\'importe où pour entendre la sonnerie') : null);
     if (!petit) boite = h('div', { class: 'ap-voile' }, boite);
-    document.body.append(boite); if (recu) { const b = boite.querySelector('.ap-bt.oui'); if (b && !/^(TEXTAREA|INPUT|SELECT)$/.test((document.activeElement || {}).tagName)) b.focus(); }
+    document.body.append(boite); if (x.scene) { vue(x); for (const e of [x.vAutre, x.vMoi]) if (e.srcObject) e.play().catch(() => {}); } if (recu) { const b = boite.querySelector('.ap-bt.oui'); if (b && !/^(TEXTAREA|INPUT|SELECT)$/.test((document.activeElement || {}).tagName)) b.focus(); }
   }
   function secours(x) { if (!x.echec) return []; const t = O.secours(x.avec); return t ? [t] : []; }
   function etat(txt) { if (!A) return; A.texte = txt; if (A.zEtat) A.zEtat.textContent = txt; }
+
+  // ---------- Caméra (22/12) ----------
+  const IMAGE = () => ({ width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 }, facingMode: { ideal: (A && A.face) || 'user' } });
+  const accorde = async () => { try { return (await Promise.all(['microphone', 'camera'].map(name => navigator.permissions.query({ name })))).every(p => p.state === 'granted'); } catch (e) { return false; } };
+  // Micro et caméra : une seule demande la première fois ; ensuite la voix part sans attendre la caméra. Sans caméra, l'appel continue avec la voix.
+  async function medias(x) {
+    if (!x.video || x.camNon) return micro();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return micro();
+    if (await accorde()) { camera(x); return micro(); }
+    let s; try { s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: IMAGE() }); }
+    catch (e) { const m = await micro(); sansCamera(x, e); return m; }
+    recevoirCam(x, s.getVideoTracks()[0]); return new MediaStream(s.getAudioTracks());
+  }
+  async function camera(x) {
+    if (x.camAttend) return; x.camAttend = true;
+    try { const s = await navigator.mediaDevices.getUserMedia({ video: IMAGE() }); x.camNon = false; if (/caméra/.test(x.aide || '')) x.aide = ''; recevoirCam(x, s.getVideoTracks()[0]); } catch (e) { sansCamera(x, e); } finally { x.camAttend = false; }
+  }
+  function sansCamera(x, e) { x.camNon = true; if (A !== x || x.etat === 'fini') return;
+    x.aide = e && e.name === 'NotAllowedError' ? 'La caméra n\'est pas autorisée : on vous entend, mais on ne vous voit pas. Cliquez sur l\'icône à gauche de l\'adresse, autorisez la caméra, puis cliquez sur « Caméra ».' : e && e.name === 'NotReadableError' ? 'La caméra est prise par une autre application (Zoom, Teams…). Fermez-la, puis cliquez sur « Caméra ».' : 'Aucune caméra trouvée sur cet appareil : l\'appel continue avec la voix.'; dessiner(); }
+  function recevoirCam(x, t) {
+    if (!t) return; if (A !== x || x.etat === 'fini' || !x.video) return t.stop();
+    if (x.cam && x.cam !== t) x.cam.stop(); x.cam = t; t.contentHint = 'motion'; // fluidité d'abord
+    t.onended = () => { if (A === x && x.cam === t) { x.cam = null; direCam(x); dessiner(); } };
+    x.vMoi.srcObject = new MediaStream([t]); dessiner(); poserCam(x).catch(() => {});
+  }
+  async function poserCam(x) {
+    if (!x.tv || !x.cam) return; const s = x.tv.sender; await s.replaceTrack(x.cam); direCam(x);
+    try { const p = s.getParameters(); if (p.encodings && p.encodings.length) { p.encodings[0].maxBitrate = 1800000; p.encodings[0].maxFramerate = 30; p.degradationPreference = 'maintain-framerate'; await s.setParameters(p); } } catch (e) {}
+  }
+  function direCam(x) { try { if (x.canal && x.canal.readyState === 'open') x.canal.send('cam:' + (x.cam ? 1 : 0)); } catch (e) {} }
+  function basculerCam() { const x = A; if (!x || !x.video) return; if (x.cam) { x.cam.onended = null; x.cam.stop(); x.cam = null; x.vMoi.srcObject = null; if (x.tv) x.tv.sender.replaceTrack(null).catch(() => {}); direCam(x); dessiner(); } else camera(x); }
+  function retourner() { const x = A; if (!x || !x.cam) return; x.face = x.face === 'environment' ? 'user' : 'environment'; x.cam.onended = null; x.cam.stop(); camera(x); } // téléphone : avant / arrière
+  function ecrans(x) { // une image par personne, conservée d'un dessin à l'autre
+    for (const k of ['vAutre', 'vMoi']) { const e = x[k] = document.createElement('video'); e.muted = true; e.autoplay = true; e.playsInline = true; e.setAttribute('playsinline', ''); e.className = k === 'vMoi' ? 'ap-moi' : 'ap-autre'; }
+    const voir = () => { if (A === x) vue(x); }; x.vAutre.addEventListener('resize', voir); x.vAutre.addEventListener('playing', voir);
+  }
+  const visibleAutre = x => !!x.t0 && x.camAutre && x.vAutre.videoWidth > 0;
+  function vue(x) { const z = x.scene; if (!z) return; const oui = visibleAutre(x); z.classList.toggle('vue', oui); z.classList.toggle('avec-moi', !!x.cam); z.classList.toggle('arriere', x.face === 'environment'); { const w = x.vAutre.videoWidth / (x.vAutre.videoHeight || 1), b = z.clientWidth / (z.clientHeight || 1), e = w / b; z.classList.toggle('entier', e > 1.7 || e < 1 / 1.7); } if (oui && !x.tImage) x.tImage = Date.now(); }
 
   // ---------- Micro et liaison ----------
   async function micro() {
@@ -72,9 +112,9 @@
     return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   }
   function liaison(x) {
-    const pc = x.pc = new RTCPeerConnection({ iceServers: relais });
+    const pc = x.pc = new RTCPeerConnection({ iceServers: relais, ...(x.video ? { bundlePolicy: 'max-bundle' } : {}) });
     x.audio = new Audio(); x.audio.autoplay = true; x.audio.setAttribute('playsinline', '');
-    pc.ontrack = e => { x.audio.srcObject = e.streams[0] || new MediaStream([e.track]); if (x.etat !== 'recu') x.audio.play().catch(() => { x.bloque = true; if (A === x) dessiner(); }); };
+    pc.ontrack = e => { if (e.track.kind === 'video') { if (x.vAutre) { x.vAutre.srcObject = new MediaStream([e.track]); x.vAutre.play().catch(() => {}); } return; } x.audio.srcObject = x.video ? new MediaStream([e.track]) : e.streams[0] || new MediaStream([e.track]); if (x.etat !== 'recu') x.audio.play().catch(() => { x.bloque = true; if (A === x) dessiner(); }); };
     pc.ondatachannel = e => canal(x, e.channel);
     pc.onconnectionstatechange = () => {
       if (A !== x || x.pc !== pc || x.etat === 'fini' || x.etat === 'recu') return; const s = pc.connectionState;
@@ -88,8 +128,8 @@
   }
   // Le micro rejoint la liaison dès qu'il est autorisé, sans la retarder
   async function poserMicro(x) { const t = x.micro.getAudioTracks()[0]; t.enabled = !x.muet; t.onended = () => { if (A === x && x.etat === 'enligne') etat('Votre micro s\'est arrêté : raccrochez puis rappelez.'); }; await x.tx.sender.replaceTrack(t); }
-  function canal(x, c) { x.canal = c; const dire = () => { if (x.sens === 'entrant' && !x.micro) c.send('micro:0'); }; if (c.readyState === 'open') dire(); else c.onopen = dire;
-    c.onmessage = e => { if (e.data === 'fin' && A === x) terminer('Appel terminé', false, true); else if (A === x && /^micro:[01]$/.test(e.data)) { x.texte = e.data === 'micro:0' ? O.nom(x.avec) + ' a décroché et autorise son micro…' : 'En ligne'; etat(x.texte); } else if (A === x && /^muet:[01]$/.test(e.data)) etat(e.data === 'muet:1' ? O.nom(x.avec) + ' a coupé son micro' : 'En ligne'); }; }
+  function canal(x, c) { x.canal = c; const dire = () => { if (x.sens === 'entrant' && !x.micro) c.send('micro:0'); if (x.video && x.cam) direCam(x); }; if (c.readyState === 'open') dire(); else c.onopen = dire;
+    c.onmessage = e => { if (e.data === 'fin' && A === x) terminer('Appel terminé', false, true); else if (A === x && /^micro:[01]$/.test(e.data)) { x.texte = e.data === 'micro:0' ? O.nom(x.avec) + ' a décroché et autorise son micro…' : 'En ligne'; etat(x.texte); } else if (A === x && x.video && /^cam:[01]$/.test(e.data)) { x.camAutre = e.data === 'cam:1'; vue(x); if (x.t0) etat(x.camAutre ? 'En ligne' : O.nom(x.avec) + ' a coupé sa caméra'); } else if (A === x && /^muet:[01]$/.test(e.data)) etat(e.data === 'muet:1' ? O.nom(x.avec) + ' a coupé son micro' : 'En ligne'); }; }
   // Tous les chemins possibles sont réunis avant l'envoi : une seule offre, une seule réponse.
   function chemins(pc) {
     return new Promise(ok => { if (pc.iceGatheringState === 'complete') return ok(); let vu = null; const fini = () => { clearTimeout(max); clearTimeout(vu); ok(); };
@@ -101,6 +141,7 @@
   function liberer(x) {
     taire(); for (const k of ['tCoupure', 'tLiaison', 'tSonne']) clearTimeout(x[k]); clearInterval(x.chrono);
     try { if (x.micro) x.micro.getTracks().forEach(t => t.stop()); } catch (e) {} x.micro = null;
+    try { if (x.cam) { x.cam.onended = null; x.cam.stop(); } } catch (e) {} x.cam = null; for (const e of [x.vMoi, x.vAutre]) if (e) e.srcObject = null;
     const pc = x.pc; x.pc = null; if (pc) { pc.onconnectionstatechange = pc.ontrack = pc.ondatachannel = null; setTimeout(() => { try { pc.close(); } catch (e) {} }, 300); }
     if (x.audio) x.audio.srcObject = null; if (x.veille) x.veille.release().catch(() => {}); x.veille = null; if (x.notif) { try { x.notif.close(); } catch (e) {} x.notif = null; } if (x.id && window.EVN) EVN.fini(x.id); fermerNotifs();
   }
@@ -114,13 +155,14 @@
   }
 
   // ---------- Appeler ----------
-  async function appeler(cle) {
+  async function appeler(cle, video) {
     if (!O || !dispo) return; if (A && A.etat !== 'fini') { O.toast('Un appel est déjà en cours.'); return; }
     debloquer(); demanderAlertes();
-    const x = A = { sens: 'sortant', avec: cle, etat: 'prepare', texte: 'Préparation de l\'appel…' }; dessiner();
-    const pc = liaison(x); x.tx = pc.addTransceiver('audio', { direction: 'sendrecv' }); canal(x, pc.createDataChannel('ctl'));
+    const x = A = { sens: 'sortant', avec: cle, video: !!video, etat: 'prepare', texte: 'Préparation de l\'appel…' }; dessiner();
+    const pc = liaison(x); const flux = x.video ? { streams: [new MediaStream()] } : {}; x.tx = pc.addTransceiver('audio', { direction: 'sendrecv', ...flux }); if (x.video) x.tv = pc.addTransceiver('video', { direction: 'sendrecv', ...flux }); // même flux : voix et image synchronisées
+    canal(x, pc.createDataChannel('ctl'));
     const offre = (async () => { await pc.setLocalDescription(await pc.createOffer()); await chemins(pc); })(); offre.catch(() => {}); // en même temps que le micro
-    try { x.micro = await micro(); } catch (e) { return sansMicro(x, e); }
+    try { x.micro = await medias(x); } catch (e) { return sansMicro(x, e); }
     if (A !== x) { x.micro.getTracks().forEach(t => t.stop()); return; }
     try {
       await poserMicro(x); await offre;
@@ -128,7 +170,7 @@
       const r = await rpc('p_appel_lancer', { p_a: cle, p_offre: pc.localDescription.sdp });
       if (A !== x || x.etat === 'fini') { if (r && r.etat === 'sonne') rpc('p_appel_finir', { p_id: r.id }).catch(() => {}); return; }
       if (r.etat === 'occupe') { x.garder = 9000; return terminer(O.nom(cle) + ' est déjà en ligne. Un appel manqué lui est laissé.', false, false); }
-      if (r.etat === 'croise') { const m = x.micro; x.micro = null; liberer(x); A = null; const L = await rpc('p_appel_moi'), y = L.find(z => z.id === r.id); if (!y) { m.getTracks().forEach(t => t.stop()); dessiner(); return O.toast('L\'appel a été annulé, réessayez.'); } A = entrant(y); A.micro = m; return decrocher(); }
+      if (r.etat === 'croise') { const m = x.micro, cam = x.cam; x.micro = null; x.cam = null; liberer(x); A = null; const L = await rpc('p_appel_moi'), y = L.find(z => z.id === r.id); if (!y) { if (cam) cam.stop(); m.getTracks().forEach(t => t.stop()); dessiner(); return O.toast('L\'appel a été annulé, réessayez.'); } A = entrant(y); A.micro = m; if (A.video && !x.video) A.camNon = true; if (cam) { if (!A.vAutre) ecrans(A); } if (cam) recevoirCam(A, cam); return decrocher(); }
       x.id = r.id; x.etat = 'sonne'; x.tAppel = Date.now(); etat('Appel en cours…'); dessiner();
       x.tSonne = setTimeout(() => { if (A === x && x.etat === 'sonne') { x.garder = 9000; terminer('Pas de réponse. Un appel manqué lui est laissé dans la discussion.', false, true); } }, SONNERIE);
       suivre(x);
@@ -158,7 +200,7 @@
   function limite(x) { clearTimeout(x.tLiaison); x.tLiaison = setTimeout(() => { if (A === x && !x.t0) terminer('', true, true); }, LIAISON); }
 
   // ---------- Recevoir ----------
-  const entrant = y => ({ sens: 'entrant', id: y.id, avec: y.de, pour: y.a, offre: y.offre, etat: 'recu', texte: 'Appel audio…' });
+  const entrant = y => ({ video: /^m=video /m.test(y.offre || ''), sens: 'entrant', id: y.id, avec: y.de, pour: y.a, offre: y.offre, etat: 'recu', texte: /^m=video /m.test(y.offre || '') ? '🎥 Appel vidéo…' : 'Appel audio…' });
   async function tour() { // y a-t-il un appel pour moi ?
     if (!O || enTour) return; enTour = true; dernierTour = Date.now(); const g = generation;
     try {
@@ -175,25 +217,25 @@
     x.pret = (async () => {
       const pc = liaison(x), L = x.offre.split('\r\n'); x.adresses = L.filter(l => l.startsWith('a=candidate:')).map(l => l.slice(2)); x.mid = (/a=mid:(\S+)/.exec(x.offre) || [])[1] || '0';
       await pc.setRemoteDescription({ type: 'offer', sdp: L.filter(l => !/^a=(candidate:|end-of-candidates)/.test(l)).join('\r\n') });
-      x.tx = pc.getTransceivers()[0]; x.tx.direction = 'sendrecv'; await pc.setLocalDescription(await pc.createAnswer()); await chemins(pc);
+      x.tx = pc.getTransceivers()[0]; x.tx.direction = 'sendrecv'; if (x.video) { x.tv = pc.getTransceivers().find(t => t.receiver.track.kind === 'video'); if (x.tv) { x.tv.direction = 'sendrecv'; const f = new MediaStream(); for (const t of [x.tx, x.tv]) if (t.sender.setStreams) t.sender.setStreams(f); } } await pc.setLocalDescription(await pc.createAnswer()); await chemins(pc);
     })(); x.pret.catch(() => { x.pret = null; });
   }
   async function decrocher() {
     const x = A; if (!x || x.etat !== 'recu') return; x.etat = 'liaison'; x.texte = 'Mise en relation…'; taire(); debloquer();
-    const m = x.micro ? Promise.resolve(x.micro) : micro(); m.catch(() => {}); x.micro = null; // demandé dans le clic
-    const rappel = setTimeout(() => { if (A === x && !x.micro && x.etat !== 'fini') { x.aide = 'Cliquez sur « Autoriser » en haut de la fenêtre pour que l\'on vous entende.'; dessiner(); } }, 900);
+    const m = x.micro ? Promise.resolve(x.micro) : medias(x); m.catch(() => {}); x.micro = null; // demandé dans le clic
+    const rappel = setTimeout(() => { if (A === x && !x.micro && x.etat !== 'fini') { x.aide = 'Cliquez sur « Autoriser » en haut de la fenêtre pour que l\'on vous entende' + (x.video && !x.camNon ? ' et que l\'on vous voie.' : '.'); dessiner(); } }, 900);
     dessiner();
     try {
       if (!x.pret || !x.pc || ['failed', 'closed'].includes(x.pc.connectionState)) preparer(x);
       if (x.audio) x.audio.play().catch(() => {}); await x.pret; if (A !== x || x.etat === 'fini') return m.then(s => s.getTracks().forEach(t => t.stop())).catch(() => {});
-      const pc = x.pc; for (const c of x.adresses) pc.addIceCandidate({ candidate: c, sdpMid: x.mid, sdpMLineIndex: 0 }).catch(() => {});
+      poserCam(x).catch(() => {}); const pc = x.pc; for (const c of x.adresses) pc.addIceCandidate({ candidate: c, sdpMid: x.mid, sdpMLineIndex: 0 }).catch(() => {});
       const ok = await rpc('p_appel_decrocher', { p_id: x.id, p_reponse: pc.localDescription.sdp });
       if (!ok) { clearTimeout(rappel); m.then(s => s.getTracks().forEach(t => t.stop())).catch(() => {}); return terminer('L\'appel n\'est plus disponible (raccroché, ou pris sur un autre appareil).', false, false); }
       if (A === x && x.etat !== 'fini') { if (!x.t0) limite(x); if (x.audio.srcObject) x.audio.play().then(() => { x.bloque = false; }).catch(() => { x.bloque = true; if (A === x) dessiner(); }); suivre(x); }
     } catch (e) { clearTimeout(rappel); m.then(s => s.getTracks().forEach(t => t.stop())).catch(() => {}); if (A === x) terminer('', true, true); return; }
     let s; try { s = await m; } catch (e) { clearTimeout(rappel); if (A === x && x.etat !== 'fini') { rpc('p_appel_finir', { p_id: x.id }).catch(() => {}); clearTimeout(x.tLiaison); try { x.canal.send('fin'); } catch (z) {} x.t0 = null; sansMicro(x, e); } return; }
     clearTimeout(rappel); if (A !== x || x.etat === 'fini') return s.getTracks().forEach(t => t.stop());
-    x.micro = s; x.aide = ''; try { await poserMicro(x); } catch (e) {} try { if (x.canal && x.canal.readyState === 'open') x.canal.send('micro:1'); } catch (e) {} if (A === x) dessiner(); demanderAlertes();
+    x.micro = s; if (!/caméra/.test(x.aide || '')) x.aide = ''; try { await poserMicro(x); } catch (e) {} try { if (x.canal && x.canal.readyState === 'open') x.canal.send('micro:1'); } catch (e) {} if (A === x) dessiner(); demanderAlertes();
   }
   function refuser() { const x = A; if (!x) return; refuses.add(x.id); liberer(x); rpc('p_appel_finir', { p_id: x.id }).catch(() => {}).then(() => O && O.rafraichir()); A = null; dessiner(); }
   function raccrocher() { const x = A; if (!x) return; try { if (x.canal && x.canal.readyState === 'open') x.canal.send('fin'); } catch (e) {} if (!x.id) { liberer(x); A = null; dessiner(); return; } terminer(x.t0 ? 'Appel terminé' : 'Appel annulé', false, true); }
@@ -203,7 +245,7 @@
   function demanderAlertes() { try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().then(() => O && O.pret()).catch(() => {}); } catch (e) {} }
   async function alerter(x) {
     try { if (window.EVN && EVN.abonne()) return; if (document.visibilityState === 'visible' || !('Notification' in window) || Notification.permission !== 'granted') return;
-      const titre = '📞 ' + O.nom(x.avec) + ' vous appelle', opt = { body: 'Cliquez pour répondre dans l\'application EVIDENCIA', tag: 'ev-appel', requireInteraction: true, icon: 'icone-192.png' };
+      const titre = (x.video ? '🎥 ' : '📞 ') + O.nom(x.avec) + ' vous appelle' + (x.video ? ' en vidéo' : ''), opt = { body: 'Cliquez pour répondre dans l\'application EVIDENCIA', tag: 'ev-appel', requireInteraction: true, icon: 'icone-192.png' };
       const sw = navigator.serviceWorker && await navigator.serviceWorker.getRegistration().catch(() => null);
       if (A !== x) return;
       if (sw && sw.showNotification) await sw.showNotification(titre, opt); else { x.notif = new Notification(titre, opt); x.notif.onclick = () => { focus(); x.notif && x.notif.close(); }; }
@@ -240,15 +282,15 @@
     demarrer(outils) { if (O) return; O = outils; generation++; tour();
       if (!tic) { try { tic = new Worker('appels-tic.js'); tic.onmessage = pas; tic.onerror = () => { tic.onerror = null; setInterval(pas, 2000); }; } catch (e) { tic = setInterval(pas, 2000); } } },
     arreter() { if (A) { if (A.etat !== 'recu') raccrocher(); if (A) liberer(A); A = null; dessiner(); } generation++; dispo = false; wsOk = false; if (ws) { const s = ws; ws = null; s.close(); } O = null; },
-    dispo: () => dispo, enAppel: () => !!A && A.etat !== 'fini', appeler,
+    dispo: () => dispo, enAppel: () => !!A && A.etat !== 'fini', appeler, delais: () => A && { t0: A.t0, image: A.tImage, tv: A.tv },
     // Lien venant de l'application de la direction : attend que les appels soient prêts (12 s au plus), puis appelle ou décroche seul.
-    async lancer(cle, repondre) {
+    async lancer(cle, repondre, video) {
       const g = generation, t0 = Date.now(); while (!dispo && Date.now() - t0 < 12000 && g === generation) await attendre(200);
       if (g !== generation || !O) return; if (!dispo) return O.toast('Les appels ne répondent pas pour l\'instant : réessayez avec « 📞 Appeler ».');
-      if (!repondre) { if (!A) appeler(cle); return; }
+      if (!repondre) { if (!A) appeler(cle, video); return; }
       while (g === generation && Date.now() - t0 < 12000) { if (A && A.etat === 'recu' && A.avec === cle) return decrocher(); if (A && A.etat !== 'fini') return; await tour(); await attendre(700); }
       if (O && !A) O.toast('Cet appel n\'est plus en attente. Cliquez sur « 📞 Appeler » pour rappeler.');
     },
-    proposer(cle) { if (!dispo) return setTimeout(() => O && dispo && window.EVA.proposer(cle), 2500); if (A) return; const x = A = { sens: 'sortant', avec: cle, etat: 'fini', texte: 'Prêt à appeler', garder: 0 }; dessiner(); const b = boite && boite.querySelector('.ap-bt.oui span'); if (b) b.textContent = 'Appeler'; }
+    proposer(cle, video) { if (!dispo) return setTimeout(() => O && dispo && window.EVA.proposer(cle, video), 2500); if (A) return; const x = A = { sens: 'sortant', avec: cle, video: !!video, etat: 'fini', texte: video ? 'Prêt pour l\'appel vidéo' : 'Prêt à appeler', garder: 0 }; dessiner(); const b = boite && boite.querySelector('.ap-bt.oui span'); if (b) b.textContent = 'Appeler'; }
   };
 })();

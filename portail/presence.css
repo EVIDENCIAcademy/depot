@@ -26,3 +26,15 @@ body.a-rates .contenu{padding-bottom:84px}body.a-rates .toast{bottom:76px}
 
 /* v36 : liens dans les messages */
 .mt a.lien-m{color:#1F5FA8;font-weight:700;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere;cursor:pointer}.mt a.lien-m:hover{color:#072F61}.mt a.lien-m:focus-visible{outline:3px solid #38B6FF;outline-offset:2px;border-radius:4px}
+
+/* v38 : bloc permanent « qui est en ligne » (colonne de gauche) */
+.pres-bloc{margin:8px 0 10px;padding:8px 6px 6px;border-radius:14px;background:rgba(255,255,255,.07);font-family:Nunito,sans-serif}
+.pres-bt{display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:13px;color:#fff;padding:0 6px 4px}
+.pres-nb{background:#25A55F;color:#fff;border-radius:99px;padding:0 8px;font-size:12px;line-height:20px}
+.lateral .pres-li{display:flex;align-items:center;gap:9px;width:100%;border:0;background:transparent;color:#fff;font:inherit;text-align:left;padding:4px 6px;border-radius:10px;cursor:pointer;min-height:0;box-shadow:none}
+.lateral .pres-li:hover{background:rgba(255,255,255,.1)}
+.pres-li .avatar{width:30px;height:30px;font-size:11px;flex:none}
+.pres-nm{display:flex;flex-direction:column;min-width:0;line-height:1.2}.pres-nm b{font-size:13px;color:#fff}
+.pres-dt{font-size:11.5px;color:#CFE3FF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pres-dt.enligne{color:#8BE5B0}.pres-dt.inactif{color:#FFD27A}
+.pres-abs summary{cursor:pointer;font-size:12px;font-weight:700;color:#CFE3FF;padding:6px 6px 2px}
+.pres-abs[open] summary{margin-bottom:2px}.pres-vide{display:block;font-size:12px;color:#CFE3FF;padding:0 6px 4px}

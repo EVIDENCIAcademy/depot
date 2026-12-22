@@ -36,10 +36,10 @@ async function alerter(d) {
   const nom = String(d.nom || 'EVIDENCIA').slice(0, 60), base = { icon: 'icone-192.png', badge: 'icone-192.png', lang: 'fr', data: d };
   if (d.t === 'appel' && Date.now() - d.ts < 55000) {
     dire({ accuse: d.id, n: d.n });
-    const opt = { ...base, body: 'Appel audio dans l\'application EVIDENCIA', tag: 'ev-appel', renotify: true, requireInteraction: true, vibrate: [600, 300, 600, 300, 600, 300, 600], actions: [{ action: 'oui', title: 'Décrocher' }, { action: 'non', title: 'Raccrocher' }] };
+    const opt = { ...base, body: d.video ? 'Appel vidéo dans l\'application EVIDENCIA' : 'Appel audio dans l\'application EVIDENCIA', tag: 'ev-appel', renotify: true, requireInteraction: true, vibrate: [600, 300, 600, 300, 600, 300, 600], actions: [{ action: 'oui', title: 'Décrocher' }, { action: 'non', title: 'Raccrocher' }] };
     // Sonne à nouveau toutes les 6 s tant que l'appel attend et que l'alerte n'a pas été fermée
     for (let i = 0; i < 7 && !finis.has(d.id) && Date.now() - d.ts < 44000; i++) {
-      await self.registration.showNotification('📞 ' + nom + ' vous appelle', opt); await patience(6000);
+      await self.registration.showNotification(d.video ? '🎥 ' + nom + ' vous appelle en vidéo' : '📞 ' + nom + ' vous appelle', opt); await patience(6000);
       if (!(await self.registration.getNotifications({ tag: 'ev-appel' })).length) break;
     }
     return;
