@@ -385,7 +385,7 @@
     E.vue = v; history.replaceState(null, '', '#' + v);
     $('ecran-portail').classList.remove('menu-ouvert');
     lateral();
-    const ae = document.activeElement, foc = ae && ae.closest && ae.closest('#composeur') ? ae : null, sel = foc && foc.tagName === 'TEXTAREA' ? [foc.selectionStart, foc.selectionEnd] : null; // v29
+    const ae = document.activeElement, foc = ae && ae.closest && ae.closest('#composeur, .rp') ? ae : null, sel = foc && (foc.tagName === 'TEXTAREA' || foc.id === 'rp-q') ? [foc.selectionStart, foc.selectionEnd] : null; // v29
     const c = vider($('contenu'));
     ({ evaluations: vEvaluations, journee: vJournee, monplanning: vMonPlanning, sessions: vSessions, documents: vDocuments, planning: vPlanning, taches: vTaches, messages: vMessages, prospection: vProspection, equipe: vEquipe, repertoire: vRepertoire, logistique: vLogistique, rapports: vRapports, dossiers: vDossiers, envois: vEnvois, attestations: vAttestations }[v] || vJournee)(c);
     try { if (E.profil && !EVP.dernier) presTic(); else presMaj(); } catch (e) {} // v32
@@ -896,6 +896,126 @@
         : h('p', { class: 'vide' }, 'Aucune échéance en cours.')),
       h('div', { class: 'bloc' }, h('div', { class: 'bloc-titre' }, h('h2', {}, '📚 Mes sessions en cours et à venir'), h('span', { class: 'nb' }, avenir.length)), tableSessions(avenir)));
   }
+  // ---------- Recherche dans le planning (22/12/2026) : client, thème, intervenant ou date ----------
+  // Moteur de recherche du planning (22/12/2026), identique dans l'application de la direction et sur le site de l'équipe.
+  // Entrée : texte libre (client, thème, intervenant, lieu, date) + jour choisi (AAAA-MM-JJ) + sessions {id, client, alias, titre, formateur, lieu, parcours, debut, fin}.
+  const PLQ = (() => {
+    const nz = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').replace(/[’']/g, ' ');
+    const MOIS = { janvier: 1, janv: 1, jan: 1, fevrier: 2, fevr: 2, fev: 2, mars: 3, avril: 4, avr: 4, mai: 5, juin: 6, juillet: 7, juil: 7, aout: 8, septembre: 9, sept: 9, octobre: 10, oct: 10, novembre: 11, nov: 11, decembre: 12, dec: 12 };
+    const NOMS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+    const VIDES = new Set('le la les l un une du de des d en a au aux et ou chez pour sur par avec dans session sessions formation formations client partenaire theme date'.split(' '));
+    const JOURS = /\b(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b/g;
+    const p2 = n => String(n).padStart(2, '0'), iso = (y, m, d) => y + '-' + p2(m) + '-' + p2(d);
+    const dernier = (y, m) => new Date(y, m, 0).getDate(), dJs = x => new Date(x + 'T12:00:00'), deJs = d => iso(d.getFullYear(), d.getMonth() + 1, d.getDate());
+    const plus = (x, n) => { const d = dJs(x); d.setDate(d.getDate() + n); return deJs(d); };
+    const an = y => !y ? 0 : +y < 100 ? 2000 + +y : +y, bon = (d, m) => m >= 1 && m <= 12 && d >= 1 && d <= dernier(2028, m);
+    const M = '(' + Object.keys(MOIS).sort((a, b) => b.length - a.length).join('|') + ')', Y = '(?:\\s+(20[2-3]\\d))?';
+    const SEP = '\\s*(?:au|et|a|-|–)\\s*', FIN = '(?![\\w/])', DEB = '(?<![\\w/.])';
+    // Chaque forme rend {d1, m1, d2, m2, y1, y2} ; une année absente vaut 0 (toutes les années)
+    const FORMES = [
+      [/(?<!\d)(20[2-3]\d)-(\d\d?)-(\d\d?)(?!\d)/, r => [+r[3], +r[2], +r[3], +r[2], +r[1], +r[1]]],
+      [new RegExp(DEB + '(\\d\\d?)[/.](\\d\\d?)(?:[/.](\\d{4}|\\d\\d))?' + SEP + '(\\d\\d?)[/.](\\d\\d?)(?:[/.](\\d{4}|\\d\\d))?' + FIN), r => [+r[1], +r[2], +r[4], +r[5], an(r[3] || r[6]), an(r[6] || r[3])]],
+      [new RegExp(DEB + '(\\d\\d?)' + SEP + '(\\d\\d?)[/.](\\d\\d?)(?:[/.](\\d{4}|\\d\\d))?' + FIN), r => [+r[1], +r[3], +r[2], +r[3], an(r[4]), an(r[4])]],
+      [new RegExp(DEB + '(\\d\\d?)-(\\d\\d?)-(\\d{4}|\\d\\d)' + FIN), r => [+r[1], +r[2], +r[1], +r[2], an(r[3]), an(r[3])]],
+      [new RegExp(DEB + '(\\d\\d?)[/.](\\d\\d?)(?:[/.](\\d{4}|\\d\\d))?' + FIN), r => [+r[1], +r[2], +r[1], +r[2], an(r[3]), an(r[3])]],
+      [new RegExp('\\b(\\d\\d?)(?:er)?\\s+' + M + '\\b' + Y + SEP + '(\\d\\d?)(?:er)?\\s+' + M + '\\b\\.?' + Y), r => [+r[1], MOIS[r[2]], +r[4], MOIS[r[5]], an(r[3] || r[6]), an(r[6] || r[3])]],
+      [new RegExp('\\b(\\d\\d?)(?:er)?' + SEP + '(\\d\\d?)\\s+' + M + '\\b\\.?' + Y), r => [+r[1], MOIS[r[3]], +r[2], MOIS[r[3]], an(r[4]), an(r[4])]],
+      [new RegExp('\\b(\\d\\d?)(?:er)?\\s+' + M + '\\b\\.?' + Y), r => [+r[1], MOIS[r[2]], +r[1], MOIS[r[2]], an(r[3]), an(r[3])]],
+      [new RegExp('\\b' + M + '\\b\\.?' + Y), r => [1, MOIS[r[1]], 31, MOIS[r[1]], an(r[2]), an(r[2])]],
+      [/(?<![\w\/.-])(20[2-3]\d)(?![\w\/.-])/, r => [1, 1, 31, 12, +r[1], +r[1]]]];
+    // Lit une date dans le texte. Rend null, ou { reste, iv(année) → [début, fin], an, lib }
+    function lire(q, jour) {
+      let t = nz(q); const dim = plus(jour, -dJs(jour).getDay()), fixe = (a, b) => ({ iv: () => [a, b], an: +a.slice(0, 4) });
+      const m0 = jour.slice(0, 7) + '-01', ms = plus(plus(m0, 31).slice(0, 7) + '-01', 0), bout = x => iso(+x.slice(0, 4), +x.slice(5, 7), dernier(+x.slice(0, 4), +x.slice(5, 7)));
+      for (const [re, a, b] of [[/\bapres[ -]demain\b/, plus(jour, 2)], [/\bdemain\b/, plus(jour, 1)], [/\baujourd ?hui\b/, jour], [/\bhier\b/, plus(jour, -1)],
+        [/\bcette semaine\b/, dim, plus(dim, 6)], [/\bsemaine (?:prochaine|suivante)\b/, plus(dim, 7), plus(dim, 13)], [/\bsemaine (?:derniere|passee)\b/, plus(dim, -7), plus(dim, -1)],
+        [/\bce mois(?:[ -]ci)?\b/, m0, bout(m0)], [/\bmois (?:prochain|suivant)\b/, ms, bout(ms)]]) if (re.test(t)) return { reste: t.replace(re, ' '), ...fixe(a, b || a), jour: !b };
+      for (const [re, f] of FORMES) { const r = re.exec(t); if (!r) continue; const [d1, m1, d2, m2, y1, y2] = f(r); if (!bon(d1, m1) || !(d2 === 31 || bon(d2, m2))) continue;
+        const iv = y => { const a = y1 || y, b = y2 || (m2 < m1 ? a + 1 : a); return [iso(a, m1, Math.min(d1, dernier(a, m1))), iso(b, m2, Math.min(d2, dernier(b, m2)))]; };
+        return { reste: (t.slice(0, r.index) + ' ' + t.slice(r.index + r[0].length)).replace(JOURS, ' '), iv, an: y1, jour: d1 === d2 && m1 === m2 }; }
+      return null;
+    }
+    const mots = t => { const L = nz(t).split(/[^a-z0-9]+/).filter(Boolean), u = L.filter(w => !VIDES.has(w)); return u.length ? u : L; };
+    const dans = (s, d) => { if (!s.debut) return false; const f = s.fin && s.fin > s.debut ? s.fin : s.debut, y0 = d.an || +s.debut.slice(0, 4) - 1, y1 = d.an || +f.slice(0, 4);
+      for (let y = y0; y <= y1; y++) { const [a, b] = d.iv(y); if (s.debut <= b && f >= a) return true; } return false; };
+    function ecart(a, b, max) { if (Math.abs(a.length - b.length) > max) return 9; let p = Array.from({ length: b.length + 1 }, (_, i) => i);
+      for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[b.length]; }
+    function foin(s) { const c = nz([s.client, s.alias].join(' ')), t = nz([s.client, s.alias, s.titre, s.formateur, s.lieu, s.parcours].join(' ')); return { t, w: t.split(/[^a-z0-9]+/).filter(Boolean), c: c.split(/[^a-z0-9]+/).filter(Boolean), id: nz(s.id).replace(/[^a-z0-9]/g, '') }; }
+    const juste = (T, h) => T.every(t => /^\d+$/.test(t) ? h.w.includes(t) : t.length < 3 ? h.w.some(w => w.startsWith(t)) : h.t.includes(t));
+    const proche = (T, h) => T.every(t => juste([t], h) || t.length >= 5 && !/\d/.test(t) && (h.c.some(w => w.length >= 5 && ecart(t, w, 2) <= 2) || h.w.some(w => w.length >= 5 && ecart(t, w, 2) <= (t.length >= 8 ? 2 : 1))));
+    // Résultat : { L: sessions trouvées (à venir d'abord), n1: nombre à venir, date: [début, fin] ou null, jour, approx, voisines }
+    function chercher(q, choisi, sessions, jour) {
+      q = String(q || '').trim(); if (!q && !choisi) return null;
+      const lu = choisi ? null : lire(q, jour), d = choisi ? { reste: q, iv: () => [choisi, choisi], an: +choisi.slice(0, 4), jour: true } : lu;
+      const T = mots(q), R = d ? mots(d.reste).filter(w => !VIDES.has(w)) : T, H = sessions.map(s => [s, foin(s)]), idq = nz(q).replace(/[^a-z0-9]/g, '');
+      const tri = L => { const f = s => s.fin && s.fin > s.debut ? s.fin : s.debut || '', av = L.filter(s => !s.debut || f(s) >= jour).sort((x, y) => (x.debut || '9').localeCompare(y.debut || '9')), ap = L.filter(s => s.debut && f(s) < jour).sort((x, y) => y.debut.localeCompare(x.debut)); return [av.concat(ap), av.length]; };
+      let approx = false, L = H.filter(([s, h]) => d && dans(s, d) && juste(R, h) || !choisi && T.length && juste(T, h) || idq.length >= 5 && /[a-z]/.test(idq) && /\d/.test(idq) && h.id.includes(idq)).map(x => x[0]);
+      if (!L.length && R.length) { L = H.filter(([s, h]) => (!d || dans(s, d)) && proche(R, h)).map(x => x[0]); approx = L.length > 0; }
+      let date = null; if (d) { const y = +jour.slice(0, 4), C = d.an ? [d.iv(d.an)] : [y - 1, y, y + 1].map(d.iv); date = C.sort((a, b) => Math.abs(dJs(a[0]) - dJs(jour)) - Math.abs(dJs(b[0]) - dJs(jour)))[0]; }
+      let voisines = []; if (!L.length && date) { const base = H.filter(([s, h]) => s.debut && (!R.length || juste(R, h))).map(x => x[0]).sort((x, y) => x.debut.localeCompare(y.debut)); const av = base.filter(s => s.debut < date[0]).slice(-1), ap = base.filter(s => s.debut > date[1]).slice(0, 1); voisines = av.concat(ap); }
+      const [LL, n1] = tri(L); return { L: LL, n1, date, jour: !!(d && d.jour), approx, voisines };
+    }
+    const dateL = x => { const d = dJs(x); return ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'][d.getDay()] + ' ' + d.getDate() + ' ' + NOMS[d.getMonth()] + ' ' + d.getFullYear(); };
+    // Phrase d'état affichée sous la barre
+    function phrase(r, total) {
+      const n = r.L.length, s = n > 1 ? 's' : '', per = r.date ? (r.date[0] === r.date[1] ? 'le ' + dateL(r.date[0]) : 'du ' + dateL(r.date[0]) + ' au ' + dateL(r.date[1])) : '';
+      if (!n) return per ? 'Aucune session ' + per + (r.voisines.length ? '. Les plus proches :' : '.') : 'Aucune session trouvée. Essayez une partie du nom du client, un mot du thème ou une date (22/12).';
+      return (r.approx ? 'Pas de correspondance exacte. ' + n + ' résultat' + s + ' proche' + s : n + ' session' + s + ' trouvée' + s) + ' · ' + r.n1 + ' à venir ou en cours, ' + (n - r.n1) + ' passée' + (n - r.n1 > 1 ? 's' : '');
+    }
+    return { chercher, phrase, lire, dateL };
+  })();
+  // La barre est un seul élément conservé d'un affichage à l'autre : le texte saisi et le curseur ne sautent pas pendant les synchronisations
+  const RP = { q: '', d: '', sid: '', plus: false, el: null, mien: false };
+  const rpSess = s => ({ id: s.id, client: s.data.client, alias: logoCle(s.data.client) || '', titre: s.data.titre, formateur: s.data.formateur, lieu: s.data.lieu, parcours: s.data.parcours, debut: s.debut, fin: s.fin });
+  const rpBase = L => L.filter(s => !/^(DEMO|TEST)/i.test(s.id) && !/\bTEST\b/.test(s.data.titre || ''));
+  const rpCherche = mien => PLQ.chercher(RP.q, RP.d, rpBase(mien ? mesSessions() : E.tout).map(rpSess), auj());
+  function rpBarre(mien) {
+    RP.mien = !!mien;
+    if (!RP.el) {
+      const q = h('input', { id: 'rp-q', type: 'text', inputmode: 'search', enterkeyhint: 'search', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Rechercher une session par client, thème, intervenant ou date', placeholder: 'Client, thème, intervenant ou date (ex. AGB, management, 22/12)' });
+      const d = h('input', { id: 'rp-d', type: 'date', min: '2020-01-01', max: '2039-12-31', 'aria-label': 'Choisir une date' });
+      q.addEventListener('input', () => { RP.q = q.value; RP.sid = ''; RP.plus = false; rpMaj(); });
+      q.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); rpEffacer(); } if (e.key === 'Enter') { e.preventDefault(); rpPremier(); } });
+      d.addEventListener('change', () => { if (d.value && d.value < '2020') return; RP.d = d.value; RP.sid = ''; RP.plus = false; if (d.value) { d.blur(); rpMois(d.value); } else rpMaj(); });
+      RP.el = h('div', { class: 'rp', role: 'search' }, h('div', { class: 'rp-l' }, h('span', { class: 'rp-ic', 'aria-hidden': 'true' }, '🔎'), q, h('label', { class: 'rp-dl' }, h('span', {}, 'Date'), d),
+        h('button', { type: 'button', class: 'btn btn-petit rp-x', onclick: rpEffacer }, '✕ Effacer')), h('div', { class: 'rp-res' }));
+    }
+    RP.el.querySelector('#rp-q').value = RP.q; if (document.activeElement !== RP.el.querySelector('#rp-d')) RP.el.querySelector('#rp-d').value = RP.d;
+    return RP.el;
+  }
+  const rpAller = () => aller(RP.mien ? 'monplanning' : 'planning', !E.pile.length);
+  function rpEffacer() { RP.q = RP.d = RP.sid = ''; RP.plus = false; RP.el.querySelector('#rp-q').value = ''; RP.el.querySelector('#rp-d').value = ''; rpAller(); RP.el.querySelector('#rp-q').focus({ preventScroll: true }); }
+  function rpMois(iso) { E.mois = [+iso.slice(0, 4), +iso.slice(5, 7) - 1]; rpAller(); }
+  function rpPremier() { const r = rpCherche(RP.mien); if (!r) return; if (r.L.length) rpVoir(r.L[0].id); else if (r.date) rpMois(r.date[0]); }
+  // Mène à la session dans l'agenda ; une session annulée, reportée ou sans date s'ouvre directement en fiche
+  function rpVoir(id) {
+    const s = sessionDe(id); if (!s) return; if (exclue(s)) { ficheSession(id); return; }
+    RP.sid = id; if (!RP.mien && !filtrerPf([s], E.filtres.plan || 'tous').length) E.filtres.plan = 'tous';
+    const r = rpCherche(RP.mien), dd = r && r.date && r.date[0] > s.debut && r.date[0] <= (s.fin || s.debut) ? r.date[0] : s.debut;
+    document.activeElement && document.activeElement.blur(); rpMois(dd);
+    const b = document.querySelector('.cal-barres .barre.rp-ici'); if (b) b.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+  function rpLigne(x) {
+    const s = sessionDe(x.id), d = s.data, passe = s.debut && (s.fin || s.debut) < auj();
+    return h('div', { class: 'rp-li' + (RP.sid === s.id ? ' ici' : '') + (passe ? ' passe' : ''), style: { borderLeftColor: coulSession(s) } },
+      h('button', { type: 'button', class: 'rp-go', title: 'Voir dans l\'agenda', onclick: () => rpVoir(s.id) }, logo(d.client),
+        h('span', { class: 'rp-tx' }, h('b', {}, d.client || '—'), h('span', {}, d.titre || s.id), h('small', {}, [s.debut ? periode(s) : 'Date à fixer', d.formateur, ['Annulée', 'Reportée'].includes(d.statut) ? d.statut : passe ? 'Passée' : ''].filter(Boolean).join(' · ')))),
+      h('button', { type: 'button', class: 'btn btn-petit', onclick: () => ficheSession(s.id) }, 'Fiche'));
+  }
+  // Met à jour les résultats et les repères de l'agenda sans redessiner la page
+  function rpMaj() {
+    if (!RP.el) return; const z = vider(RP.el.querySelector('.rp-res')), r = rpCherche(RP.mien); RP.el.classList.toggle('actif', !!r);
+    const T = new Set(r ? r.L.map(s => s.id) : []);
+    document.querySelectorAll('.cal-barres .barre[data-sid]').forEach(b => { b.classList.toggle('rp-oui', T.has(b.dataset.sid)); b.classList.toggle('rp-non', !!r && T.size > 0 && !T.has(b.dataset.sid) && b.dataset.sid !== RP.sid); b.classList.toggle('rp-ici', b.dataset.sid === RP.sid); });
+    document.querySelectorAll('.cal-barres .j[data-j]').forEach(j => j.classList.toggle('rp-jour', !!(r && r.date && r.jour && j.dataset.j >= r.date[0] && j.dataset.j <= r.date[1])));
+    if (!r) return;
+    const L = r.L.length ? r.L : r.voisines, MAX = innerWidth <= 700 ? 3 : 6, vus = RP.plus ? L : L.slice(0, MAX);
+    ajout(z, h('p', { class: 'rp-etat', role: 'status' }, PLQ.phrase(r)), L.length ? h('div', { class: 'rp-liste' }, vus.map(rpLigne)) : null,
+      h('div', { class: 'rp-bas' }, L.length > vus.length ? h('button', { type: 'button', class: 'btn btn-petit', onclick: () => { RP.plus = true; rpMaj(); } }, 'Afficher les ' + (L.length - vus.length) + ' autres') : null,
+        !r.L.length && r.date ? h('button', { type: 'button', class: 'btn btn-petit', onclick: () => rpMois(r.date[0]) }, 'Voir cette date dans l\'agenda') : null,
+        RP.mien ? (n => n ? h('button', { type: 'button', class: 'btn btn-petit', onclick: () => { RP.sid = ''; aller('planning'); } }, n + ' autre' + (n > 1 ? 's' : '') + ' dans le planning commun ›') : null)(Math.max(0, rpCherche(false).L.length - r.L.length)) : null));
+  }
+
   function vPlanning(c, mien) {
     const now = new Date(); if (!E.mois) E.mois = [now.getFullYear(), now.getMonth()];
     const [an, mo] = E.mois, prem = new Date(an, mo, 1), nb = new Date(an, mo + 1, 0).getDate();
@@ -916,7 +1036,7 @@
       const segs = L.map(s => { const f = s.fin && s.fin > s.debut ? s.fin : s.debut; if (s.debut > b || f < a) return null;
         const c0 = K.indexOf(s.debut < a ? a : s.debut), c1 = K.indexOf(f > b ? b : f);
         return c0 < 0 || c1 < c0 ? null : { s, c0, c1, g: s.debut < a, d: f > b, n: nbJ(s.debut, f), f }; }).filter(Boolean)
-        .sort((x, y) => x.c0 - y.c0 || (y.c1 - y.c0) - (x.c1 - x.c0) || String(x.s.data.client || '').localeCompare(String(y.s.data.client || '')));
+        .sort((x, y) => (y.s.id === RP.sid) - (x.s.id === RP.sid) || x.c0 - y.c0 || (y.c1 - y.c0) - (x.c1 - x.c0) || String(x.s.data.client || '').localeCompare(String(y.s.data.client || '')));
       const lanes = [], cache = [0, 0, 0, 0, 0, 0, 0];
       for (const g of segs) { let l = lanes.findIndex(u => !u.some(c => c >= g.c0 && c <= g.c1)); if (l < 0) { l = lanes.length; lanes.push([]); }
         if (l >= MAXL) { g.l = -1; for (let c = g.c0; c <= g.c1; c++) cache[c]++; continue; } g.l = l; for (let c = g.c0; c <= g.c1; c++) lanes[l].push(c); }
@@ -925,9 +1045,9 @@
       K.forEach((d, x) => { const pos = { gridColumn: String(x + 1), gridRow: '1 / -1' };
         if (!d) { sem.append(h('div', { class: 'j hors', style: pos })); return; }
         const wd = new Date(d + 'T12:00:00').getDay();
-        sem.append(h('div', { class: 'j' + (d === auj() ? ' auj' : '') + (wd === 5 || wd === 6 ? ' we' : ''), style: pos }, h('div', { class: 'n' }, +d.slice(8)))); });
+        sem.append(h('div', { class: 'j' + (d === auj() ? ' auj' : '') + (wd === 5 || wd === 6 ? ' we' : ''), 'data-j': d, style: pos }, h('div', { class: 'n' }, +d.slice(8)))); });
       for (const g of segs) { if (g.l < 0) continue; const s = g.s, k = logoCle(s.data.client), cf = conflit.has(s.id);
-        sem.append(h('span', { class: 'ev barre' + (cf ? ' conflit' : '') + (g.g ? ' suite-g' : '') + (g.d ? ' suite-d' : ''), style: { borderLeftColor: coulSession(s), gridColumn: (g.c0 + 1) + ' / ' + (g.c1 + 2), gridRow: String(g.l + 2) },
+        sem.append(h('span', { 'data-sid': s.id, class: 'ev barre' + (cf ? ' conflit' : '') + (g.g ? ' suite-g' : '') + (g.d ? ' suite-d' : ''), style: { borderLeftColor: coulSession(s), gridColumn: (g.c0 + 1) + ' / ' + (g.c1 + 2), gridRow: String(g.l + 2) },
           title: (s.data.client || '') + ' · ' + (s.data.titre || '') + ' · ' + (s.data.formateur || '') + ' · ' + (g.n > 1 ? 'du ' + dateFr(s.debut) + ' au ' + dateFr(g.f) + ' (' + g.n + ' jours)' : dateFr(s.debut)), onclick: () => ficheSession(s.id) },
           g.g ? h('span', { class: 'b-fl' }, '◂') : null, k ? h('img', { src: 'logos/' + k + '.' + LOGO_EXT[k], alt: '' }) : null, cf ? '⚠ ' : '',
           h('span', { class: 'b-cl' }, s.data.client || s.data.titre || s.id), g.n > 1 ? h('span', { class: 'b-nj', title: g.n + ' jours d\'intervention' }, g.n, h('span', { class: 'b-nj-l' }, ' jours')) : null,
@@ -936,14 +1056,16 @@
       cal.append(sem);
     }
     const vv = mien ? 'monplanning' : 'planning', nav = n => { const x = new Date(an, mo + n, 1); E.mois = [x.getFullYear(), x.getMonth()]; aller(vv, !E.pile.length); };
+    ajout(c, rpBarre(mien));
     ajout(c, h('div', { class: 'bloc' },
-      h('div', { class: 'bloc-titre' }, h('h3', {}, L.length + ' session(s) ce mois-ci'),
+      h('div', { class: 'bloc-titre' }, h('h3', {}, (mien ? MOIS_L[mo] + ' ' + an + ' · ' : '') + L.length + ' session(s) ce mois-ci'),
         h('div', {}, h('button', { class: 'btn btn-petit', onclick: () => nav(-1) }, '‹ Mois précédent'), ' ',
           h('button', { class: 'btn btn-petit', onclick: () => { E.mois = null; aller(vv, !E.pile.length); } }, 'Ce mois'), ' ',
           h('button', { class: 'btn btn-petit', onclick: () => nav(1) }, 'Mois suivant ›'))),
       conflit.size ? h('div', { class: 'alerte rouge' }, h('span', { class: 'pic' }, '⚠'), h('div', { class: 'txt' }, h('b', {}, conflit.size + ' session(s) en conflit d\'intervenant'), h('small', {}, 'Ouvrez la session pour voir le détail et prévenir le chargé de compte.'))) : null,
       h('div', { class: 'cal-entete' }, ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'].map(x => h('div', {}, x))), cal,
       h('div', { class: 'legende' }, [['Sabrina', PF_COUL.Sabrina], ['Rahim', PF_COUL.Rahim], ['Hors portefeuille', PF_COUL.hors], ['MBA Corporate', PF_COUL.mba], ['Conflit', '#D63A2F']].filter(Boolean).map(([l, col]) => h('span', {}, h('i', { style: { background: col } }), l)))));
+    rpMaj();
   }
 
   // ---------- Tâches ----------
@@ -2195,8 +2317,8 @@
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 36;
-  const occupe = () => { const a = document.activeElement; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
+  const VERSION_PORTAIL = 37;
+  const occupe = () => { const a = document.activeElement; if (a && a.id === 'rp-d') return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
     if (!E.profil) return;

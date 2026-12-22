@@ -565,3 +565,29 @@ tr.dpdone td{background:rgba(14,159,110,.05)}tr.dplate td{background:rgba(214,58
 .wa-saisie .wa-outils{grid-column:1;grid-row:2}.wa-saisie .wa-env{grid-column:2;grid-row:2}
 @media (max-width:900px) and (min-width:761px){.wa{grid-template-columns:1fr;height:auto}}
 @media (max-width:760px){.wa-comp .wa-saisie textarea{min-height:104px;max-height:38vh;font-size:16px;padding:12px 14px}}
+
+/* Recherche dans le planning (22/12/2026) */
+.rp{background:var(--carte);border:1px solid var(--ligne);border-radius:16px;padding:12px 14px;margin:0 0 16px}
+.rp.actif{border-color:var(--ciel)}
+.rp-l{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.rp-ic{font-size:1.15rem}
+.rp-l #rp-q{flex:1 1 260px;width:auto;min-width:0;margin:0}
+.rp-dl{margin:0;display:flex;align-items:center;gap:7px;font-weight:800;color:var(--gris);font-size:.88rem}
+.rp-dl input{width:auto;margin:0}
+.rp-x{display:none}.rp.actif .rp-x{display:inline-flex}
+.rp-etat{margin:10px 2px 8px;font-weight:800;color:var(--gris);font-size:.9rem}
+.rp-liste{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:8px}
+.rp-li{display:flex;align-items:center;gap:8px;min-width:0;border:1px solid var(--ligne);border-left:5px solid var(--gauloise);border-radius:12px;padding:6px 10px 6px 6px}
+.rp-li.passe .rp-go{opacity:.78}
+.rp-li.ici{background:var(--bleu-pale);border-color:var(--ciel)}
+.rp-go{flex:1;min-width:0;display:flex;align-items:center;gap:10px;border:0;background:none;text-align:left;padding:4px;cursor:pointer;border-radius:8px}
+.rp-go:hover{background:var(--survol)}
+.rp-tx{display:block;min-width:0;flex:1}
+.rp-tx b,.rp-tx small{display:block}
+.rp-tx span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font-weight:600;font-size:.88rem}.rp-tx small{color:var(--gris);font-weight:700}
+.rp-bas{display:flex;gap:8px;flex-wrap:wrap}.rp-bas:not(:empty){margin-top:10px}
+.cal-barres .ev.rp-oui{outline:2px solid var(--ciel);outline-offset:0}
+.cal-barres .ev.rp-non{opacity:.28}
+.cal-barres .ev.rp-ici{outline:3px solid var(--ciel);box-shadow:0 0 0 6px #38B6FF44}
+.cal .j.rp-jour{background:var(--bleu-pale);border-color:var(--ciel)}
+@media(max-width:700px){.rp{padding:10px}.rp-l #rp-q{flex-basis:calc(100% - 40px)}.rp-dl{flex:1}.rp-dl input{flex:1}}
