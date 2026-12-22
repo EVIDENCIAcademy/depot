@@ -1005,9 +1005,20 @@
   function ligneReac(m) {
     const L = (E.reac && E.reac.get(m.id)) || [], G = new Map();
     for (const r of L) { if (!G.has(r.emoji)) G.set(r.emoji, []); G.get(r.emoji).push(r.cle); }
-    return h('div', { class: 'reac-l', 'data-m': m.id }, [...G].map(([em, cles]) => h('button', { type: 'button', class: 'reac-c' + (cles.some(estMoi) ? ' moi' : ''), title: cles.map(x => estMoi(x) ? 'Vous' : nomComplet(x)).join(', ') + (cles.some(estMoi) ? ' (cliquez pour retirer)' : ''), onclick: () => basculerReac(m, em) }, em + ' ' + cles.length)));
+    const z = h('div', { class: 'reac-l', 'data-m': m.id }, [...G].map(([em, cles]) => h('button', { type: 'button', class: 'reac-c' + (cles.some(estMoi) ? ' moi' : ''), title: em + ' ' + cles.map(x => estMoi(x) ? 'Vous' : nomComplet(x)).join(', ') + ' (cliquez pour voir qui a réagi)', onclick: e => { e.stopPropagation(); listeReac(m, z); } },
+      h('span', { class: 'rc-em' }, em), h('span', { class: 'rc-ph' }, cles.slice(0, 3).map(c => pastille(c))), cles.length > 3 ? h('span', { class: 'rc-n' }, '+' + (cles.length - 3)) : null)));
+    return z;
   }
-  function majReac(id) { const z = document.querySelector('.reac-l[data-m="' + id + '"]'), m = E.msgs.find(x => x.id === id); if (z && m) z.replaceWith(ligneReac(m)); }
+  function pastille(c) { const ph = photoDe(c === 'fethi' ? 'fethi' : c), col = (EQUIPE[c] || [0, '#1F5FA8'])[1], ini = nomComplet(c).replace(/^Dr /, '').split(' ').map(x => x[0]).join('').slice(0, 2).toUpperCase(); return h('span', { class: 'vu-p', style: { background: col } }, ph ? h('img', { src: ph, alt: '' }) : ini); }
+  function listeReac(m, z) { // à la manière de WhatsApp / Messenger : qui a réagi, avec quoi
+    const bc = z.closest('.wa-bc'), x = bc.querySelector('.reac-pan'); if (x) { x.remove(); return; }
+    const L = (E.reac.get(m.id) || []).slice().sort((a, b) => String(a.cree).localeCompare(String(b.cree))), ems = [...new Set(L.map(r => r.emoji))];
+    const corps = h('div', {}), onglets = h('div', { class: 'emo-tabs' });
+    const dessiner = f => { vider(corps); onglets.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.f === f)); for (const r of L.filter(r => f === '*' || r.emoji === f)) corps.append(h('div', { class: 'rp-l' }, avatar(r.cle, 'mini'), h('span', {}, estMoi(r.cle) ? 'Vous' + (r.cle === 'fethi' ? ' (Dr FERHANE)' : '') : nomComplet(r.cle)), h('span', { class: 'rp-em' }, r.emoji), estMoi(r.cle) && r.cle === E.profil.cle ? h('button', { type: 'button', class: 'btn-lien', onclick: async e => { e.stopPropagation(); await basculerReac(m, r.emoji); } }, 'Retirer') : null)); };
+    onglets.append(h('button', { type: 'button', 'data-f': '*', onclick: e => { e.stopPropagation(); dessiner('*'); } }, 'Tous ' + L.length), ...ems.map(em => h('button', { type: 'button', 'data-f': em, onclick: e => { e.stopPropagation(); dessiner(em); } }, em + ' ' + L.filter(r => r.emoji === em).length)));
+    dessiner('*'); bc.append(h('div', { class: 'reac-pan' }, onglets, corps));
+  }
+  function majReac(id) { const z = document.querySelector('.reac-l[data-m="' + id + '"]'), m = E.msgs.find(x => x.id === id); if (z && m) { const p = z.closest('.wa-bc') && z.closest('.wa-bc').querySelector('.reac-pan'), nz = ligneReac(m); z.replaceWith(nz); if (p) { p.remove(); if ((E.reac.get(id) || []).length) listeReac(m, nz); } } }
   async function basculerReac(m, em) {
     const L = (E.reac.get(m.id) || []), moiR = L.find(r => r.cle === E.profil.cle && r.emoji === em);
     try {
@@ -1038,7 +1049,7 @@
     const nv = [...E.reac.values()].flat().filter(r => !avant.has(r.msg + '|' + r.cle + '|' + r.emoji));
     const pourMoi = nv.filter(r => !estMoi(r.cle) && estMoi((E.msgs.find(x => x.id === r.msg) || {}).de));
     if (E.vue === 'messages') { const ids = new Set([...avant].map(x => +x.split('|')[0]).concat([...E.reac.keys()])); ids.forEach(majReac); }
-    if (pourMoi.length) toast(pourMoi.slice(0, 3).map(r => r.emoji + ' ' + nomComplet(r.cle)).join(', ') + ' : réaction à votre message.');
+    if (pourMoi.length) { const r = pourMoi[0], mm = E.msgs.find(x => x.id === r.msg); toast(nomComplet(r.cle) + ' a réagi ' + r.emoji + ' à votre message' + (mm ? ' « ' + apercu(mm.texte).slice(0, 40) + ' »' : '') + (pourMoi.length > 1 ? ' (+' + (pourMoi.length - 1) + ' autre' + (pourMoi.length > 2 ? 's' : '') + ')' : '') + '.'); if (sonActif && sonActif()) bip(); }
   }
   // ---------- v18 (22/12) : accusés de lecture ----------
   const LECTEURS = ['direction', 'ouarda', 'sabrina', 'rahim', 'loudmila', 'mohamed', 'lynda', 'imene', 'akila', 'radia'];
@@ -1673,7 +1684,7 @@
   }, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 18;
+  const VERSION_PORTAIL = 19;
   const occupe = () => { const a = document.activeElement; return !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
