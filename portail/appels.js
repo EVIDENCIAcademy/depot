@@ -189,7 +189,7 @@
           try { await x.pc.setRemoteDescription({ type: 'answer', sdp: r.reponse }); } catch (e) { return terminer('', true, true); }
         } else if (x.sens === 'sortant' && x.etat === 'sonne' && r.etat === 'sonne') { etat(ouSonne(x, r)); if ((r.recu || !('recu' in r)) && !x.tonalite) { x.tonalite = true; sonner('sortant'); } } // la tonalité commence quand ça sonne vraiment en face
         else if (r.etat === 'refuse') { x.garder = 9000; return terminer(O.nom(x.avec) + ' ne peut pas répondre maintenant.', false, false); }
-        else if (!['sonne', 'decroche'].includes(r.etat)) return terminer('Appel terminé', false, false);
+        else if (!['sonne', 'decroche'].includes(r.etat)) return terminer('Appel terminé', r.etat === 'echec' && !x.t0, false);
       }
       await Promise.race([attendre(x.etat === 'enligne' ? 20000 : 700), new Promise(ok => { x.reveil = ok; })]);
     }

@@ -81,8 +81,19 @@
 
   // ---------- Connexion et accès à la base ----------
   let auth = null;
-  try { auth = JSON.parse(localStorage.getItem(CLE_AUTH) || 'null'); } catch (e) { auth = null; }
-  const garder = a => { auth = a; if (a) localStorage.setItem(CLE_AUTH, JSON.stringify(a)); else localStorage.removeItem(CLE_AUTH); };
+  // v42 : page réservée à une personne (?moi=direction). Sa connexion est gardée à part ; à défaut, on essaie la connexion ordinaire, utilisée seulement si c'est bien la sienne.
+  const MOI = (/[?&]moi=([a-z]{2,20})(?:&|$)/.exec(location.search) || [])[1] || '', CLE_MOI = MOI ? CLE_AUTH + '-' + MOI : CLE_AUTH;
+  let cleAuth = CLE_MOI;
+  const lireAuth = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+  auth = lireAuth(CLE_MOI); if (!auth && MOI) { auth = lireAuth(CLE_AUTH); if (auth) cleAuth = CLE_AUTH; }
+  const garder = a => { auth = a; if (a) localStorage.setItem(cleAuth, JSON.stringify(a)); else localStorage.removeItem(cleAuth); };
+  const autreAcces = p => { // la connexion trouvée est celle d'une autre personne : on n'y touche pas, et on demande la bonne
+    const saisie = cleAuth === CLE_MOI, jet = auth && auth.access_token, qui = nomComplet(p.cle);
+    if (saisie) { garder(null); if (jet) fetch(C.url + '/auth/v1/logout?scope=local', { method: 'POST', headers: enTetes(jet) }).catch(() => {}); }
+    auth = null; cleAuth = CLE_MOI; E.profil = null;
+    afficherConnexion(saisie ? 'Vous avez saisi l\'accès de ' + qui + '. Cette page est réservée à ' + nomComplet(MOI) + ' : entrez son adresse.' : '');
+    $('c-moi').textContent = saisie ? '' : 'Ce navigateur est ouvert sur l\'accès de ' + qui + '. Connectez-vous une fois avec le vôtre : il restera séparé.';
+  };
   const enTetes = jeton => ({ apikey: C.cle, Authorization: 'Bearer ' + (jeton || C.cle), 'Content-Type': 'application/json' });
   async function jeton(grant, corps) {
     const r = await fetch(C.url + '/auth/v1/token?grant_type=' + grant, { method: 'POST', headers: enTetes(), body: JSON.stringify(corps) });
@@ -131,6 +142,7 @@
   async function charger() {
     const [p] = await api('p_profils?select=cle,nom,email,pf,scope,modules');
     if (!p) { garder(null); afficherConnexion("Votre compte n'est pas encore activé. Contactez la direction."); return false; }
+    if (MOI && p.cle !== MOI) { autreAcces(p); return false; }
     E.profil = p; { const vp = await api('p_portail?select=version').then(r => r[0] ? r[0].version : 0).catch(() => 0); E.total = vp >= 24; E.direct = vp >= 26; E.arch = vp >= 41; } E.volet = deux() ? (localStorage.getItem('ev-volet-' + p.cle) || (p.scope === 'tout' ? 'fc' : p.scope)) : null;
     if (!E.filtres.pf) E.filtres.pf = 'tous'; if (!E.filtres.pfj) E.filtres.pfj = p.pf ? 'moi' : 'tous';
     const att = [];
@@ -299,6 +311,7 @@
     if (window.EVA && !auth) EVA.arreter();
     $('ecran-portail').hidden = true; $('ecran-connexion').hidden = false;
     $('c-msg').textContent = msg || ''; $('c-mdp').value = '';
+    if (MOI) { document.querySelector('#ecran-connexion h1').textContent = 'Accès de ' + nomComplet(MOI); let m = ''; try { m = localStorage.getItem('evp-adresse-' + MOI) || ''; } catch (e) {} $('c-email').value = m; }
   }
   function ouvrirLien(voulu) { // v32 : clic sur une alerte alors que l'application est déjà ouverte
     const l = /^msg=([^&]+)(?:&(app|rep|vid)=\d{13})?$/.exec(voulu); if (!E.profil) return; if (!l) { if (visible('messages')) aller('messages', true); return; }
@@ -309,6 +322,7 @@
     if (!auth) return afficherConnexion();
     try { if (!(await charger())) return; }
     catch (e) { if (e.message !== '401') afficherConnexion(e.message === 'session expirée' ? 'Votre session a expiré, reconnectez-vous.' : 'Connexion impossible : ' + e.message); return; }
+    $('c-moi').textContent = ''; try { caches.open('evidencia-reglages').then(c => c.put('moi', new Response(MOI))).catch(() => {}); } catch (e) {} // v42 : les alertes rouvrent le bon accès
     $('ecran-connexion').hidden = true; $('ecran-portail').hidden = false; if (window.EVA) EVA.demarrer(outilsAppel); if (window.EVN) EVN.demarrer({ api, h, toast, ouvrir: ouvrirLien });
     const eq = EQUIPE[E.profil.cle] || [E.profil.nom, '#7281A4', ''];
     vider($('moi')).append(avatar(E.profil.cle), h('div', {}, h('b', {}, E.profil.nom), h('small', {}, eq[2] + (monPf() ? ' · portefeuille ' + monPf() : ''))));
@@ -2286,14 +2300,14 @@
   $('f-connexion').addEventListener('submit', async e => {
     e.preventDefault();
     const b = $('c-btn'); b.disabled = true; $('c-msg').textContent = '';
-    try { garder(await jeton('password', { email: $('c-email').value.trim(), password: $('c-mdp').value })); await demarrer(); }
+    try { garder(await jeton('password', { email: $('c-email').value.trim(), password: $('c-mdp').value })); await demarrer(); if (MOI && E.profil) localStorage.setItem('evp-adresse-' + MOI, $('c-email').value.trim()); }
     catch (err) { $('c-msg').textContent = /invalid/i.test(err.message) ? 'Adresse ou mot de passe incorrect.' : err.message; }
     b.disabled = false;
   });
   $('b-deco').addEventListener('click', async () => {
     if ($('rates')) $('rates').remove(); document.body.classList.remove('a-rates'); try { navigator.clearAppBadge && navigator.clearAppBadge().catch(() => {}); } catch (e) {}
     if (window.EVA) EVA.arreter(); if (window.EVN) await EVN.arreter();
-    try { const t = await valide(); await fetch(C.url + '/auth/v1/logout', { method: 'POST', headers: enTetes(t) }); } catch (e) {}
+    try { const t = await valide(); await fetch(C.url + '/auth/v1/logout?scope=local', { method: 'POST', headers: enTetes(t) }); } catch (e) {}
     garder(null); E.profil = null; E.vue = null; location.hash = ''; afficherConnexion('Vous êtes déconnecté(e).');
   });
   $('b-mdp').addEventListener('click', fenetreMdp);
@@ -2389,7 +2403,7 @@
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 41;
+  const VERSION_PORTAIL = 42;
   const occupe = () => { const a = document.activeElement; if (a && a.id === 'rp-d') return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
@@ -2397,7 +2411,7 @@
     try {
       const [v] = await api('p_portail?select=version');
       if (v && ((v.version >= 24 && !E.total) || (v.version >= 26 && !E.direct) || (v.version >= 41 && !E.arch)) && !occupe()) { location.reload(); return; }
-      if (v && v.version > VERSION_PORTAIL && !occupe()) { toast('Nouvelle version de l\'application EVIDENCIA : mise à jour…'); setTimeout(() => location.replace(location.pathname + '?v=' + v.version), 800); return; }
+      if (v && v.version > VERSION_PORTAIL && !occupe()) { toast('Nouvelle version de l\'application EVIDENCIA : mise à jour…'); setTimeout(() => location.replace(location.pathname + '?v=' + v.version + (MOI ? '&moi=' + MOI : '')), 800); return; }
       const [sy] = await api('p_sync?select=dernier,details');
       const ref = x => x && x.details && x.details.reflet || 0, neuf = sy && E.sync && ref(sy) > ref(E.sync); // v26 : un collègue vient d'enregistrer
       if (sy && E.sync && (neuf || sy.dernier !== E.sync.dernier) && $('voile').hidden && !occupe()) {

@@ -17,8 +17,9 @@ const ALERTER = 'https://kmjmmyymmkczlaauyzlx.supabase.co/functions/v1/alerter',
 const dire = c => fetch(ALERTER, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c) }).catch(() => {});
 const patience = ms => new Promise(r => setTimeout(r, ms));
 async function ouvrir(hash) {
-  const L = await self.clients.matchAll({ type: 'window', includeUncontrolled: true }), c = L.find(x => x.focused) || L.find(x => x.visibilityState === 'visible') || L[0];
-  if (!c) return self.clients.openWindow('./' + hash);
+  let moi = ''; try { const r = await (await caches.open('evidencia-reglages')).match('moi'); moi = r ? await r.text() : ''; } catch (e) {} // v42 : l'accès auquel les alertes sont destinées
+  const L = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).filter(x => (new URL(x.url).searchParams.get('moi') || '') === moi), c = L.find(x => x.focused) || L.find(x => x.visibilityState === 'visible') || L[0];
+  if (!c) return self.clients.openWindow('./' + (moi ? '?moi=' + moi : '') + hash);
   c.postMessage({ ev: 'ouvrir', hash }); try { await c.focus(); } catch (e) {}
 }
 self.addEventListener('notificationclick', e => {
