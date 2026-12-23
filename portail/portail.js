@@ -171,9 +171,11 @@
   async function relireMsgs() {
     let ch = false; const n0 = E.masq ? E.masq.size : 0; await chargerMasq();
     if (E.masq.size !== n0) { const n = E.msgs.length; E.msgs = E.msgs.filter(x => !E.masq.has(x.id)); ch = E.msgs.length !== n; }
-    for (const x of await api('p_messages?select=id,texte,modifie,supprime&or=(modifie.not.is.null,supprime.not.is.null)&order=id.desc&limit=500') || []) {
-      const m = E.msgs.find(y => y.id === x.id); if (!m || (m.texte === x.texte && !m.supprime === !x.supprime && !m.modifie === !x.modifie)) continue;
-      Object.assign(m, x); if (x.supprime && E.pj) E.pj.delete(x.id); ch = true; }
+    // supprimés pour tous : la base ne les montre plus, ils disparaissent aussi des écrans ouverts
+    const avant = new Set(E.msgs.map(x => x.id)), vus = await api('p_messages?select=id&order=id.desc&limit=600');
+    if (vus && vus.length) { const S = new Set(vus.map(x => x.id)), min = vus.length < 600 ? 0 : Math.min(...S), n = E.msgs.length; E.msgs = E.msgs.filter(x => !avant.has(x.id) || x.id < min || S.has(x.id)); if (E.msgs.length !== n) ch = true; }
+    for (const x of await api('p_messages?select=id,texte,modifie&modifie=not.is.null&order=id.desc&limit=500') || []) {
+      const m = E.msgs.find(y => y.id === x.id); if (m && (m.texte !== x.texte || !m.modifie)) { Object.assign(m, x); ch = true; } }
     if (!E.pj) await chargerPj();
     else { let mx = 0; for (const L of E.pj.values()) for (const p of L) mx = Math.max(mx, +p.id); mx = Math.max(mx, E.pjMax || 0);
       for (const p of await api('p_pj?select=id,msg,nom,type,taille&order=id.asc&limit=200&id=gt.' + mx) || []) { E.pjMax = Math.max(E.pjMax || 0, +p.id); const L = E.pj.get(p.msg) || []; if (!L.some(y => y.id === p.id)) { L.push(p); E.pj.set(p.msg, L); ch = true; } } }
@@ -1576,7 +1578,7 @@
     S.push(tx.slice(i)); return S.filter(x => x !== '');
   }
   function bulle(m, k) {
-    const moi = estMoi(m.de), s = m.sess && sessionDe(m.sess), t = m.tache && E.taches.find(x => x.id === m.tache), stk = autocollant(m.texte);
+    const moi = estMoi(m.de), s = m.sess && sessionDe(m.sess), t = m.tache && E.taches.find(x => x.id === m.tache), stk = autocollant(m.texte, m.de);
     if (m.supprime) { const x = h('div', { class: 'wa-b' + (moi ? ' moi' : ''), id: 'm-' + m.id }, moi ? null : avatar(m.de, 'mini')), z = h('div', { class: 'wa-bc wa-supp' }, barreReac(m, true), h('div', { class: 'mt' }, '🚫 ' + (m.de === E.profil.cle ? 'Vous avez supprimé ce message' : 'Ce message a été supprimé')), h('div', { class: 'wa-pied' }, h('small', {}, new Date(m.cree).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))));
       z.addEventListener('click', e => { if (!e.target.closest('button')) { document.querySelectorAll('.wa-b.rb-ouvert').forEach(y => y !== x && y.classList.remove('rb-ouvert')); x.classList.toggle('rb-ouvert'); } }); x.append(z); return x; }
     const bc = h('div', { class: 'wa-bc' + (stk ? ' wa-stk' : '') },
@@ -1600,8 +1602,21 @@
   const stkDe = id => STK.find(x => x[0] === id);
   const idStk = tx => { const r = /^::stk:([a-z_]+)::$/.exec(String(tx || '').trim()); return r && stkDe(r[1]) ? r[1] : null; };
   const apercu = tx => { const i = idStk(tx); return i ? stkDe(i)[1] + ' Autocollant « ' + stkDe(i)[2] + ' »' : String(tx || ''); };
-  function dessinStk(x) { if (x[3] === 'gif') { const im = h('img', { class: 'stk-gif', src: 'bravo_evidencia_carre.gif', alt: 'Bravo ! EVIDENCIA', title: 'Bravo ! EVIDENCIA' }); im.addEventListener('load', caler); return im; } return h('span', { class: 'stk a-' + x[3], title: x[2] }, h('i', { 'aria-hidden': 'true' }, x[1]), h('b', {}, x[2])); }
-  function autocollant(tx) { const i = idStk(tx); return i ? dessinStk(stkDe(i)) : null; }
+  // v52 : on confirme avant d'envoyer un GIF ou un autocollant ; la fenêtre se ferme au premier clic, donc un seul envoi
+  function confirmerStk(x, k, envoi) { document.querySelector('.stk-conf')?.remove(); const avant = document.activeElement, fermer = () => { z.remove(); avant && avant.isConnected && avant.focus(); };
+    const oui = h('button', { type: 'button', class: 'oui', onclick: () => { if (oui.disabled) return; oui.disabled = true; z.remove(); envoi(); } }, 'Envoyer');
+    const z = h('div', { class: 'stk-conf', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Confirmer avant envoi' }, h('div', {}, h('p', {}, 'Envoyer à ', h('b', {}, infoConv(k).titre), ' ?'), h('div', { class: 'skc-v' }, dessinStk(x, E.profil.cle)), h('div', { class: 'skc-b' }, h('button', { type: 'button', class: 'non', onclick: fermer }, 'Annuler'), oui)));
+    z.addEventListener('keydown', e => { if (e.key === 'Escape') fermer(); }); document.body.append(z); oui.focus(); }
+  // v52 : GIF « Bravo » de la personne qui envoie (photo et prénom), lu dans la base une fois connecté ; sans photo sinon
+  const GIF_DE = new Map(), GIF_SEUL = 'bravo_sans_photo.gif';
+  function imgBravo(de) {
+    const im = h('img', { class: 'stk-gif', alt: 'Bravo ! EVIDENCIA', title: 'Bravo ! EVIDENCIA' }); im.addEventListener('load', caler);
+    if (de) im.addEventListener('click', e => { e.stopPropagation(); const fond = h('div', { class: 'pj-zoom', title: 'Fermer' }, h('img', { src: im.src, alt: im.alt })); fond.addEventListener('click', () => fond.remove()); document.body.append(fond); });
+    if (!de) { im.src = GIF_SEUL; return im; } if (typeof GIF_DE.get(de) === 'string') { im.src = GIF_DE.get(de); return im; }
+    if (!GIF_DE.has(de)) GIF_DE.set(de, api('p_gif?select=data&cle=eq.' + encodeURIComponent(de)).then(L => { const d = (L && L[0] && L[0].data) || GIF_SEUL; GIF_DE.set(de, d); return d; }).catch(() => { GIF_DE.delete(de); return GIF_SEUL; }));
+    GIF_DE.get(de).then(d => { im.src = d; }); return im; }
+  function dessinStk(x, de) { if (x[3] === 'gif') return imgBravo(de); return h('span', { class: 'stk a-' + x[3], title: x[2] }, h('i', { 'aria-hidden': 'true' }, x[1]), h('b', {}, x[2])); }
+  function autocollant(tx, de) { const i = idStk(tx); return i ? dessinStk(stkDe(i), de) : null; }
   function citation(c) {
     if (!c) return h('div', { class: 'cite' }, h('b', {}, 'Message cité'), h('span', {}, 'Message non disponible'));
     return h('button', { type: 'button', class: 'cite', title: 'Voir le message cité', onclick: () => { const z = document.getElementById('m-' + c.id); if (z) { z.scrollIntoView({ block: 'center', behavior: 'smooth' }); const bc = z.querySelector('.wa-bc'); bc.classList.remove('wa-flash'); void bc.offsetWidth; bc.classList.add('wa-flash'); } } },
@@ -1621,14 +1636,20 @@
       const url = URL.createObjectURL(new Blob([u8], { type: p.type || 'application/octet-stream' })), a = h('a', { href: url, download: p.nom }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); toast('📥 « ' + p.nom + ' » enregistré dans vos Téléchargements.'); }
     catch (e) { toast('Téléchargement impossible : ' + e.message); } finally { if (bt) { bt.disabled = false; bt.textContent = av; } }
   }
+  const estDoc = p => !/^(image|audio|video)\//.test(p.type || '') && window.APD && APD.peut(p.type, p.nom || p.name);
+  if (window.APD) { const js = src => new Promise((ok, ko) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => ko(new Error('lecteur PDF indisponible')); document.head.append(s); }); let L = null; APD.pdfjs = () => L || (L = js('pdfjs/pdf.min.js').then(() => { pdfjsLib.GlobalWorkerOptions.workerSrc = 'pdfjs/pdf.worker.min.js'; return pdfjsLib; }).catch(e => { L = null; throw e; })); }
   const NOM_BRAVO = 'Bravo EVIDENCIA.gif'; // v52
   const OBS = 'IntersectionObserver' in window ? new IntersectionObserver(L => { for (const x of L) if (x.isIntersecting) { OBS.unobserve(x.target); x.target.__voir(); } }, { rootMargin: '300px' }) : null;
   function quandVisible(el, f, vite) { if (vite || !OBS) return f(); el.__voir = f; OBS.observe(el); }
   function lignePj(m) {
     const L = pjDe(m); if (!L.length) return null;
-    return h('div', { class: 'pj-l' }, L.map(p => { if (/^audio\//.test(p.type)) return lecteurVocal(p); const img = /^image\/(png|jpe?g|gif|webp)$/.test(p.type);
+    return h('div', { class: 'pj-l' }, L.map(p => { if (/^audio\//.test(p.type)) return lecteurVocal(p); if (p.nom === NOM_BRAVO) return imgBravo(m.de); const img = /^image\/(png|jpe?g|gif|webp)$/.test(p.type), doc = !img && estDoc(p);
       const dl = h('button', { type: 'button', class: 'pj-dl', title: 'Télécharger « ' + p.nom + ' »' }, '⬇'); dl.addEventListener('click', e => { e.stopPropagation(); telechargerPj(p, dl); });
-      const carte = h('div', { class: 'pj-c' + (img ? ' pj-img' : '') + (p.nom === NOM_BRAVO ? ' pj-gif' : '') }, img ? h('div', { class: 'pj-ap' }, '⏳') : h('span', { class: 'pj-ic' }, iconePj(p.type, p.nom)), h('div', { class: 'pj-t' }, h('b', { title: p.nom }, p.nom), h('small', {}, taillePj(p.taille))), dl);
+      const carte = h('div', { class: 'pj-c' + (img ? ' pj-img' : '') + (doc ? ' pj-img pj-doc' : '') }, img || doc ? h('div', { class: 'pj-ap' }, '⏳') : h('span', { class: 'pj-ic' }, iconePj(p.type, p.nom)), h('div', { class: 'pj-t' }, h('b', { title: p.nom }, p.nom), h('small', {}, taillePj(p.taille))), dl);
+      if (doc) { const z = carte.querySelector('.pj-ap'), poser = x => { const im = h('img', { alt: 'Aperçu de ' + p.nom }); im.addEventListener('load', caler); im.src = x; vider(z); z.append(im); }; z.title = 'Voir le contenu';
+        const mini = () => dataPj(p).then(d => APD.mini(p.id, d, p.type, p.nom)).then(poser).catch(() => { z.textContent = '👁 Aperçu impossible pour ce fichier'; });
+        z.addEventListener('click', async e => { e.stopPropagation(); try { const d = await dataPj(p); if (!z.querySelector('img')) mini(); APD.voir(d, p.type, p.nom); } catch (x) { toast('Fichier indisponible : ' + x.message); } });
+        if (p.taille > 3 * 1048576 && !PJ_DATA.has(p.id)) z.textContent = '👁 Voir le contenu'; else quandVisible(carte, mini, PJ_DATA.has(p.id)); }
       if (img) quandVisible(carte, () => dataPj(p).then(d => { const z = carte.querySelector('.pj-ap'); if (z) { vider(z); const im = h('img', { src: d, alt: p.nom }); im.addEventListener('load', caler); im.addEventListener('error', () => { vider(z); z.textContent = '🖼 Aperçu impossible : téléchargez avec ⬇'; }); z.append(im); z.title = 'Agrandir'; z.addEventListener('click', e => { e.stopPropagation(); const fond = h('div', { class: 'pj-zoom', title: 'Fermer' }, h('img', { src: d, alt: p.nom })); fond.addEventListener('click', () => fond.remove()); document.body.append(fond); }); } }).catch(() => { const z = carte.querySelector('.pj-ap'); if (z) z.textContent = '🖼'; }), PJ_DATA.has(p.id));
       return carte; }));
   }
@@ -1761,7 +1782,7 @@
     const bc = bar.closest('.wa-bc'), x = bc.querySelector('.sup-pan'); if (x) { x.remove(); return; }
     const er = h('small', { class: 'ed-err' }), pan = h('div', { class: 'reac-pan sup-pan' }, h('b', {}, 'Supprimer ce message ?'));
     const agir = (tx, f) => h('button', { type: 'button', class: 'btn btn-petit', onclick: async e => { e.stopPropagation(); pan.querySelectorAll('button').forEach(y => { y.disabled = true; }); try { await f(); redessiner(); lateral(); } catch (z) { pan.querySelectorAll('button').forEach(y => { y.disabled = false; }); er.textContent = '⚠ Non supprimé : ' + z.message; } } }, tx);
-    if (m.de === E.profil.cle && !m.supprime) pan.append(agir('🗑 Supprimer pour tous', async () => { Object.assign(m, await api('rpc/p_msg_action', { method: 'POST', body: JSON.stringify({ p_id: m.id, p_action: 'supprimer', p_texte: null }) })); if (E.pj) E.pj.delete(m.id); }));
+    if (m.de === E.profil.cle && !m.supprime) pan.append(agir('🗑 Supprimer pour tous', async () => { await api('rpc/p_msg_action', { method: 'POST', body: JSON.stringify({ p_id: m.id, p_action: 'supprimer', p_texte: null }) }); if (E.pj) E.pj.delete(m.id); E.msgs = E.msgs.filter(y => y.id !== m.id); }));
     pan.append(agir('Supprimer pour moi', async () => { await api('p_msg_masque', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ msg: m.id, cle: E.profil.cle }) }); (E.masq = E.masq || new Set()).add(m.id); E.msgs = E.msgs.filter(y => y.id !== m.id); }),
       h('button', { type: 'button', class: 'btn-lien', onclick: e => { e.stopPropagation(); pan.remove(); } }, 'Annuler'), er);
     bc.append(pan); bar.closest('.wa-b').classList.remove('rb-ouvert'); pan.scrollIntoView({ block: 'nearest' });
@@ -1769,7 +1790,7 @@
   function barreReac(m, supp) {
     const bSup = h('button', { type: 'button', class: 'rb-txt', title: 'Supprimer pour moi ou pour tous', 'aria-label': 'Supprimer', onclick: () => demanderSuppr(m, bar) }, '🗑');
     if (supp) { const bar2 = h('div', { class: 'reac-bar' }, h('button', { type: 'button', class: 'rb-txt', onclick: () => demanderSuppr(m, bar2) }, '🗑 Supprimer')); return bar2; }
-    const auto = pjDe(m).length && /^(📎|🎤) /.test(m.texte), modif = m.de === E.profil.cle && !autocollant(m.texte) && !auto && !/^(🎤 Message vocal|📞 )/.test(m.texte);
+    const auto = pjDe(m).length && /^(📎|🎤) /.test(m.texte), modif = m.de === E.profil.cle && !idStk(m.texte) && !auto && !/^(🎤 Message vocal|📞 )/.test(m.texte);
     const bar = h('div', { class: 'reac-bar', role: 'toolbar', 'aria-label': 'Réagir' }, REAC.map(em => h('button', { type: 'button', title: 'Réagir ' + em, onclick: () => { basculerReac(m, em); bar.closest('.wa-b').classList.remove('rb-ouvert'); } }, em)),
       h('button', { type: 'button', title: 'Autre émoji', onclick: () => { const b = bar.closest('.wa-bc'); let p = b.querySelector('.emo-pan'); if (p) { p.remove(); return; } p = panneauEmo(em => { basculerReac(m, em); p.remove(); bar.closest('.wa-b').classList.remove('rb-ouvert'); }); b.append(p); } }, '＋'),
       h('button', { type: 'button', class: 'rb-txt', title: 'Répondre en citant ce message', onclick: () => { E.wa.rep = m.id; aller('messages', !E.pile.length); } }, '↩ Répondre'),
@@ -1783,7 +1804,7 @@
     dessiner(); return h('div', { class: 'emo-pan' }, tabs, grille);
   }
   function panneauStk(envoyer) {
-    return h('div', { class: 'emo-pan' }, h('div', { class: 'emo-tabs' }, h('span', { class: 'emo-tlib', style: { marginLeft: 0 } }, '🎞 Autocollants animés : un clic pour envoyer')),
+    return h('div', { class: 'emo-pan' }, h('div', { class: 'emo-tabs' }, h('span', { class: 'emo-tlib', style: { marginLeft: 0 } }, '🎞 Autocollants animés : choisissez, puis confirmez')),
       h('div', { class: 'stk-grille' }, STK.map(x => h('button', { type: 'button', title: 'Envoyer « ' + x[2] + ' »', onclick: () => envoyer('::stk:' + x[0] + '::') }, dessinStk(x)))));
   }
   async function rafraichirReac() {
@@ -1848,6 +1869,8 @@
     const fichiers = ((E.wa.fich || (E.wa.fich = {}))[k] || (E.wa.fich[k] = [])), zPj = h('div', { class: 'pj-choix' }); // v29 : gardés si l'écran est redessiné
     const majPj = () => { vider(zPj); fichiers.forEach((f, i) => { const x = h('button', { type: 'button', title: 'Retirer', onclick: () => { fichiers.splice(i, 1); majPj(); } }, '✕');
       if (f.__duree != null) { const ch = h('span', { class: 'pj-chip voc-chip' }, '🎤 Vocal ' + dureeTxt(f.__duree) + ' · réécoutez avant d\'envoyer'); lirePj(f).then(d => ch.insertBefore(lecteurVocal({ nom: f.name, type: f.type }, d), ch.firstChild)); ch.append(x); zPj.append(ch); }
+      else if (estDoc(f) && !f.__ko) { x.className = 'pv-x'; x.setAttribute('aria-label', 'Retirer « ' + f.name + ' »'); const im = h('img', { alt: 'Aperçu de ' + f.name, title: 'Voir le contenu' }), pv = h('span', { class: 'pj-prev pv-doc' }, im, h('small', { title: f.name }, iconePj(f.type, f.name) + ' ' + f.name), x);
+        im.addEventListener('click', () => APD.voir(f.__ap, f.type, f.name)); (f.__ap ? Promise.resolve(f.__ap) : lirePj(f)).then(d => { f.__ap = d; return APD.mini(f, d, f.type, f.name); }).then(s => { im.src = s; }).catch(() => { f.__ko = true; majPj(); }); zPj.append(pv); }
       else if (/^image\//.test(f.type) && !f.__ko) { x.className = 'pv-x'; x.title = 'Retirer'; x.setAttribute('aria-label', 'Retirer « ' + f.name + ' »'); const im = h('img', { alt: f.name, title: 'Agrandir' }), pv = h('span', { class: 'pj-prev' }, im, x);
         im.addEventListener('error', () => { f.__ko = true; majPj(); }); im.addEventListener('click', () => { const fond = h('div', { class: 'pj-zoom', title: 'Fermer' }, h('img', { src: im.src, alt: f.name })); fond.addEventListener('click', () => fond.remove()); document.body.append(fond); });
         (f.__ap ? Promise.resolve(f.__ap) : lirePj(f)).then(d => { f.__ap = d; im.src = d; }).catch(() => { f.__ko = true; majPj(); }); zPj.append(pv); }
@@ -1884,11 +1907,11 @@
     const bPj = h('button', { type: 'button', title: 'Joindre un fichier (Bureau, Téléchargements…), 8 Mo maximum', 'aria-label': 'Joindre un fichier' }, '📎'); bPj.addEventListener('click', () => inPj.click());
     const voc = enregistreur(k, fi => { const i = fichiers.findIndex(x => x.__duree != null); if (i >= 0) fichiers.splice(i, 1); fichiers.push(fi); majPj(); b.focus(); }, msg);
     const bEmo = h('button', { type: 'button', title: 'Émojis', 'aria-label': 'Émojis' }, '😊'), bStk = h('button', { type: 'button', title: 'Autocollants animés (GIF)', 'aria-label': 'Autocollants animés' }, '🎞');
-    const bBravo = h('button', { type: 'button', title: 'Envoyer le GIF « Bravo ! » EVIDENCIA', 'aria-label': 'Envoyer le GIF Bravo EVIDENCIA' }, '👏');
-    bBravo.addEventListener('click', () => envoyer('::stk:bravo_evidencia::'));
+    const bBravo = h('button', { type: 'button', class: 'bt-bravo', title: 'Envoyer le GIF « Bravo ! » EVIDENCIA', 'aria-label': 'Envoyer le GIF Bravo EVIDENCIA' }, '👏 GIF Bravo');
+    bBravo.addEventListener('click', () => confirmerStk(stkDe('bravo_evidencia'), k, () => envoyer('::stk:bravo_evidencia::')));
     const ouvrir = (bt, fab) => { const on = !bt.classList.contains('on'); vider(zPan); bEmo.classList.remove('on'); bStk.classList.remove('on'); if (on) { zPan.append(fab()); bt.classList.add('on'); } };
     bEmo.addEventListener('click', () => ouvrir(bEmo, () => panneauEmo(insererEmo)));
-    bStk.addEventListener('click', () => ouvrir(bStk, () => panneauStk(tx => envoyer(tx))));
+    bStk.addEventListener('click', () => ouvrir(bStk, () => panneauStk(tx => confirmerStk(stkDe(idStk(tx)), k, () => envoyer(tx)))));
     const banRep = rep ? h('div', { class: 'rep-ban' }, h('span', {}, '↩'), citation(rep), h('button', { type: 'button', title: 'Annuler la réponse', onclick: () => { E.wa.rep = null; banRep.remove(); } }, '✕')) : null;
     if (rep) setTimeout(() => ta.focus(), 60);
     if (fichiers.length) majPj();
