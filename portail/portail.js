@@ -28,8 +28,8 @@
   const PF_COUL = { Sabrina: '#38B6FF', Rahim: '#072F61', hors: '#7281A4', mba: '#1F4E9C' };
   const coulSession = s => s.esp === 'mba' ? PF_COUL.mba : PF_COUL[s.pf] || PF_COUL.hors;
   // Logos clients : mêmes clés et alias que l'application
-  const ALIAS = [['djezzy', 'djezzy'], ['hamoud', 'hamoud'], ['mosta', 'mosta'], ['oravio', 'mosta'], ['az grand', 'az'], ['az hotel', 'az'], ['amidor', 'amidor'], ['baraka', 'baraka'], ['rail log', 'rail'], ['stellantis', 'stellantis'], ['profert', 'profert'], ['holiday', 'holiday'], ['biolux', 'biolux'], ['ccbo', 'ccbo'], ['agb', 'agb'], ['ovitale', 'ovitale'], ['housing', 'housing'], ['ayrade', 'ayrade'], ['cosider', 'cosider'], ['afia', 'afia'], ['setram', 'setram'], ['jvgas', 'jvgas'], ['seor', 'seor'], ['top glove', 'topgloves'], ['sheraton', 'sheraton'], ['renaissance', 'renaissance'], ['dekinsan', 'dekinsan'], ['amir 2000', 'amir'], ['amir2000', 'amir'], ['evidencia', 'evidencia']];
-  const LOGO_EXT = { afia: 'png', agb: 'png', amidor: 'webp', amir: 'png', ayrade: 'png', az: 'webp', baraka: 'webp', biolux: 'png', ccbo: 'png', cosider: 'png', dekinsan: 'png', djezzy: 'webp', evidencia: 'png', hamoud: 'svg', holiday: 'webp', housing: 'png', jvgas: 'png', mosta: 'webp', ovitale: 'png', profert: 'webp', rail: 'webp', renaissance: 'png', seor: 'png', setram: 'png', sheraton: 'png', stellantis: 'webp', topgloves: 'png' };
+  const ALIAS = [['djezzy', 'djezzy'], ['hamoud', 'hamoud'], ['mosta', 'mosta'], ['oravio', 'mosta'], ['az grand', 'az'], ['az hotel', 'az'], ['amidor', 'amidor'], ['baraka', 'baraka'], ['rail log', 'rail'], ['stellantis', 'stellantis'], ['profert', 'profert'], ['holiday', 'holiday'], ['biolux', 'biolux'], ['ccbo', 'ccbo'], ['agb', 'agb'], ['ovitale', 'ovitale'], ['housing', 'housing'], ['ayrade', 'ayrade'], ['cosider', 'cosider'], ['afia', 'afia'], ['setram', 'setram'], ['jvgas', 'jvgas'], ['seor', 'seor'], ['top glove', 'topgloves'], ['sheraton', 'sheraton'], ['renaissance', 'renaissance'], ['dekinsan', 'dekinsan'], ['amir 2000', 'amir'], ['amir2000', 'amir'], ['mht', 'mht'], ['handassa', 'mht'], ['evidencia', 'evidencia']];
+  const LOGO_EXT = { afia: 'png', agb: 'png', amidor: 'webp', amir: 'png', ayrade: 'png', az: 'webp', baraka: 'webp', biolux: 'png', ccbo: 'png', cosider: 'png', dekinsan: 'png', djezzy: 'webp', evidencia: 'png', hamoud: 'svg', holiday: 'webp', housing: 'png', jvgas: 'png', mht: 'png', mosta: 'webp', ovitale: 'png', profert: 'webp', rail: 'webp', renaissance: 'png', seor: 'png', setram: 'png', sheraton: 'png', stellantis: 'webp', topgloves: 'png' };
   const $ = id => document.getElementById(id);
 
   // ---------- Outils d'affichage ----------
@@ -165,10 +165,24 @@
     return true;
   }
 
+  // v52 : messages que j'ai supprimés pour moi seul
+  async function chargerMasq() { E.masq = E.masq || new Set(); try { for (const x of await api('p_msg_masque?select=msg&order=msg.desc&limit=2000') || []) E.masq.add(x.msg); } catch (e) {} }
+  // v52 : messages modifiés ou supprimés par leur auteur, et fichiers arrivés après leur message. Renvoie true si l'affichage doit changer.
+  async function relireMsgs() {
+    let ch = false; const n0 = E.masq ? E.masq.size : 0; await chargerMasq();
+    if (E.masq.size !== n0) { const n = E.msgs.length; E.msgs = E.msgs.filter(x => !E.masq.has(x.id)); ch = E.msgs.length !== n; }
+    for (const x of await api('p_messages?select=id,texte,modifie,supprime&or=(modifie.not.is.null,supprime.not.is.null)&order=id.desc&limit=500') || []) {
+      const m = E.msgs.find(y => y.id === x.id); if (!m || (m.texte === x.texte && !m.supprime === !x.supprime && !m.modifie === !x.modifie)) continue;
+      Object.assign(m, x); if (x.supprime && E.pj) E.pj.delete(x.id); ch = true; }
+    if (!E.pj) await chargerPj();
+    else { let mx = 0; for (const L of E.pj.values()) for (const p of L) mx = Math.max(mx, +p.id); mx = Math.max(mx, E.pjMax || 0);
+      for (const p of await api('p_pj?select=id,msg,nom,type,taille&order=id.asc&limit=200&id=gt.' + mx) || []) { E.pjMax = Math.max(E.pjMax || 0, +p.id); const L = E.pj.get(p.msg) || []; if (!L.some(y => y.id === p.id)) { L.push(p); E.pj.set(p.msg, L); ch = true; } } }
+    return ch;
+  }
   async function chargerEchanges() {
-    const [l, m] = await Promise.all([api('p_lus?select=nid,lu').catch(() => null), api('p_messages?select=id,de,a,sess,tache,texte,cree,tags,conv,repond&order=id.desc&limit=500').catch(() => null), chargerGroupes()]);
+    const [l, m] = await Promise.all([api('p_lus?select=nid,lu').catch(() => null), api('p_messages?select=id,de,a,sess,tache,texte,cree,tags,conv,repond,modifie,supprime&order=id.desc&limit=500').catch(() => null), chargerGroupes(), chargerMasq()]);
     if (l) E.lus = new Map(l.map(x => [x.nid, x.lu]));
-    if (m) E.msgs = m;
+    if (m) E.msgs = m.filter(x => !E.masq.has(x.id));
     await chargerReac(); await chargerVu(); await chargerPj(); await chargerFichiers();
     if (!E.annu) api('p_equipe?select=cle,nom,fonction,tel,photo').then(a => { E.annu = new Map(a.map(x => [x.cle, x])); rafraichirPhotos(); }).catch(() => {});
   }
@@ -279,9 +293,13 @@
     return liste.filter(s => s.pf === pf);
   }
   const enCours = s => s.debut <= auj() && (s.fin || s.debut) >= auj();
+  // même signature que cfSig dans l'application de la direction (patch139) : l'alerte revient si l'intervenant ou les dates changent
+  const cfTok = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(w => w.length > 2).join(' ');
+  const cfOk = (a, b) => { const g = [a, b].sort((x, y) => x.id < y.id ? -1 : 1).map(s => [s.id, cfTok(s.data.formateur), s.debut, s.fin || s.debut].join('~')).join('|');
+    return [[a, b], [b, a]].some(([x, y]) => { const o = x.data.cfok && x.data.cfok[y.id]; return !!o && o.sig === g; }); };
   function conflits() {
     const L = E.sessions.filter(s => !exclue(s) && (s.fin || s.debut) >= auj() && s.data.formateur), c = new Map();
-    for (const x of L) for (const y of L) if (x !== y && nrm(x.data.formateur) === nrm(y.data.formateur) && x.debut <= (y.fin || y.debut) && y.debut <= (x.fin || x.debut)) c.set(x.id, y);
+    for (const x of L) for (const y of L) if (x !== y && nrm(x.data.formateur) === nrm(y.data.formateur) && x.debut <= (y.fin || y.debut) && y.debut <= (x.fin || x.debut) && !cfOk(x, y)) c.set(x.id, y);
     return c;
   }
   function alertes() {
@@ -1171,7 +1189,7 @@
     const iso = j => an + '-' + String(mo + 1).padStart(2, '0') + '-' + String(j).padStart(2, '0');
     const pl = mien ? 'tous' : E.filtres.plan || 'tous', T0 = (mien ? E.planListe : E.tout).filter(s => !exclue(s) && (s.fin || s.debut) >= iso(1) && s.debut <= iso(nb)), L = filtrerPf(T0, pl);
     const conflit = new Set();
-    for (const x of L) for (const y of L) if (x !== y && x.data.formateur && nrm(x.data.formateur) === nrm(y.data.formateur) && x.debut <= (y.fin || y.debut) && y.debut <= (x.fin || x.debut)) conflit.add(x.id);
+    for (const x of L) for (const y of L) if (x !== y && x.data.formateur && nrm(x.data.formateur) === nrm(y.data.formateur) && x.debut <= (y.fin || y.debut) && y.debut <= (x.fin || x.debut) && !cfOk(x, y)) conflit.add(x.id);
     if (!mien) entete(c, 'Planning · ' + MOIS_L[mo] + ' ' + an, 'Agenda de toute l\'école, ou par portefeuille client. Chaque session porte le logo du partenaire et la couleur de son portefeuille ; une session de plusieurs jours forme une seule barre, avec son nombre de jours. En rouge : le même intervenant est prévu sur deux sessions en même temps.');
     const oP = SC() === 'mba' ? [['tous', 'Agenda complet', null]] : [['tous', 'Agenda complet', null], ...(monPf() ? [['moi', 'Mon portefeuille', PF_COUL[monPf()]]] : []), ['Sabrina', 'Sabrina', PF_COUL.Sabrina], ['Rahim', 'Rahim', PF_COUL.Rahim], ['hors', 'Hors portefeuille', PF_COUL.hors], ...(SC() === 'tout' ? [['mba', 'MBA Corporate', PF_COUL.mba]] : [])];
     if (!mien) ajout(c, h('div', { class: 'puces-filtre' }, h('span', { class: 'lib' }, 'Agenda'), oP.map(([v, l, col]) => h('button', { class: 'chip' + (pl === v ? ' actif' : ''), onclick: () => { E.filtres.plan = v; aller('planning', !E.pile.length); } }, col ? h('span', { class: 'pt', style: { background: col } }) : null, l, h('small', {}, filtrerPf(T0, v).length)))));
@@ -1539,9 +1557,11 @@
     fil.append(zm);
     if (o.k !== 'mentions') fil.append(composeurWa(o.k, inf)); else fil.append(h('p', { class: 'wa-aide' }, 'Pour répondre, ouvrez la discussion avec la personne (↩ sur le message).'));
     wa.append(liste, fil); ajout(c, wa);
-    requestAnimationFrame(() => { zm.scrollTop = zm.scrollHeight; });
+    const pos = E.wa.pos && E.wa.pos.k === o.k && E.wa.pos.haut != null ? E.wa.pos.haut : null; if (pos == null) E.wa.pos = { k: o.k, haut: null };
+    requestAnimationFrame(() => { zm.scrollTop = pos == null ? zm.scrollHeight : pos; zm.addEventListener('scroll', () => { if (zm.isConnected) E.wa.pos = { k: o.k, haut: zm.scrollHeight - zm.scrollTop - zm.clientHeight > 60 ? zm.scrollTop : null }; }); });
     if (o.k !== 'mentions' && E.wa.kFoc !== o.k) { E.wa.kFoc = o.k; requestAnimationFrame(() => { const a = document.activeElement, z = document.querySelector('#composeur textarea'); if (z && !(a && a !== z && /TEXTAREA|INPUT|SELECT/.test(a.tagName))) z.focus({ preventScroll: true }); }); } // v29
   }
+  const caler = () => { const z = document.querySelector('.wa-msgs'); if (z && !(E.wa && E.wa.pos && E.wa.pos.haut != null)) z.scrollTop = z.scrollHeight; };
   const heureCourte = d => { const x = new Date(d), aj = new Date(); return x.toDateString() === aj.toDateString() ? x.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : x.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }); };
   // v36 : adresses web et e-mail cliquables dans les messages
   const RX_LIEN = /https?:\/\/[^\s<>"«»]+|www\.[^\s<>"«»]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?:[a-z0-9-]+\.)+(?:dz|com|fr|org|net|ai|io|app)(?![\w-])(?:\/[^\s<>"«»]*)?/gi;
@@ -1557,6 +1577,8 @@
   }
   function bulle(m, k) {
     const moi = estMoi(m.de), s = m.sess && sessionDe(m.sess), t = m.tache && E.taches.find(x => x.id === m.tache), stk = autocollant(m.texte);
+    if (m.supprime) { const x = h('div', { class: 'wa-b' + (moi ? ' moi' : ''), id: 'm-' + m.id }, moi ? null : avatar(m.de, 'mini')), z = h('div', { class: 'wa-bc wa-supp' }, barreReac(m, true), h('div', { class: 'mt' }, '🚫 ' + (m.de === E.profil.cle ? 'Vous avez supprimé ce message' : 'Ce message a été supprimé')), h('div', { class: 'wa-pied' }, h('small', {}, new Date(m.cree).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))));
+      z.addEventListener('click', e => { if (!e.target.closest('button')) { document.querySelectorAll('.wa-b.rb-ouvert').forEach(y => y !== x && y.classList.remove('rb-ouvert')); x.classList.toggle('rb-ouvert'); } }); x.append(z); return x; }
     const bc = h('div', { class: 'wa-bc' + (stk ? ' wa-stk' : '') },
         barreReac(m),
         m.repond ? citation(E.msgs.find(x => x.id === m.repond)) : null,
@@ -1564,21 +1586,21 @@
         (m.tags || []).length ? h('div', { class: 'tags-msg' }, m.tags.map(x => h('span', { class: 'tag-m' + (estMoi(x) ? ' moi' : '') }, '@' + (estMoi(x) ? 'vous' : nomMsg(x))))) : null,
         s ? h('a', { href: '#', class: 'lien-s', style: { borderLeftColor: coulSession(s) }, onclick: e => { e.preventDefault(); ficheSession(s.id); } }, logo(s.data.client, true), h('span', {}, (s.data.client || '') + ' · ' + (s.data.titre || s.id) + ' · ' + dateFr(s.debut))) : null,
         t ? h('div', { class: 'lien-t' }, '✅ Tâche : ' + (t.data.titre || t.id)) : null,
-        stk || (pjDe(m).length && /^(📎|🎤) /.test(m.texte) ? null : h('div', { class: 'mt' }, avecLiens(m.texte))),
+        stk || (E.wa.edit && E.wa.edit.id === m.id ? editeur(m) : pjDe(m).length && /^(📎|🎤) /.test(m.texte) ? null : h('div', { class: 'mt' }, avecLiens(m.texte))),
         lignePj(m),
         ligneReac(m),
         h('div', { class: 'wa-pied' }, /^📞 Appel (manqué|non abouti)/.test(m.texte) && k.startsWith('p:') && window.EVA && EVA.dispo() ? h('button', { class: 'btn-lien', onclick: e => { e.stopPropagation(); EVA.appeler(k.slice(2)); } }, '📞 Rappeler') : null, k === 'mentions' || (k !== 'equipe' && !k.startsWith('p:') && !moi) ? h('button', { class: 'btn-lien', title: 'Répondre en privé', onclick: () => { E.wa.k = 'p:' + m.de; aller('messages', !E.pile.length); } }, '↩ en privé') : null,
-          h('small', {}, new Date(m.cree).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })), moi && k !== 'mentions' ? coches(m, k) : null));
+          h('small', {}, (m.modifie ? 'modifié · ' : '') + new Date(m.cree).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })), moi && k !== 'mentions' ? coches(m, k) : null));
     const b = h('div', { class: 'wa-b' + (moi ? ' moi' : ''), id: 'm-' + m.id }, moi ? null : avatar(m.de, 'mini'), bc);
     bc.addEventListener('click', e => { if (!e.target.closest('button,a,select,textarea,input')) { document.querySelectorAll('.wa-b.rb-ouvert').forEach(x => x !== b && x.classList.remove('rb-ouvert')); b.classList.toggle('rb-ouvert'); } });
     return b;
   }
   // ---------- v17 (22/12) : émojis, réactions, autocollants animés, réponse citée ----------
-  const EMO = [["😀", "Smileys", "😀 😃 😄 😁 😆 😅 😂 🤣 😊 😇 🙂 😉 😌 😍 🥰 😘 😋 😜 🤪 😎 🤩 🥳 😏 🤔 🤨 😐 😶 🙄 😬 😴 🤗 🤭 🫡 😮 😯 😲 😳 🥺 😢 😭 😤 😡 🤯 😱 😓 🤒 🤧 😷 🙃 🫠"], ["👍", "Gestes", "👍 👎 👌 ✌️ 🤞 🤝 🙏 👏 🙌 👐 🤲 💪 👋 🤚 ✋ 👊 ✊ 🤛 🤜 👉 👈 👆 👇 ☝️ 🫶 🤙 ✍️ 👀 🧠 🫵"], ["❤️", "Cœurs", "❤️ 🧡 💛 💚 💙 💜 🤍 🖤 🤎 💖 💗 💓 💞 💕 💝 💯 ✨ ⭐ 🌟 💫 🔥 💥"], ["💼", "Travail", "💼 📅 🗓️ 📌 📎 📝 ✅ ☑️ ❌ ⚠️ ❗ ❓ 📊 📈 📉 💡 🔔 📣 📢 📧 📨 📞 📱 💻 🖨️ 📄 📁 🗂️ 🔒 🔑 ⏰ ⏳ 🚀 🎯 🏆 🥇 🎓 📚 🏢 ✈️ 🚗 ☕"], ["🎉", "Fête", "🎉 🎊 🥂 🍾 🎁 🎈 🎂 🍰 🌹 💐 🌸 🌺 ☀️ 🌙 🌈 ❄️ 🌍 🇩🇿 🕌 🤲 🍵 🥐 🍽️ ⚽"]], REAC = ["👍", "❤️", "😂", "😮", "😢", "🙏"], STK = [["bravo", "👏", "Bravo !", "pop"], ["merci", "🙏", "Merci !", "pulse"], ["felicitations", "🎉", "Félicitations !", "tada"], ["top", "👍", "Top !", "bounce"], ["fait", "✅", "C'est fait", "pop"], ["plaisir", "❤️", "Avec plaisir", "pulse"], ["bonjour", "👋", "Bonjour !", "wave"], ["journee", "☀️", "Bonne journée", "spin"], ["courage", "💪", "Courage !", "shake"], ["parti", "🚀", "C'est parti !", "fly"], ["champion", "🏆", "Champion !", "tada"], ["regarde", "🤔", "Je regarde", "tilt"], ["urgent", "🚨", "Urgent", "flash"], ["cafe", "☕", "Pause café", "float"], ["rire", "😂", "Mort de rire", "shake"], ["bienvenue", "🌟", "Bienvenue !", "spin"]];
+  const EMO = [["😀", "Smileys", "😀 😃 😄 😁 😆 😅 😂 🤣 😊 😇 🙂 😉 😌 😍 🥰 😘 😋 😜 🤪 😎 🤩 🥳 😏 🤔 🤨 😐 😶 🙄 😬 😴 🤗 🤭 🫡 😮 😯 😲 😳 🥺 😢 😭 😤 😡 🤯 😱 😓 🤒 🤧 😷 🙃 🫠"], ["👍", "Gestes", "👍 👎 👌 ✌️ 🤞 🤝 🙏 👏 🙌 👐 🤲 💪 👋 🤚 ✋ 👊 ✊ 🤛 🤜 👉 👈 👆 👇 ☝️ 🫶 🤙 ✍️ 👀 🧠 🫵"], ["❤️", "Cœurs", "❤️ 🧡 💛 💚 💙 💜 🤍 🖤 🤎 💖 💗 💓 💞 💕 💝 💯 ✨ ⭐ 🌟 💫 🔥 💥"], ["💼", "Travail", "💼 📅 🗓️ 📌 📎 📝 ✅ ☑️ ❌ ⚠️ ❗ ❓ 📊 📈 📉 💡 🔔 📣 📢 📧 📨 📞 📱 💻 🖨️ 📄 📁 🗂️ 🔒 🔑 ⏰ ⏳ 🚀 🎯 🏆 🥇 🎓 📚 🏢 ✈️ 🚗 ☕"], ["🎉", "Fête", "🎉 🎊 🥂 🍾 🎁 🎈 🎂 🍰 🌹 💐 🌸 🌺 ☀️ 🌙 🌈 ❄️ 🌍 🇩🇿 🕌 🤲 🍵 🥐 🍽️ ⚽"]], REAC = ["👍", "❤️", "😂", "😮", "😢", "🙏"], STK = [["bravo", "👏", "Bravo !", "pop"], ["merci", "🙏", "Merci !", "pulse"], ["felicitations", "🎉", "Félicitations !", "tada"], ["top", "👍", "Top !", "bounce"], ["fait", "✅", "C'est fait", "pop"], ["plaisir", "❤️", "Avec plaisir", "pulse"], ["bonjour", "👋", "Bonjour !", "wave"], ["journee", "☀️", "Bonne journée", "spin"], ["courage", "💪", "Courage !", "shake"], ["parti", "🚀", "C'est parti !", "fly"], ["champion", "🏆", "Champion !", "tada"], ["regarde", "🤔", "Je regarde", "tilt"], ["urgent", "🚨", "Urgent", "flash"], ["cafe", "☕", "Pause café", "float"], ["rire", "😂", "Mort de rire", "shake"], ["bienvenue", "🌟", "Bienvenue !", "spin"], ["bravo_evidencia", "👏", "Bravo EVIDENCIA", "gif"]];
   const stkDe = id => STK.find(x => x[0] === id);
   const idStk = tx => { const r = /^::stk:([a-z_]+)::$/.exec(String(tx || '').trim()); return r && stkDe(r[1]) ? r[1] : null; };
   const apercu = tx => { const i = idStk(tx); return i ? stkDe(i)[1] + ' Autocollant « ' + stkDe(i)[2] + ' »' : String(tx || ''); };
-  function dessinStk(x) { return h('span', { class: 'stk a-' + x[3], title: x[2] }, h('i', { 'aria-hidden': 'true' }, x[1]), h('b', {}, x[2])); }
+  function dessinStk(x) { if (x[3] === 'gif') { const im = h('img', { class: 'stk-gif', src: 'bravo_evidencia_carre.gif', alt: 'Bravo ! EVIDENCIA', title: 'Bravo ! EVIDENCIA' }); im.addEventListener('load', caler); return im; } return h('span', { class: 'stk a-' + x[3], title: x[2] }, h('i', { 'aria-hidden': 'true' }, x[1]), h('b', {}, x[2])); }
   function autocollant(tx) { const i = idStk(tx); return i ? dessinStk(stkDe(i)) : null; }
   function citation(c) {
     if (!c) return h('div', { class: 'cite' }, h('b', {}, 'Message cité'), h('span', {}, 'Message non disponible'));
@@ -1599,33 +1621,43 @@
       const url = URL.createObjectURL(new Blob([u8], { type: p.type || 'application/octet-stream' })), a = h('a', { href: url, download: p.nom }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); toast('📥 « ' + p.nom + ' » enregistré dans vos Téléchargements.'); }
     catch (e) { toast('Téléchargement impossible : ' + e.message); } finally { if (bt) { bt.disabled = false; bt.textContent = av; } }
   }
+  const NOM_BRAVO = 'Bravo EVIDENCIA.gif'; // v52
+  const OBS = 'IntersectionObserver' in window ? new IntersectionObserver(L => { for (const x of L) if (x.isIntersecting) { OBS.unobserve(x.target); x.target.__voir(); } }, { rootMargin: '300px' }) : null;
+  function quandVisible(el, f, vite) { if (vite || !OBS) return f(); el.__voir = f; OBS.observe(el); }
   function lignePj(m) {
     const L = pjDe(m); if (!L.length) return null;
-    return h('div', { class: 'pj-l' }, L.map(p => { if (/^audio\//.test(p.type)) return lecteurVocal(p); const img = /^image\/(png|jpe?g|gif|webp)$/.test(p.type) && p.taille <= 3 * 1048576;
+    return h('div', { class: 'pj-l' }, L.map(p => { if (/^audio\//.test(p.type)) return lecteurVocal(p); const img = /^image\/(png|jpe?g|gif|webp)$/.test(p.type);
       const dl = h('button', { type: 'button', class: 'pj-dl', title: 'Télécharger « ' + p.nom + ' »' }, '⬇'); dl.addEventListener('click', e => { e.stopPropagation(); telechargerPj(p, dl); });
-      const carte = h('div', { class: 'pj-c' + (img ? ' pj-img' : '') }, img ? h('div', { class: 'pj-ap' }, '⏳') : h('span', { class: 'pj-ic' }, iconePj(p.type, p.nom)), h('div', { class: 'pj-t' }, h('b', { title: p.nom }, p.nom), h('small', {}, taillePj(p.taille))), dl);
-      if (img) dataPj(p).then(d => { const z = carte.querySelector('.pj-ap'); if (z) { vider(z); z.append(h('img', { src: d, alt: p.nom })); z.title = 'Agrandir'; z.addEventListener('click', e => { e.stopPropagation(); const fond = h('div', { class: 'pj-zoom', title: 'Fermer' }, h('img', { src: d, alt: p.nom })); fond.addEventListener('click', () => fond.remove()); document.body.append(fond); }); } }).catch(() => { const z = carte.querySelector('.pj-ap'); if (z) z.textContent = '🖼'; });
+      const carte = h('div', { class: 'pj-c' + (img ? ' pj-img' : '') + (p.nom === NOM_BRAVO ? ' pj-gif' : '') }, img ? h('div', { class: 'pj-ap' }, '⏳') : h('span', { class: 'pj-ic' }, iconePj(p.type, p.nom)), h('div', { class: 'pj-t' }, h('b', { title: p.nom }, p.nom), h('small', {}, taillePj(p.taille))), dl);
+      if (img) quandVisible(carte, () => dataPj(p).then(d => { const z = carte.querySelector('.pj-ap'); if (z) { vider(z); const im = h('img', { src: d, alt: p.nom }); im.addEventListener('load', caler); im.addEventListener('error', () => { vider(z); z.textContent = '🖼 Aperçu impossible : téléchargez avec ⬇'; }); z.append(im); z.title = 'Agrandir'; z.addEventListener('click', e => { e.stopPropagation(); const fond = h('div', { class: 'pj-zoom', title: 'Fermer' }, h('img', { src: d, alt: p.nom })); fond.addEventListener('click', () => fond.remove()); document.body.append(fond); }); } }).catch(() => { const z = carte.querySelector('.pj-ap'); if (z) z.textContent = '🖼'; }), PJ_DATA.has(p.id));
       return carte; }));
   }
   // ---------- v22 (22/12) : messages vocaux ----------
   const dureeTxt = s => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   const dureeNom = nom => { const r = /(\d+)-(\d\d)\.\w+$/.exec(nom || ''); return r ? +r[1] * 60 + +r[2] : 0; };
+  const VOC_AU = new Map(), VOC_VIT = { v: 1 }; // v52 : le son survit au redessin de l'écran
   function lecteurVocal(p, dataDirecte) {
     const bt = h('button', { type: 'button', class: 'voc-bt', title: 'Écouter', 'aria-label': 'Écouter le message vocal' }, '▶');
     const barre = h('input', { type: 'range', class: 'voc-barre', min: '0', max: '1000', value: '0', 'aria-label': 'Position' });
     const tps = h('small', { class: 'voc-t' }, dureeTxt(dureeNom(p.nom)));
     const z = h('div', { class: 'voc', 'data-pj': p.id || '' }, bt, barre, tps, p.id ? h('button', { type: 'button', class: 'voc-dl', title: 'Télécharger', onclick: e => { e.stopPropagation(); telechargerPj(p, e.currentTarget); } }, '⬇') : null);
-    let au = null;
-    const prep = async () => { if (au) return au; const d = dataDirecte || await dataPj(p); au = new Audio(); au.preload = 'auto'; au.src = d;
-      au.addEventListener('timeupdate', () => { const dur = isFinite(au.duration) ? au.duration : dureeNom(p.nom); if (dur) barre.value = String(Math.round(au.currentTime / dur * 1000)); tps.textContent = dureeTxt(au.currentTime) + ' / ' + dureeTxt(dur); });
-      au.addEventListener('ended', () => { bt.textContent = '▶'; z.classList.remove('lit'); barre.value = '0'; });
-      au.addEventListener('error', () => { bt.textContent = '▶'; z.classList.remove('lit'); toast('Ce navigateur ne lit pas ce vocal : téléchargez-le (⬇) ou ouvrez-le dans Safari / Chrome à jour.'); });
-      return au; };
-    bt.addEventListener('click', async e => { e.stopPropagation(); try { bt.textContent = '⏳'; const a = await prep();
-      if (a.paused) { document.querySelectorAll('.voc.lit').forEach(x => x !== z && x.__stop && x.__stop()); await a.play(); bt.textContent = '⏸'; z.classList.add('lit'); } else { a.pause(); bt.textContent = '▶'; z.classList.remove('lit'); } } catch (er) { bt.textContent = '▶'; toast('Lecture impossible : ' + er.message); } });
-    z.__stop = () => { if (au) { au.pause(); } bt.textContent = '▶'; z.classList.remove('lit'); };
+    const vit = h('button', { type: 'button', class: 'voc-vit', title: 'Vitesse de lecture', 'aria-label': 'Vitesse de lecture' }, '1×'); tps.after(vit);
+    const cle = p.id || Symbol('vocal'); let au = VOC_AU.get(cle) || null;
+    const duree = () => au && isFinite(au.duration) && au.duration ? au.duration : dureeNom(p.nom);
+    const maj = () => { const joue = !!au && !au.paused && !au.ended, dur = duree(); bt.textContent = joue ? '⏸' : '▶'; bt.title = joue ? 'Pause' : 'Écouter'; z.classList.toggle('lit', joue); vit.textContent = String(VOC_VIT.v).replace('.', ',') + '×';
+      const c = au && !au.ended ? au.currentTime : 0; barre.value = String(dur ? Math.round(c / dur * 1000) : 0); tps.textContent = (c > 0 ? dureeTxt(c) + ' / ' : '') + dureeTxt(dur); };
+    const prep = async () => { if (au) return au; const d = dataDirecte || await dataPj(p); if (VOC_AU.has(cle)) { au = VOC_AU.get(cle); au.__maj = maj; return au; }
+      const bin = atob(d.slice(d.indexOf(',') + 1)), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      au = new Audio(); au.preload = 'auto'; au.src = URL.createObjectURL(new Blob([u8], { type: (p.type || 'audio/mp4').split(';')[0] })); VOC_AU.set(cle, au); au.__maj = maj;
+      const a = au; for (const ev of ['timeupdate', 'play', 'pause', 'ended', 'loadedmetadata']) a.addEventListener(ev, () => a.__maj());
+      a.addEventListener('error', () => { a.__maj(); toast('Ce navigateur ne lit pas ce vocal : téléchargez-le (⬇) ou ouvrez-le dans Safari / Chrome à jour.'); });
+      return a; };
+    if (au) { au.__maj = maj; } maj();
+    bt.addEventListener('click', async e => { e.stopPropagation(); try { if (!au) bt.textContent = '⏳'; const a = await prep();
+      if (a.paused) { for (const x of VOC_AU.values()) if (x !== a && !x.paused) x.pause(); a.playbackRate = VOC_VIT.v; await a.play(); } else a.pause(); a.__maj(); } catch (er) { maj(); toast('Lecture impossible : ' + er.message); } });
+    vit.addEventListener('click', e => { e.stopPropagation(); VOC_VIT.v = VOC_VIT.v === 1 ? 1.5 : VOC_VIT.v === 1.5 ? 2 : 1; if (au) au.playbackRate = VOC_VIT.v; maj(); });
     barre.addEventListener('click', e => e.stopPropagation());
-    barre.addEventListener('input', async () => { const a = await prep(); const dur = isFinite(a.duration) ? a.duration : dureeNom(p.nom); if (dur) a.currentTime = barre.value / 1000 * dur; });
+    barre.addEventListener('input', async () => { const v = +barre.value, a = await prep(), dur = duree(); if (dur) a.currentTime = v / 1000 * dur; });
     return z;
   }
   const FORMATS_VOC = [['audio/mp4;codecs=mp4a.40.2', 'm4a'], ['audio/mp4', 'm4a'], ['audio/webm;codecs=opus', 'webm'], ['audio/webm', 'webm'], ['audio/ogg;codecs=opus', 'ogg']];
@@ -1712,10 +1744,36 @@
       majReac(m.id);
     } catch (e) { toast('Réaction non enregistrée : ' + e.message); }
   }
-  function barreReac(m) {
+  // v52 : modifier son message, le supprimer pour soi ou pour tous
+  const redessiner = () => { if (E.vue === 'messages') aller('messages', !E.pile.length); };
+  function editeur(m) {
+    const ta = h('textarea', { maxlength: '2000', rows: '2', 'aria-label': 'Modifier le message' }), er = h('small', { class: 'ed-err' });
+    ta.value = E.wa.edit.texte; ta.addEventListener('input', () => { if (E.wa.edit) E.wa.edit.texte = ta.value; });
+    const fermer = () => { E.wa.edit = null; redessiner(); };
+    const ok = h('button', { type: 'button', class: 'btn btn-petit btn-plein', onclick: async () => {
+      const x = ta.value.trim(); if (!x) { er.textContent = 'Écrivez un texte, ou supprimez le message.'; return; } if (x === m.texte) return fermer();
+      ok.disabled = true; try { Object.assign(m, await api('rpc/p_msg_action', { method: 'POST', body: JSON.stringify({ p_id: m.id, p_action: 'modifier', p_texte: x }) })); fermer(); } catch (e) { ok.disabled = false; er.textContent = '⚠ Non modifié : ' + e.message; } } }, '✓ Enregistrer');
+    ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ok.click(); } else if (e.key === 'Escape') { e.stopPropagation(); fermer(); } });
+    setTimeout(() => { if (ta.isConnected) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); ta.scrollIntoView({ block: 'nearest' }); } }, 60);
+    return h('div', { class: 'wa-ed' }, ta, h('div', { class: 'ed-b' }, ok, h('button', { type: 'button', class: 'btn btn-petit', onclick: fermer }, 'Annuler')), er);
+  }
+  function demanderSuppr(m, bar) {
+    const bc = bar.closest('.wa-bc'), x = bc.querySelector('.sup-pan'); if (x) { x.remove(); return; }
+    const er = h('small', { class: 'ed-err' }), pan = h('div', { class: 'reac-pan sup-pan' }, h('b', {}, 'Supprimer ce message ?'));
+    const agir = (tx, f) => h('button', { type: 'button', class: 'btn btn-petit', onclick: async e => { e.stopPropagation(); pan.querySelectorAll('button').forEach(y => { y.disabled = true; }); try { await f(); redessiner(); lateral(); } catch (z) { pan.querySelectorAll('button').forEach(y => { y.disabled = false; }); er.textContent = '⚠ Non supprimé : ' + z.message; } } }, tx);
+    if (m.de === E.profil.cle && !m.supprime) pan.append(agir('🗑 Supprimer pour tous', async () => { Object.assign(m, await api('rpc/p_msg_action', { method: 'POST', body: JSON.stringify({ p_id: m.id, p_action: 'supprimer', p_texte: null }) })); if (E.pj) E.pj.delete(m.id); }));
+    pan.append(agir('Supprimer pour moi', async () => { await api('p_msg_masque', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ msg: m.id, cle: E.profil.cle }) }); (E.masq = E.masq || new Set()).add(m.id); E.msgs = E.msgs.filter(y => y.id !== m.id); }),
+      h('button', { type: 'button', class: 'btn-lien', onclick: e => { e.stopPropagation(); pan.remove(); } }, 'Annuler'), er);
+    bc.append(pan); bar.closest('.wa-b').classList.remove('rb-ouvert'); pan.scrollIntoView({ block: 'nearest' });
+  }
+  function barreReac(m, supp) {
+    const bSup = h('button', { type: 'button', class: 'rb-txt', title: 'Supprimer pour moi ou pour tous', 'aria-label': 'Supprimer', onclick: () => demanderSuppr(m, bar) }, '🗑');
+    if (supp) { const bar2 = h('div', { class: 'reac-bar' }, h('button', { type: 'button', class: 'rb-txt', onclick: () => demanderSuppr(m, bar2) }, '🗑 Supprimer')); return bar2; }
+    const auto = pjDe(m).length && /^(📎|🎤) /.test(m.texte), modif = m.de === E.profil.cle && !autocollant(m.texte) && !auto && !/^(🎤 Message vocal|📞 )/.test(m.texte);
     const bar = h('div', { class: 'reac-bar', role: 'toolbar', 'aria-label': 'Réagir' }, REAC.map(em => h('button', { type: 'button', title: 'Réagir ' + em, onclick: () => { basculerReac(m, em); bar.closest('.wa-b').classList.remove('rb-ouvert'); } }, em)),
       h('button', { type: 'button', title: 'Autre émoji', onclick: () => { const b = bar.closest('.wa-bc'); let p = b.querySelector('.emo-pan'); if (p) { p.remove(); return; } p = panneauEmo(em => { basculerReac(m, em); p.remove(); bar.closest('.wa-b').classList.remove('rb-ouvert'); }); b.append(p); } }, '＋'),
-      h('button', { type: 'button', class: 'rb-txt', title: 'Répondre en citant ce message', onclick: () => { E.wa.rep = m.id; aller('messages', !E.pile.length); } }, '↩ Répondre'));
+      h('button', { type: 'button', class: 'rb-txt', title: 'Répondre en citant ce message', onclick: () => { E.wa.rep = m.id; aller('messages', !E.pile.length); } }, '↩ Répondre'),
+      modif ? h('button', { type: 'button', class: 'rb-txt', title: 'Modifier ce message', 'aria-label': 'Modifier', onclick: () => { E.wa.edit = { id: m.id, texte: m.texte }; redessiner(); } }, '✎ Modifier') : null, bSup);
     return bar;
   }
   function panneauEmo(choisir) {
@@ -1790,6 +1848,9 @@
     const fichiers = ((E.wa.fich || (E.wa.fich = {}))[k] || (E.wa.fich[k] = [])), zPj = h('div', { class: 'pj-choix' }); // v29 : gardés si l'écran est redessiné
     const majPj = () => { vider(zPj); fichiers.forEach((f, i) => { const x = h('button', { type: 'button', title: 'Retirer', onclick: () => { fichiers.splice(i, 1); majPj(); } }, '✕');
       if (f.__duree != null) { const ch = h('span', { class: 'pj-chip voc-chip' }, '🎤 Vocal ' + dureeTxt(f.__duree) + ' · réécoutez avant d\'envoyer'); lirePj(f).then(d => ch.insertBefore(lecteurVocal({ nom: f.name, type: f.type }, d), ch.firstChild)); ch.append(x); zPj.append(ch); }
+      else if (/^image\//.test(f.type) && !f.__ko) { x.className = 'pv-x'; x.title = 'Retirer'; x.setAttribute('aria-label', 'Retirer « ' + f.name + ' »'); const im = h('img', { alt: f.name, title: 'Agrandir' }), pv = h('span', { class: 'pj-prev' }, im, x);
+        im.addEventListener('error', () => { f.__ko = true; majPj(); }); im.addEventListener('click', () => { const fond = h('div', { class: 'pj-zoom', title: 'Fermer' }, h('img', { src: im.src, alt: f.name })); fond.addEventListener('click', () => fond.remove()); document.body.append(fond); });
+        (f.__ap ? Promise.resolve(f.__ap) : lirePj(f)).then(d => { f.__ap = d; im.src = d; }).catch(() => { f.__ko = true; majPj(); }); zPj.append(pv); }
       else zPj.append(h('span', { class: 'pj-chip' }, iconePj(f.type, f.name) + ' ' + f.name + ' · ' + taillePj(f.size), x)); }); };
     const ajouterPj = L => { for (const f of L) { if (fichiers.length >= PJ_NB) { msg.textContent = PJ_NB + ' fichiers au maximum par message.'; break; } if (f.size > PJ_MAX) { msg.textContent = '« ' + f.name + ' » dépasse 8 Mo : envoyez-le par e-mail ou réduisez-le.'; continue; } if (!f.size) continue; fichiers.push(f); } majPj(); ta.focus(); };
     const envoyer = async (texteForce) => {
@@ -1802,11 +1863,14 @@
       if (rep) corps.repond = rep.id;
       if (k === 'equipe') corps.a = 'tous'; else if (k.startsWith('g:')) { corps.a = 'groupe'; corps.conv = +k.slice(2); } else corps.a = k.slice(2);
       try { const cree = await api('p_messages', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(corps) }), id = cree && cree[0] && cree[0].id;
-        if (pj.length) { if (!id) throw new Error('message créé sans numéro'); const rates = [];
-          for (const f of pj) { try { await api('p_pj', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ msg: id, cle: E.profil.cle, nom: f.name.slice(0, 200), type: (f.type || 'application/octet-stream').slice(0, 120), taille: f.size, data: await lirePj(f) }) }); } catch (e) { rates.push(f.name); } }
-          if (rates.length) toast('⚠ Non joint(s) : ' + rates.join(', ') + '. Réessayez.'); fichiers.length = 0; }
-        BR[k] = ''; fichiers.length = 0; delete CW[k]; E.wa.rep = null; // v29 : affiché aussitôt, rechargé ensuite en arrière-plan
-        if (cree && cree[0] && !E.msgs.some(x => x.id === cree[0].id)) E.msgs = [cree[0], ...E.msgs];
+        if (pj.length) { if (!id) throw new Error('message créé sans numéro'); const rates = [], gardes = [];
+          for (const f of pj) { try { await api('p_pj', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ msg: id, cle: E.profil.cle, nom: f.name.slice(0, 200), type: (f.type || 'application/octet-stream').slice(0, 120), taille: f.size, data: await lirePj(f) }) }); } catch (e) { rates.push(f.name); gardes.push(f); } }
+          if (gardes.length === pj.length && /^(📎|🎤) /.test(t) && !(brut || '').trim()) { // rien n'est passé : on retire le message vide et on garde le vocal ou le fichier
+            try { await api('rpc/p_msg_action', { method: 'POST', body: JSON.stringify({ p_id: id, p_action: 'supprimer', p_texte: null }) }); await api('p_msg_masque', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ msg: id, cle: E.profil.cle }) }); (E.masq = E.masq || new Set()).add(id); E.msgs = E.msgs.filter(x => x.id !== id); } catch (e) {}
+            throw new Error('le fichier n\'est pas passé'); }
+          if (rates.length) toast('⚠ Non joint(s) : ' + rates.join(', ') + '. Ils restent sous la zone de saisie : réessayez avec ➤.'); fichiers.splice(0, fichiers.length, ...gardes); }
+        BR[k] = ''; delete CW[k]; E.wa.rep = null; // v29 : affiché aussitôt, rechargé ensuite en arrière-plan
+        E.wa.pos = null; if (cree && cree[0] && !E.msgs.some(x => x.id === cree[0].id)) E.msgs = [cree[0], ...E.msgs];
         if (pj.length) await chargerPj().catch(() => {});
         aller('messages', !E.pile.length); setTimeout(() => { const z = document.querySelector('#composeur textarea'); z && z.focus({ preventScroll: true }); }, 30);
         chargerEchanges().then(() => { if (E.vue === 'messages' && !E.voc) aller('messages', !E.pile.length); }).catch(() => {}); }
@@ -1820,13 +1884,15 @@
     const bPj = h('button', { type: 'button', title: 'Joindre un fichier (Bureau, Téléchargements…), 8 Mo maximum', 'aria-label': 'Joindre un fichier' }, '📎'); bPj.addEventListener('click', () => inPj.click());
     const voc = enregistreur(k, fi => { const i = fichiers.findIndex(x => x.__duree != null); if (i >= 0) fichiers.splice(i, 1); fichiers.push(fi); majPj(); b.focus(); }, msg);
     const bEmo = h('button', { type: 'button', title: 'Émojis', 'aria-label': 'Émojis' }, '😊'), bStk = h('button', { type: 'button', title: 'Autocollants animés (GIF)', 'aria-label': 'Autocollants animés' }, '🎞');
+    const bBravo = h('button', { type: 'button', title: 'Envoyer le GIF « Bravo ! » EVIDENCIA', 'aria-label': 'Envoyer le GIF Bravo EVIDENCIA' }, '👏');
+    bBravo.addEventListener('click', () => envoyer('::stk:bravo_evidencia::'));
     const ouvrir = (bt, fab) => { const on = !bt.classList.contains('on'); vider(zPan); bEmo.classList.remove('on'); bStk.classList.remove('on'); if (on) { zPan.append(fab()); bt.classList.add('on'); } };
     bEmo.addEventListener('click', () => ouvrir(bEmo, () => panneauEmo(insererEmo)));
     bStk.addEventListener('click', () => ouvrir(bStk, () => panneauStk(tx => envoyer(tx))));
     const banRep = rep ? h('div', { class: 'rep-ban' }, h('span', {}, '↩'), citation(rep), h('button', { type: 'button', title: 'Annuler la réponse', onclick: () => { E.wa.rep = null; banRep.remove(); } }, '✕')) : null;
     if (rep) setTimeout(() => ta.focus(), 60);
     if (fichiers.length) majPj();
-    const saisie = h('div', { class: 'wa-saisie' }, h('div', { class: 'wa-outils' }, bPj, voc.bt, bEmo, bStk), inPj, ta, b);
+    const saisie = h('div', { class: 'wa-saisie' }, h('div', { class: 'wa-outils' }, bPj, voc.bt, bEmo, bStk, bBravo), inPj, ta, b);
     saisie.addEventListener('mousedown', e => { if (!e.target.closest('button,textarea,input,a,audio,select')) { e.preventDefault(); ta.focus(); } }); // v29 : toute la barre donne le curseur
     const comp = h('div', { class: 'wa-comp', id: 'composeur' }, banRep, zTags, lier, zPan, zPj, voc.zone, saisie, msg);
     comp.__rep = repId; CW[k] = comp;
@@ -2704,12 +2770,14 @@
       { const av = JSON.stringify([...(E.vu || new Map())].map(([k, v]) => [k, v.length])); await chargerVu(); // v18
         if (E.vue === 'messages' && !cache && !E.voc && av !== JSON.stringify([...E.vu].map(([k, v]) => [k, v.length])) && !(document.activeElement && /TEXTAREA|INPUT|SELECT/.test(document.activeElement.tagName) && document.activeElement.value)) { const z = document.querySelector('.wa-msgs'), bas = z && z.scrollHeight - z.scrollTop - z.clientHeight < 60; if (bas) aller('messages', !E.pile.length); } }
       const max = E.msgs.reduce((x, m) => Math.max(x, +m.id || 0), 0);
-      const L = await api('p_messages?select=id,de,a,sess,tache,texte,cree,tags,conv,repond&order=id.desc&limit=50&id=gt.' + max);
+      const L = await api('p_messages?select=id,de,a,sess,tache,texte,cree,tags,conv,repond,modifie,supprime&order=id.desc&limit=50&id=gt.' + max).then(X => X.filter(x => !E.masq || !E.masq.has(x.id)));
+      const saisieAilleurs = () => !!(document.activeElement && /TEXTAREA|INPUT|SELECT/.test(document.activeElement.tagName) && !document.activeElement.closest('#composeur') && document.activeElement.type !== 'range');
+      if (await relireMsgs()) { lateral(); if (!L.length && E.vue === 'messages' && !cache && !E.voc && !E.wa.edit && !saisieAilleurs()) aller('messages', !E.pile.length); }
       if (!L.length) return;
       E.msgs = [...L, ...E.msgs]; if (L.some(m => m.conv && !groupeDe(m.conv))) await chargerGroupes(); await chargerPj();
       const nv = L.filter(m => !estMoi(m.de)); // v16 : la base ne renvoie que les messages qui vous concernent (privés, groupes, équipe, tags)
       lateral();
-      if (E.vue === 'messages' && !cache && !E.voc && !(document.activeElement && /TEXTAREA|INPUT|SELECT/.test(document.activeElement.tagName) && !document.activeElement.closest('#composeur'))) aller('messages', !E.pile.length);
+      if (E.vue === 'messages' && !cache && !E.voc && !E.wa.edit && !saisieAilleurs()) aller('messages', !E.pile.length);
       if (nv.length) { const tg = nv.filter(m => (m.tags || []).includes(E.profil.cle)); bip(); if (tg.length) setTimeout(bip, 650); alerteMac(nv);
         toast(tg.length ? '🏷 ' + [...new Set(tg.map(m => nomComplet(m.de)))].join(', ') + ' vous a tagué.' : '💬 ' + nv.length + ' nouveau(x) message(s) de ' + [...new Set(nv.map(m => nomComplet(m.de)))].join(', ') + '.'); }
     } catch (e) {} finally { veilleMsg = false; if (encoreMsg) setTimeout(veillerMsg, 50); }
@@ -2717,7 +2785,7 @@
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 50;
+  const VERSION_PORTAIL = 52;
   const occupe = () => { const a = document.activeElement; if (a && a.id === 'rp-d') return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
