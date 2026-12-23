@@ -2437,6 +2437,7 @@
   function fermerPanneau() { $('voile').hidden = true; }
   $('f-connexion').addEventListener('submit', async e => {
     e.preventDefault();
+    if (window.EVN && EVN.demander) EVN.demander();
     const b = $('c-btn'); b.disabled = true; $('c-msg').textContent = '';
     try { garder(await jeton('password', { email: $('c-email').value.trim(), password: $('c-mdp').value })); await demarrer(); if (MOI && E.profil) localStorage.setItem('evp-adresse-' + MOI, $('c-email').value.trim()); }
     catch (err) { $('c-msg').textContent = /invalid/i.test(err.message) ? 'Adresse ou mot de passe incorrect.' : err.message; }
@@ -2551,7 +2552,7 @@
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 44;
+  const VERSION_PORTAIL = 45;
   const occupe = () => { const a = document.activeElement; if (a && a.id === 'rp-d') return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
