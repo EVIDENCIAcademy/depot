@@ -2304,12 +2304,21 @@
     catch (err) { $('c-msg').textContent = /invalid/i.test(err.message) ? 'Adresse ou mot de passe incorrect.' : err.message; }
     b.disabled = false;
   });
-  $('b-deco').addEventListener('click', async () => {
-    if ($('rates')) $('rates').remove(); document.body.classList.remove('a-rates'); try { navigator.clearAppBadge && navigator.clearAppBadge().catch(() => {}); } catch (e) {}
-    if (window.EVA) EVA.arreter(); if (window.EVN) await EVN.arreter();
-    try { const t = await valide(); await fetch(C.url + '/auth/v1/logout?scope=local', { method: 'POST', headers: enTetes(t) }); } catch (e) {}
-    garder(null); E.profil = null; E.vue = null; location.hash = ''; afficherConnexion('Vous êtes déconnecté(e).');
+  $('b-deco').addEventListener('click', () => {
+    if (!(window.EVN && EVN.abonne())) return deconnecter(false);
+    ajout(vider($('p-corps')), h('h2', {}, 'Se déconnecter'), h('p', { class: 'chapo' }, 'Voulez-vous continuer à être prévenu(e) des appels et des messages sur cet appareil ?'),
+      h('button', { class: 'btn btn-plein', id: 'deco-garder', onclick: () => { fermerPanneau(); deconnecter(true); } }, '🔔 Oui, rester prévenu(e)'),
+      h('p', { class: 'vide' }, 'L\'alerte montre qui vous appelle ou vous écrit, jamais le texte du message. Il faudra vous reconnecter pour répondre.'),
+      h('button', { class: 'btn', id: 'deco-couper', onclick: () => { fermerPanneau(); deconnecter(false); } }, '🔕 Non, tout couper (appareil partagé)'),
+      h('p', { class: 'vide' }, 'Pour finir la journée, fermer la fenêtre suffit : vous restez connecté(e) et prévenu(e).'));
+    ouvrirPanneau();
   });
+  async function deconnecter(prevenu) {
+    if ($('rates')) $('rates').remove(); document.body.classList.remove('a-rates'); try { navigator.clearAppBadge && navigator.clearAppBadge().catch(() => {}); } catch (e) {}
+    if (window.EVA) EVA.arreter(); if (window.EVN) await EVN.arreter(prevenu);
+    try { const t = await valide(); await fetch(C.url + '/auth/v1/logout?scope=local', { method: 'POST', headers: enTetes(t) }); } catch (e) {}
+    garder(null); E.profil = null; E.vue = null; location.hash = ''; afficherConnexion('Vous êtes déconnecté(e).' + (prevenu ? ' Les appels et les messages vous préviendront encore sur cet appareil.' : ''));
+  }
   $('b-mdp').addEventListener('click', fenetreMdp);
   // v12 : installer le portail comme une application (Dock du Mac, Safari ou Chrome), sans frais
   let invite = null;
@@ -2333,6 +2342,7 @@
         nav === 'safari' && mac && vSaf && vSaf < 17 ? h('p', { class: 'vide' }, '⚠ Votre Safari est trop ancien pour « Ajouter au Dock » : utilisez Chrome ci-dessous.') : null);
       ajout(c, h('h3', {}, '2. Ou avec Google Chrome' + (nav === 'chrome' ? ' (votre navigateur)' : '')), etapes(['Ouvrez la même adresse dans Chrome et connectez-vous.', 'Cliquez sur « ⋮ » en haut à droite, puis « Caster, enregistrer et partager » et « Installer la page en tant qu\'application… ».', 'Cliquez sur « Installer ». Pour la garder : clic droit sur l\'icône du Dock, « Options », « Garder dans le Dock ».']));
     }
+    if (mac) ajout(c, h('h3', {}, '🔔 Être prévenu(e) dès que le Mac est allumé'), etapes(['Une fois l\'application installée : clic droit sur l\'icône EVIDENCIA du Dock, « Options », puis « Ouvrir avec la session ».', 'Fermez la fenêtre avec le bouton rouge, sans quitter Chrome (⌘Q).', 'Réglages Système, « Notifications » : autorisez EVIDENCIA et Google Chrome, avec le son.']));
     ajout(c, h('h3', {}, 'Bon à savoir'), h('ul', { class: 'etapes-install' }, h('li', {}, 'Adresse à utiliser : ' + location.origin + location.pathname.replace(/index\.html$/, '')), h('li', {}, 'Pour retirer l\'application : clic droit sur l\'icône dans le Dock, « Options », « Retirer du Dock » (Safari), ou menu de l\'application, « Désinstaller » (Chrome).'), h('li', {}, 'Rien n\'est installé en dehors de cette icône : aucun fichier à télécharger, aucun droit d\'administrateur.')));
     ouvrirPanneau();
   }
@@ -2403,7 +2413,7 @@
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 42;
+  const VERSION_PORTAIL = 43;
   const occupe = () => { const a = document.activeElement; if (a && a.id === 'rp-d') return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
