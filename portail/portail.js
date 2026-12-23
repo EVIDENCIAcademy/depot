@@ -16,7 +16,7 @@
   const MENU = [
     ['accueil', 'Accueil', '🏠', '*'], ['choix', 'Choix du volet', '🏠', '*'], ['journee', 'Ma journée', '🏠', 'journee'], ['monplanning', 'Mon planning', '📅', 'planning'], ['taches', 'Mes tâches', '✅', 'taches'], ['messages', 'Messagerie', '💬', '*'],
     ['sessions', 'Sessions', '📚', 'sessions'], ['prospection', 'Prospection MBA Corporate', '📈', 'prospection'], ['planning', 'Planning', '🗓️', 'planning'], ['documents', 'Suivi des documents', '📨', 'documents'], ['equipe', 'Tâches de l\'équipe', '👥', 'equipe'],
-    ['logistique', 'Logistique', '✈️', 'logistique'], ['rapports', 'Rapports post-formation', '📝', 'rapports'], ['evaluations', 'Évaluations à chaud', '⭐', 'evaluations'], ['dossiers', 'Dossiers post-formation', '🗂️', 'dossiers'], ['envois', 'Envois de la semaine', '📤', 'envois'], ['attestations', 'Attestations', '🎓', 'attestations'], ['repertoire', 'Répertoire', '📇', 'repertoire']];
+    ['logistique', 'Logistique', '✈️', 'logistique'], ['rapports', 'Rapport post-formation', '📝', 'rapports'], ['evaluations', 'Évaluations à chaud', '⭐', 'evaluations'], ['dossiers', 'Dossiers post-formation', '🗂️', 'dossiers'], ['envois', 'Envois de la semaine', '📤', 'envois'], ['attestations', 'Attestations', '🎓', 'attestations'], ['repertoire', 'Répertoire', '📇', 'repertoire']];
   // Code couleur de l'application (option B) : collaborateurs et portefeuilles
   const EQUIPE = {
     sabrina: ['Sabrina', '#38B6FF', 'Chargée de compte'], rahim: ['Rahim', '#072F61', 'Chargé de compte'],
@@ -153,6 +153,7 @@
     att.push(chargerEchanges());
     if (a('taches') || a('journee') || a('equipe')) att.push(api('p_taches?select=id,pour,data').then(r => E.taches = r));
     att.push(api('p_retours?select=id,type,cible,texte,cree,traite,resultat&order=id.desc&limit=300').then(r => E.retours = r));
+    if (a('rapports')) att.push(api('p_rapfinal?select=*&order=maj.desc&limit=500').then(r => E.rf = r).catch(() => E.rf = E.rf || []));
     if (a('rapports')) att.push(api('rapports?select=*&order=created_at.desc&limit=200').then(r => E.rapports = r).catch(() => E.rapports = E.rapports || []));
     if (a('evaluations')) att.push(api('evaluations?select=*&order=created_at.desc&limit=2000').then(r => E.evals = r).catch(() => E.evals = E.evals || []));
     if (a('attestations')) att.push(api('p_attestations?select=id,sid,data').then(r => E.attest = r).catch(() => E.attest = E.attest || []));
@@ -347,6 +348,7 @@
     { const parS = {};
       for (const r of E.evals || []) { const k = r.session + ':' + String(r.created_at || '').slice(0, 10); (parS[k] = parS[k] || []).push(r); }
       for (const [k, L] of Object.entries(parS)) N.push({ nid: 'ev:' + k, le: L[0].created_at, pic: '★', titre: L.length + ' évaluation(s) à chaud reçue(s)', sous: [L[0].client, L[0].formation].filter(Boolean).join(' · '), go: () => ficheEval(L[0].session) }); }
+    for (const f of rfFinaux()) N.push({ nid: 'rapf:' + f.sid + ':' + f.version, le: f.mail_le || f.maj, pic: '✎', titre: rfJuge() && rfEtat(f) === 'val' ? 'Rapport final à confirmer' : 'Rapport final disponible', sous: [f.meta.client, f.meta.titre, f.version > 1 ? 'version ' + f.version : ''].filter(Boolean).join(' · '), go: () => ficheFinal(f.sid) });
     for (const r of E.rapports || []) N.push({ nid: 'rap:' + r.id, le: r.created_at, pic: '✎', titre: 'Nouveau rapport d\'intervenant', sous: [r.client, r.formation || r.session, r.formateur].filter(Boolean).join(' · '), go: () => ficheRapport(r) });
     const L = N.filter(n => n.le).sort((x, y) => String(y.le).localeCompare(String(x.le)));
     for (const n of L) n.lu = E.lus.has(n.nid) || (!n.val && String(n.le) <= cut);
@@ -474,7 +476,7 @@
   const VOL_ICO = {"accueil": "M3 11l9-8 9 8M5 9.5V21h5v-6h4v6h5V9.5", "afaire": "M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h10", "sessions": "M4 5a2 2 0 0 1 2-2h14v15H6a2 2 0 0 0-2 2zM4 20a2 2 0 0 0 2 2h14v-4M9 7h7M9 11h5", "planning": "M4 6h16v15H4zM4 10h16M8 3v4M16 3v4M8 14h3M13 14h3M8 17.5h3", "rapports": "M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7", "evaluations": "M12 3l2.7 5.7 6.3.8-4.6 4.3 1.2 6.2-5.6-3.1L6.400 20l1.200-6.200L3 9.500l6.300-.8z", "evenements": "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4", "documents": "M3 6h6l2 3h10v11H3zM8 14.500l2.500 2.500L15.500 12", "logistique": "M2 7h12v10H2zM14 10h4l4 4v3h-8zM6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", "attestations": "M12 14a5.500 5.500 0 1 0 0-11 5.500 5.500 0 0 0 0 11zM8.500 13L7 22l5-3 5 3-1.500-9", "envois": "M21 3L10 14M21 3l-7 18-4-7-7-4z", "dossiers": "M4 4h16v4H4zM5 8v12h14V8M10 12h4", "clients": "M4 21V4h10v17M14 9h6v12M2 21h20M7.500 8h3M7.500 12h3M7.500 16h3", "pipeline": "M3 4h18l-7 9v7l-4-2v-5z", "facturation": "M5 3h14v18l-2.500-2-2.300 2-2.200-2-2.200 2-2.300-2L5 21zM9 8h6M9 12h6", "repertoire": "M5 3h14v18H5zM12 11a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM8 17c.5-2.500 2-3.500 4-3.500s3.500 1 4 3.500", "pilotage": "M4 20V10M10 20V4M16 20v-7M22 20H2", "prospects": "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c.6-4.500 3-7 7-7s6.400 2.500 7 7M18 8v6M21 11h-6", "promotions": "M2 9l10-5 10 5-10 5zM6 11.500V17c3 2.500 9 2.500 12 0v-5.500M22 9v6", "appels": "M5 3h4l2 5-2.500 2a12 12 0 0 0 5.500 5.500L16 13l5 2v4a2 2 0 0 1-2 2C10 21 3 14 3 5a2 2 0 0 1 2-2z", "direction": "M12 3l8 3v6c0 5-3.500 8-8 9.500C7.500 20 4 17 4 12V6zM9 12l2 2 4-4", "reglages": "M4 7h10M18 7h2M4 17h2M10 17h10M16 9.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM8 19.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z", "hebdo": "M4 6h16v15H4zM4 10h16M8 3v4M16 3v4M8 18v-3M12 18v-5M16 18v-2", "finances": "M3 7h18v12H3zM3 11h18M7 15h4", "messages": "M4 4h16v12H9l-5 4z", "taches": "M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2", "equipe": "M8 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM2 20c.5-4 2.700-6 6-6s5.500 2 6 6M16 4.500a3.500 3.500 0 0 1 0 6.500M17 14c3 .4 4.600 2.500 5 6"};
   const volIco = (k, s) => { const n = 'http://www.w3.org/2000/svg', g = document.createElementNS(n, 'svg'), p = document.createElementNS(n, 'path'); for (const [a, v] of Object.entries({ viewBox: '0 0 24 24', width: s || 20, height: s || 20, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) g.setAttribute(a, v); p.setAttribute('d', VOL_ICO[k] || VOL_ICO.sessions); g.append(p); return g; };
   const VOL_V = { choix: ['Choix du volet', 'accueil'], accueil: ['Accueil', 'accueil'], journee: ['Ma journée', 'afaire'], monplanning: ['Mon planning', 'planning'], taches: ['Mes tâches', 'taches'], messages: ['Messagerie', 'messages'], equipe: ['Tâches de l\'équipe', 'equipe'],
-    sessions: ['Sessions', 'sessions', 'Toutes les formations de l\'école'], planning: ['Planning', 'planning', 'Le calendrier commun et la recherche'], rapports: ['Rapports post-formation', 'rapports', 'Les rapports des intervenants'], evaluations: ['Évaluations à chaud', 'evaluations', 'Les notes et avis des apprenants'],
+    sessions: ['Sessions', 'sessions', 'Toutes les formations de l\'école'], planning: ['Planning', 'planning', 'Le calendrier commun et la recherche'], rapports: ['Rapport post-formation', 'rapports', 'Rapport de l\'intervenant et rapport final'], evaluations: ['Évaluations à chaud', 'evaluations', 'Les notes et avis des apprenants'],
     prospection: ['Prospection', 'prospects', 'Les appels et le suivi des conseillers'], documents: ['Suivi des documents', 'documents', 'Ce qui est envoyé, reçu ou manquant'], logistique: ['Logistique', 'logistique', 'Hôtels, vols et fournitures'], attestations: ['Attestations', 'attestations', 'Numéros, étapes et envois'],
     envois: ['Envois de la semaine', 'envois'], dossiers: ['Dossiers post-formation', 'dossiers', 'Le dossier complet de chaque session'], repertoire: ['Répertoire', 'repertoire', 'Intervenants et contacts'] };
   const VOLS = { mba: { nom: 'MBA Corporate', ico: 'promotions', eq: ['mohamed', 'akila', 'imene', 'radia', 'amine'], main: ['prospection', 'sessions', 'planning', 'repertoire'], plus: ['rapports', 'evaluations', 'attestations', 'envois', 'dossiers', 'logistique'] },
@@ -2060,10 +2062,12 @@
       .sort((x, y) => (x.fin || x.debut).localeCompare(y.fin || y.debut));
     const prochains = E.sessions.filter(s => s.esp === 'fc' && !exclue(s) && s.data.form !== 'N/A' && (s.fin || s.debut) > aj && (s.fin || s.debut) <= ajoutJours(aj, 7));
     const mois = L.filter(r => String(r.created_at).slice(0, 7) === aj.slice(0, 7)).length;
-    entete(c, 'Rapports post-formation', 'Les rapports à chaud des intervenants : reçus, attendus et à venir. Le lien part automatiquement le dernier jour de la session ; relancez l\'intervenant si le rapport tarde.', 'Qualité');
+    entete(c, 'Rapport post-formation', 'Deux rapports, deux couleurs. En bleu ciel, le rapport de l\'intervenant, reçu en ligne. En bleu nuit, le rapport final, conçu et contrôlé automatiquement, à confirmer avant l\'envoi au partenaire.', 'Qualité');
     ajout(c, h('div', { class: 'kpis' }, kpi(L.length, 'rapports reçus au total', null), kpi(mois, 'reçus ce mois-ci', null, 'ok'),
+      kpi(rfFinaux().filter(f => rfEtat(f) === 'val').length, 'rapports finaux à confirmer', () => document.getElementById('b-rf') && document.getElementById('b-rf').scrollIntoView({ behavior: 'smooth' })),
       kpi(attendus.length, 'rapports attendus', () => document.getElementById('b-att') && document.getElementById('b-att').scrollIntoView({ behavior: 'smooth' }), attendus.length ? 'urgent' : 'ok'),
       kpi(prochains.length, 'sessions qui finissent dans les 7 jours', null)));
+    ajout(c, blocFinaux());
     const ligneAtt = s => { const r = D(s), retard = ecart(s.fin || s.debut) < -2;
       return h('div', { class: 'ls ls2', style: { borderLeftColor: coulSession(s) }, onclick: () => ficheSession(s.id) },
         h('div', { class: 'dt' }, dCourt(s.fin || s.debut), h('small', {}, 'fin de session')), logo(s.data.client),
@@ -2074,10 +2078,10 @@
     ajout(c, h('div', { class: 'bloc', id: 'b-att' }, h('div', { class: 'bloc-titre' }, h('h3', {}, 'Rapports attendus', h('span', { class: 'nb' }, attendus.length))),
       attendus.length ? h('div', { class: 'tab-sessions' }, attendus.map(ligneAtt)) : h('p', { class: 'vide-ok' }, '✓ Aucun rapport en attente.')));
     if (prochains.length) ajout(c, h('div', { class: 'bloc' }, h('div', { class: 'bloc-titre' }, h('h3', {}, 'À venir (lien envoyé le dernier jour)', h('span', { class: 'nb' }, prochains.length))), tableSessions(prochains)));
-    ajout(c, h('div', { class: 'bloc' }, h('div', { class: 'bloc-titre' }, h('h3', {}, 'Rapports reçus', h('span', { class: 'nb' }, L.length))), L.length ? h('div', { class: 'tab-sessions' }, L.map(r => h('div', { class: 'ls ls2', onclick: () => ficheRapport(r) },
+    ajout(c, h('div', { class: 'bloc' }, h('div', { class: 'bloc-titre' }, h('h3', {}, h('i', { class: 'rf-p int' }), 'Rapports des intervenants reçus', h('span', { class: 'nb' }, L.length))), L.length ? h('div', { class: 'tab-sessions' }, L.map(r => h('div', { class: 'ls ls2', onclick: () => ficheRapport(r) },
       h('div', { class: 'dt' }, dCourt(r.created_at), h('small', {}, 'reçu')), logo(r.client),
       h('div', { class: 'ti' }, h('div', {}, h('b', {}, r.client || '—'), ' · ', r.formation || r.session || ''), h('div', { class: 'sous-t' }, [r.atteinte ? 'Objectifs : ' + r.atteinte : '', r.qcm ? 'QCM : ' + r.qcm : ''].filter(Boolean).join(' · ') || r.session || '')),
-      h('div', { class: 'fo' }, r.formateur ? '👤 ' + r.formateur : ''), h('div', { class: 'et' }, h('span', { class: 'etat vert' }, '✓ Reçu'), boutonTransmis(sessionDe(r.session)))))) :
+      h('div', { class: 'fo' }, r.formateur ? '👤 ' + r.formateur : ''), h('div', { class: 'et' }, h('span', { class: 'etat vert' }, '✓ Reçu'), rfPuce(r.session), boutonTransmis(sessionDe(r.session)))))) :
       h('p', { class: 'vide' }, 'Aucun rapport pour le moment.')));
   }
 
@@ -2140,11 +2144,78 @@
     const ch = [['Session', r.session], ['Intervenant', r.formateur], ['Dates', [r.date_debut, r.date_fin].filter(Boolean).join(' → ') || r.dates_prevues],
       ['Objectifs', r.objectifs], ['Atteinte des objectifs', r.atteinte], ['Ateliers', r.ateliers], ['Approche', r.approche], ['Outils', r.outils],
       ['QCM', [r.qcm, r.qcm_detail].filter(Boolean).join(' · ')], ['Commentaires', r.commentaires], ['Recommandations', r.recommandations]];
+    ajout(c, rfOnglets(r.session, 'int'));
     ajout(c, h('div', { class: 'tete-fiche' }, logo(r.client), h('div', {}, h('small', {}, (r.client || '') + ' · reçu le ' + dateFr(r.created_at, true)), h('h2', {}, r.formation || 'Rapport'))),
       h('dl', { class: 'champs' }, ch.filter(x => x[1]).map(([k, v]) => [h('dt', {}, k), h('dd', {}, String(v))])),
       h('div', { class: 'puces', style: { marginTop: '14px' } }, h('button', { class: 'btn', onclick: () => pdfRapport(r) }, '⬇ Télécharger en PDF'),
         sessionDe(r.session) ? h('button', { class: 'btn btn-petit', onclick: () => ficheSession(r.session) }, 'Ouvrir la fiche session') : null,
         boutonTransmis(sessionDe(r.session)), sessionDe(r.session) && dansPerim(sessionDe(r.session)) ? h('button', { class: 'btn btn-petit', onclick: () => renvoyer(sessionDe(r.session), 'rp') }, '↻ Renvoyer le lien à l\'intervenant') : null));
+    ouvrirPanneau();
+  }
+
+  // ---------- v50 (23/12/2026) : rapport post-formation FINAL ----------
+  // Conçu par la tâche de conception, déposé dans p_rapfinal (PDF dans p_rapfinal_pdf). mail_le n'est rempli que par l'envoi réel.
+  // Seules Loudmila et Hafida confirment (contrôlé aussi par la base). Rien ne part au partenaire d'ici.
+  const RF_L = { trans: ['Transmis au partenaire', 'vert'], conf: ['Conforme', 'vert'], corr: ['À corriger', 'orange'], val: ['À confirmer', 'nuit'] };
+  const rfVirg = n => String(n == null ? '' : n).replace('.', ',');
+  const rfFinaux = () => (E.rf || []).filter(f => f.version > 0 && f.meta);
+  const rfDe = sid => rfFinaux().find(f => f.sid === sid) || null;
+  const rfJuge = () => ['loudmila', 'direction'].includes(E.profil.cle);
+  function rfEtat(f) { const s = sessionDe(f.sid); return s && valEtape(s, 'rapport').v === 'Oui' ? 'trans' : f.avis === 'conforme' ? 'conf' : f.avis === 'corriger' ? 'corr' : 'val'; }
+  const rfTag = f => { const [t, k] = RF_L[rfEtat(f)]; return h('span', { class: 'etat ' + k }, h('i'), t); };
+  const rfPuce = sid => { const f = rfDe(sid); return f ? h('button', { class: 'btn btn-petit rf-b', onclick: e => { e.stopPropagation(); ficheFinal(sid); } }, 'Rapport final') : null; };
+  const rfCase = f => h('span', { class: 'rf-tr' }, h('span', { class: 'rf-ck' + (f.mail_le ? ' on' : '') }, f.mail_le ? '✓' : ''), f.mail_le ? 'Transmis à Loudmila et à Hafida' : 'Envoi à Loudmila et à Hafida en cours');
+  function blocFinaux() {
+    const L = rfFinaux().slice().sort((x, y) => (rfEtat(y) === 'val') - (rfEtat(x) === 'val') || String(y.mail_le || y.maj).localeCompare(String(x.mail_le || x.maj)));
+    return h('div', { class: 'bloc', id: 'b-rf' }, h('div', { class: 'bloc-titre' }, h('h3', {}, h('i', { class: 'rf-p fin' }), 'Rapports finaux', h('span', { class: 'nb' }, L.length))),
+      L.length ? h('div', { class: 'tab-sessions' }, L.map(f => h('div', { class: 'ls ls2 rf-l', onclick: () => ficheFinal(f.sid) },
+        h('div', { class: 'dt' }, dCourt(f.meta.faitLe || f.maj), h('small', {}, 'conçu')), logo(f.meta.client),
+        h('div', { class: 'ti' }, h('div', {}, h('b', {}, f.meta.client || '—'), ' · ', f.meta.titre || f.sid), rfCase(f)),
+        h('div', { class: 'fo' }, f.meta.intervenant ? '👤 ' + f.meta.intervenant : ''), h('div', { class: 'et' }, rfTag(f), h('small', {}, rfVirg(f.meta.taux) + ' % de satisfaction'))))) :
+      h('p', { class: 'vide' }, 'Aucun rapport final pour le moment.'));
+  }
+  function rfOnglets(sid, vue) {
+    const f = rfDe(sid), r = rapportsDe(sid)[0]; if (!f) return null;
+    return h('div', { class: 'rf-tabs' }, h('button', { class: 'rf-tab int', 'aria-pressed': String(vue === 'int'), disabled: r ? null : 'disabled', onclick: () => r && ficheRapport(r) }, h('b', {}, '1. Rapport de l\'intervenant'), h('span', {}, r ? 'Reçu le ' + dateFr(r.created_at) : 'Reçu hors de l\'application')),
+      h('button', { class: 'rf-tab fin', 'aria-pressed': String(vue === 'fin'), onclick: () => ficheFinal(sid) }, h('b', {}, '2. Rapport final'), h('span', {}, RF_L[rfEtat(f)][0] + (f.version > 1 ? ' · version ' + f.version : ''))));
+  }
+  async function rfPdf(f, b) {
+    if (b) b.disabled = true;
+    try {
+      const [x] = await api('p_rapfinal_pdf?select=nom,data&sid=eq.' + encodeURIComponent(f.sid) + '&version=eq.' + f.version); if (!x) throw new Error('fichier introuvable');
+      const bin = atob(x.data), u8 = new Uint8Array(bin.length); for (let j = 0; j < bin.length; j++) u8[j] = bin.charCodeAt(j);
+      const url = URL.createObjectURL(new Blob([u8], { type: 'application/pdf' })), l = h('a', { href: url, download: x.nom }); document.body.append(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (e) { toast('Téléchargement impossible : ' + e.message); }
+    if (b) b.disabled = false;
+  }
+  async function rfAvis(f, avis, note, b) {
+    b.disabled = true;
+    try { const x = await api('rpc/rapfinal_avis', { method: 'POST', body: JSON.stringify({ p_sid: f.sid, p_version: f.version, p_avis: avis, p_note: note || '' }) });
+      E.rf = E.rf.map(y => y.sid === f.sid ? Object.assign({}, y, x) : y); toast(avis === 'conforme' ? 'Rapport confirmé conforme.' : avis ? 'C\'est noté : une nouvelle version sera préparée.' : 'Décision annulée.');
+      aller(E.vue, !E.pile.length); ficheFinal(f.sid); }
+    catch (e) { toast('Échec : ' + e.message); b.disabled = false; }
+  }
+  function ficheFinal(sid) {
+    const f = rfDe(sid); if (!f) return;
+    const m = f.meta, s = sessionDe(sid), e = rfEtat(f), r = rapportsDe(sid)[0], c = vider($('p-corps'));
+    const pas = (ok, t, d) => h('li', {}, h('span', { class: 'rf-ck' + (ok ? ' on' : '') }, ok ? '✓' : ''), h('span', {}, t, d ? h('small', {}, d) : null));
+    ajout(c, rfOnglets(sid, 'fin'), h('div', { class: 'tete-fiche' }, logo(m.client), h('div', {}, h('small', {}, [m.client, m.dates, m.intervenant].filter(Boolean).join(' · ')), h('h2', {}, m.titre || 'Rapport final'))),
+      h('div', { class: 'kpis rf-k' }, h('div', { class: 'kpi' }, h('b', {}, rfVirg(m.taux) + ' %'), h('span', {}, 'taux de satisfaction')), m.evals ? h('div', { class: 'kpi' }, h('b', {}, m.evals), h('span', {}, 'évaluations à chaud')) : null, m.pages ? h('div', { class: 'kpi' }, h('b', {}, m.pages), h('span', {}, 'pages')) : null),
+      h('div', { class: 'puces' }, h('button', { class: 'btn btn-plein', onclick: ev => rfPdf(f, ev.currentTarget) }, '⬇ Télécharger le rapport final (PDF)'), s ? h('button', { class: 'btn btn-petit', onclick: () => ficheSession(sid) }, 'Ouvrir la fiche session') : null),
+      h('ul', { class: 'rf-st' }, pas(true, 'Rapport de l\'intervenant reçu', r ? 'le ' + dateFr(r.created_at, true) : ''), pas(true, 'Rapport final conçu et contrôlé', 'le ' + dateFr(m.faitLe || f.maj, true) + (f.version > 1 ? ' · version ' + f.version : '')),
+        pas(!!f.mail_le, f.mail_le ? 'Transmis à Loudmila et à Hafida' : 'Envoi à Loudmila et à Hafida en cours', f.mail_le ? 'par e-mail le ' + dateFr(f.mail_le, true) : 'la case se coche quand l\'e-mail est réellement parti'),
+        pas(e === 'conf' || e === 'trans', e === 'corr' ? 'Correction demandée' : e === 'conf' ? 'Confirmé conforme' : e === 'trans' ? 'Validé' : 'À confirmer par Loudmila ou Hafida', f.avis && f.avis_le ? 'par ' + f.avis_par + ' le ' + dateFr(f.avis_le, true) : ''),
+        pas(e === 'trans', e === 'trans' ? 'Transmis au partenaire' : 'À transmettre au partenaire', e === 'trans' ? '' : 'par vos soins, après confirmation')));
+    if ((m.points || []).length) ajout(c, h('h3', {}, 'À vérifier à la lecture'), m.points.map(t => h('div', { class: 'histo' }, String(t))));
+    const annuler = () => rfJuge() ? h('button', { class: 'btn btn-petit', onclick: ev => rfAvis(f, '', '', ev.currentTarget) }, 'Annuler cette décision') : null;
+    if (e === 'val' && rfJuge()) {
+      const z = h('textarea', { rows: '4', maxlength: '2000', placeholder: 'Ce qui est à corriger : page, phrase, chiffre…', 'aria-label': 'Ce qui est à corriger' }), zone = h('div', { class: 'rf-note', hidden: 'hidden' }, z,
+        h('button', { class: 'btn btn-plein', onclick: ev => { const t = z.value.trim(); if (t.length < 3) return toast('Précisez ce qui est à corriger.'); rfAvis(f, 'corriger', t, ev.currentTarget); } }, 'Demander la correction'));
+      ajout(c, h('div', { class: 'rf-av' }, h('h3', {}, 'Ce rapport est-il bon pour le partenaire ?'), h('div', { class: 'puces' }, h('button', { class: 'btn btn-plein', onclick: ev => rfAvis(f, 'conforme', '', ev.currentTarget) }, '✓ Conforme'),
+        h('button', { class: 'btn', onclick: () => { zone.hidden = false; z.focus(); } }, '✎ À corriger')), zone));
+    } else if (e === 'val') ajout(c, h('p', { class: 'aide' }, 'Loudmila ou Hafida confirme ce rapport avant son envoi au partenaire.'));
+    else if (e === 'corr') ajout(c, h('div', { class: 'rf-av' }, h('h3', {}, 'Correction demandée'), h('div', { class: 'histo' }, f.avis_note || ''), h('p', { class: 'aide' }, 'Une nouvelle version est préparée, contrôlée, puis envoyée à Loudmila et à Hafida.'), annuler()));
+    else if (e === 'conf') ajout(c, h('div', { class: 'rf-av' }, h('h3', {}, 'Le rapport est conforme'), h('p', { class: 'aide' }, 'Téléchargez-le, transmettez-le au partenaire, puis cochez l\'étape.'), h('div', { class: 'puces' }, boutonTransmis(s), annuler())));
     ouvrirPanneau();
   }
 
@@ -2177,6 +2248,8 @@
             R.map((r, i) => [h('button', { class: 'btn btn-petit', onclick: () => ficheRapport(r) }, '👁 Voir' + (R.length > 1 ? ' v' + (R.length - i) : '')), h('button', { class: 'btn btn-petit', onclick: () => pdfRapport(r) }, '⬇ PDF' + (R.length > 1 ? ' v' + (R.length - i) : ''))]), boutonTransmis(s))
           : ligne('○', finie ? 'todo' : 'wait', 'Rapport de l\'intervenant', [finie ? 'Pas encore reçu : le lien part le dernier jour de la session.' : 'Le lien part automatiquement le dernier jour de la session.'],
             finie ? boutonMarquer(s, 'rp') : null, finie && dansPerim(s) && s.esp !== 'mba' ? h('button', { class: 'btn btn-petit', onclick: () => renvoyer(s, 'rp') }, d.rpenv ? '↻ Relancer l\'intervenant' : '↻ Envoyer le lien') : null),
+        (f => f ? ligne('✓', 'ok', 'Rapport post-formation final', [RF_L[rfEtat(f)][0] + ' · ' + rfVirg(f.meta.taux) + ' % de satisfaction', f.mail_le ? '☑ Transmis à Loudmila et à Hafida le ' + dateFr(f.mail_le, true) : 'Envoi à Loudmila et à Hafida en cours'],
+            h('button', { class: 'btn btn-petit', onclick: () => ficheFinal(f.sid) }, '👁 Voir'), h('button', { class: 'btn btn-petit', onclick: e => rfPdf(f, e.currentTarget) }, '⬇ PDF')) : null)(rfDe(id)),
         ev.length ? ligne('✓', 'ok', 'Évaluations à chaud (questionnaire en ligne)', [st.n + (nbApp ? ' / ' + nbApp : '') + ' réponse' + (st.n > 1 ? 's' : '') + ' · satisfaction ' + st.taux + ' % (' + fr1(st.moy) + ' / 5)'],
             h('button', { class: 'btn btn-petit', onclick: () => ficheEval(id) }, '👁 Voir'), h('button', { class: 'btn btn-petit', onclick: () => pdfEval(id) }, '⬇ PDF'), h('button', { class: 'btn btn-petit', onclick: () => csvEval(id) }, '⬇ Excel'))
           : ligne('○', finie ? 'todo' : 'wait', 'Évaluations à chaud (questionnaire en ligne)', [finie ? 'Aucune réponse en ligne pour cette session.' : 'Les apprenants répondent le dernier jour (QR de l\'évaluation).'],
@@ -2644,7 +2717,7 @@
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 49;
+  const VERSION_PORTAIL = 50;
   const occupe = () => { const a = document.activeElement; if (a && a.id === 'rp-d') return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
