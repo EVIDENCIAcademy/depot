@@ -174,8 +174,8 @@
     // supprimés pour tous : la base ne les montre plus, ils disparaissent aussi des écrans ouverts
     const avant = new Set(E.msgs.map(x => x.id)), vus = await api('p_messages?select=id&order=id.desc&limit=600');
     if (vus && vus.length) { const S = new Set(vus.map(x => x.id)), min = vus.length < 600 ? 0 : Math.min(...S), n = E.msgs.length; E.msgs = E.msgs.filter(x => !avant.has(x.id) || x.id < min || S.has(x.id)); if (E.msgs.length !== n) ch = true; }
-    for (const x of await api('p_messages?select=id,texte,modifie&modifie=not.is.null&order=id.desc&limit=500') || []) {
-      const m = E.msgs.find(y => y.id === x.id); if (m && (m.texte !== x.texte || !m.modifie)) { Object.assign(m, x); ch = true; } }
+    for (const x of await api('p_messages?select=id,texte,modifie,supprime&or=(modifie.not.is.null,supprime.not.is.null)&order=id.desc&limit=500') || []) {
+      const m = E.msgs.find(y => y.id === x.id); if (m && (m.texte !== x.texte || m.modifie !== x.modifie || m.supprime !== x.supprime)) { Object.assign(m, x); if (x.supprime && E.pj) E.pj.delete(m.id); ch = true; } }
     if (!E.pj) await chargerPj();
     else { let mx = 0; for (const L of E.pj.values()) for (const p of L) mx = Math.max(mx, +p.id); mx = Math.max(mx, E.pjMax || 0);
       for (const p of await api('p_pj?select=id,msg,nom,type,taille&order=id.asc&limit=200&id=gt.' + mx) || []) { E.pjMax = Math.max(E.pjMax || 0, +p.id); const L = E.pj.get(p.msg) || []; if (!L.some(y => y.id === p.id)) { L.push(p); E.pj.set(p.msg, L); ch = true; } } }
@@ -1579,7 +1579,7 @@
   }
   function bulle(m, k) {
     const moi = estMoi(m.de), s = m.sess && sessionDe(m.sess), t = m.tache && E.taches.find(x => x.id === m.tache), stk = autocollant(m.texte, m.de);
-    if (m.supprime) { const x = h('div', { class: 'wa-b' + (moi ? ' moi' : ''), id: 'm-' + m.id }, moi ? null : avatar(m.de, 'mini')), z = h('div', { class: 'wa-bc wa-supp' }, barreReac(m, true), h('div', { class: 'mt' }, '🚫 ' + (m.de === E.profil.cle ? 'Vous avez supprimé ce message' : 'Ce message a été supprimé')), h('div', { class: 'wa-pied' }, h('small', {}, new Date(m.cree).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))));
+    if (m.supprime) { const x = h('div', { class: 'wa-b' + (moi ? ' moi' : ''), id: 'm-' + m.id }, moi ? null : avatar(m.de, 'mini')), z = h('div', { class: 'wa-bc wa-supp' }, barreReac(m, true), h('div', { class: 'mt' }, '🚫 ' + (m.de === E.profil.cle ? 'Vous avez' : nomComplet(m.de) + ' a') + ' supprimé un message'), h('div', { class: 'wa-pied' }, h('small', {}, new Date(m.cree).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }))));
       z.addEventListener('click', e => { if (!e.target.closest('button')) { document.querySelectorAll('.wa-b.rb-ouvert').forEach(y => y !== x && y.classList.remove('rb-ouvert')); x.classList.toggle('rb-ouvert'); } }); x.append(z); return x; }
     const bc = h('div', { class: 'wa-bc' + (stk ? ' wa-stk' : '') },
         barreReac(m),
@@ -1611,17 +1611,17 @@
   // Nouveaux GIF sans remise en ligne : une ligne dans p_gif_cat (id, emoji, titre, ordre) et les images dans p_gif sous « id:personne » et « id:sans_photo ».
   const GIF_DE = new Map(), GIF_SEUL = 'bravo_sans_photo.gif', BRAVO = 'bravo_evidencia', lesGif = () => STK.filter(x => x[3] === 'gif');
   async function chargerGifs() { if (E.gifCat && !E.msgs.some(m => { const q = /^::stk:([a-z_]+)::$/.exec(m.texte || ''); return q && !stkDe(q[1]); })) return;
-    try { for (const g of await api('p_gif_cat?select=id,emoji,titre&order=ordre') || []) if (!stkDe(g.id)) STK.push([g.id, g.emoji, g.titre, 'gif']); E.gifCat = 1; } catch (e) {} }
+    try { for (const g of await api('p_gif_cat?select=id,emoji,titre,rubrique&order=ordre') || []) if (!stkDe(g.id)) STK.push([g.id, g.emoji, g.titre, 'gif', g.rubrique || '']); E.gifCat = 1; } catch (e) {} }
   const lireGif = c => api('p_gif?select=data&cle=eq.' + encodeURIComponent(c)).then(L => (L && L[0] && L[0].data) || null);
-  function imgGif(x, de, zoom) { const id = x[0], c = id === BRAVO ? de : id + ':' + (de || 'sans_photo');
+  function imgGif(x, de, zoom, vig) { const id = x[0], fin = vig ? ':v' : '', c = id === BRAVO ? de : id + ':' + (de || 'sans_photo') + fin;
     const im = h('img', { class: 'stk-gif' + (id === BRAVO ? '' : ' stk-libre'), alt: x[2], title: x[2] }); im.addEventListener('load', caler);
     if (zoom) im.addEventListener('click', e => { e.stopPropagation(); const fond = h('div', { class: 'pj-zoom', title: 'Fermer' }, h('img', { src: im.src, alt: im.alt })); fond.addEventListener('click', () => fond.remove()); document.body.append(fond); });
     if (!c) { im.src = GIF_SEUL; return im; } if (typeof GIF_DE.get(c) === 'string') { im.src = GIF_DE.get(c); return im; }
-    if (!GIF_DE.has(c)) GIF_DE.set(c, lireGif(c).then(d => d || (id === BRAVO ? GIF_SEUL : lireGif(id + ':sans_photo'))).then(d => { if (!d) throw new Error('GIF absent'); GIF_DE.set(c, d); return d; }).catch(() => { GIF_DE.delete(c); return id === BRAVO ? GIF_SEUL : ''; }));
+    if (!GIF_DE.has(c)) GIF_DE.set(c, lireGif(c).then(d => d || (id === BRAVO ? GIF_SEUL : lireGif(id + ':sans_photo' + fin))).then(d => { if (!d) throw new Error('GIF absent'); GIF_DE.set(c, d); return d; }).catch(() => { GIF_DE.delete(c); return id === BRAVO ? GIF_SEUL : ''; }));
     GIF_DE.get(c).then(d => { if (d) im.src = d; }); return im; }
   function panneauGif(choisir) { return h('div', { class: 'emo-pan' }, h('div', { class: 'emo-tabs' }, h('span', { class: 'emo-tlib', style: { marginLeft: 0 } }, 'Vos GIF : choisissez, puis confirmez')),
-      h('div', { class: 'stk-grille' }, lesGif().map(x => h('button', { type: 'button', title: x[2], onclick: () => choisir(x) }, dessinStk(x, E.profil.cle))))); }
-  function dessinStk(x, de, zoom) { if (x[3] === 'gif') return imgGif(x, de, zoom); return h('span', { class: 'stk a-' + x[3], title: x[2] }, h('i', { 'aria-hidden': 'true' }, x[1]), h('b', {}, x[2])); }
+      [['Entre nous', lesGif().filter(x => !x[4])], ['Au travail', lesGif().filter(x => x[4])]].filter(g => g[1].length).map(g => h('div', {}, h('b', { class: 'gif-rub' }, g[0]), h('div', { class: 'stk-grille' }, g[1].map(x => h('button', { type: 'button', title: x[2], onclick: () => choisir(x) }, dessinStk(x, E.profil.cle, false, true))))))); }
+  function dessinStk(x, de, zoom, vig) { if (x[3] === 'gif') return imgGif(x, de, zoom, vig); return h('span', { class: 'stk a-' + x[3], title: x[2] }, h('i', { 'aria-hidden': 'true' }, x[1]), h('b', {}, x[2])); }
   function autocollant(tx, de) { const i = idStk(tx); return i ? dessinStk(stkDe(i), de, true) : null; }
   function citation(c) {
     if (!c) return h('div', { class: 'cite' }, h('b', {}, 'Message cité'), h('span', {}, 'Message non disponible'));
@@ -1788,9 +1788,9 @@
     const bc = bar.closest('.wa-bc'), x = bc.querySelector('.sup-pan'); if (x) { x.remove(); return; }
     const er = h('small', { class: 'ed-err' }), pan = h('div', { class: 'reac-pan sup-pan' }, h('b', {}, 'Supprimer ce message ?'));
     const agir = (tx, f) => h('button', { type: 'button', class: 'btn btn-petit', onclick: async e => { e.stopPropagation(); pan.querySelectorAll('button').forEach(y => { y.disabled = true; }); try { await f(); redessiner(); lateral(); } catch (z) { pan.querySelectorAll('button').forEach(y => { y.disabled = false; }); er.textContent = '⚠ Non supprimé : ' + z.message; } } }, tx);
-    if (m.de === E.profil.cle && !m.supprime) pan.append(agir('🗑 Supprimer pour tous', async () => { await api('rpc/p_msg_action', { method: 'POST', body: JSON.stringify({ p_id: m.id, p_action: 'supprimer', p_texte: null }) }); if (E.pj) E.pj.delete(m.id); E.msgs = E.msgs.filter(y => y.id !== m.id); }));
+    if (m.de === E.profil.cle && !m.supprime) pan.append(agir('🗑 Supprimer pour tous', async () => { const r = await api('rpc/p_msg_action', { method: 'POST', body: JSON.stringify({ p_id: m.id, p_action: 'supprimer', p_texte: null }) }); if (E.pj) E.pj.delete(m.id); if (r && r.sans_trace) E.msgs = E.msgs.filter(y => y.id !== m.id); else Object.assign(m, r); }));
     pan.append(agir('Supprimer pour moi', async () => { await api('p_msg_masque', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ msg: m.id, cle: E.profil.cle }) }); (E.masq = E.masq || new Set()).add(m.id); E.msgs = E.msgs.filter(y => y.id !== m.id); }),
-      h('button', { type: 'button', class: 'btn-lien', onclick: e => { e.stopPropagation(); pan.remove(); } }, 'Annuler'), er);
+      h('button', { type: 'button', class: 'btn-lien', onclick: e => { e.stopPropagation(); pan.remove(); } }, 'Annuler'), er, m.de === E.profil.cle && !m.supprime && m.de !== 'direction' ? h('small', { class: 'sup-note' }, 'Pour tous : le contenu disparaît, une ligne indique que vous avez supprimé un message.') : null);
     bc.append(pan); bar.closest('.wa-b').classList.remove('rb-ouvert'); pan.scrollIntoView({ block: 'nearest' });
   }
   function barreReac(m, supp) {
@@ -1895,7 +1895,7 @@
         if (pj.length) { if (!id) throw new Error('message créé sans numéro'); const rates = [], gardes = [];
           for (const f of pj) { try { await api('p_pj', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ msg: id, cle: E.profil.cle, nom: f.name.slice(0, 200), type: (f.type || 'application/octet-stream').slice(0, 120), taille: f.size, data: await lirePj(f) }) }); } catch (e) { rates.push(f.name); gardes.push(f); } }
           if (gardes.length === pj.length && /^(📎|🎤) /.test(t) && !(brut || '').trim()) { // rien n'est passé : on retire le message vide et on garde le vocal ou le fichier
-            try { await api('rpc/p_msg_action', { method: 'POST', body: JSON.stringify({ p_id: id, p_action: 'supprimer', p_texte: null }) }); await api('p_msg_masque', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ msg: id, cle: E.profil.cle }) }); (E.masq = E.masq || new Set()).add(id); E.msgs = E.msgs.filter(x => x.id !== id); } catch (e) {}
+            try { await api('rpc/p_msg_action', { method: 'POST', body: JSON.stringify({ p_id: id, p_action: 'annuler', p_texte: null }) }); await api('p_msg_masque', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ msg: id, cle: E.profil.cle }) }); (E.masq = E.masq || new Set()).add(id); E.msgs = E.msgs.filter(x => x.id !== id); } catch (e) {}
             throw new Error('le fichier n\'est pas passé'); }
           if (rates.length) toast('⚠ Non joint(s) : ' + rates.join(', ') + '. Ils restent sous la zone de saisie : réessayez avec ➤.'); fichiers.splice(0, fichiers.length, ...gardes); }
         BR[k] = ''; delete CW[k]; E.wa.rep = null; // v29 : affiché aussitôt, rechargé ensuite en arrière-plan
