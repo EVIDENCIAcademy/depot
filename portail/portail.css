@@ -638,3 +638,10 @@ tr.dpdone td{background:rgba(14,159,110,.05)}tr.dplate td{background:rgba(214,58
 
 /* v44 : Logistique modifiable */
 .lg-choix{display:flex;flex-wrap:wrap;gap:6px 16px}.lg-choix>b{flex-basis:100%}.lg-choix label{display:flex;gap:6px;align-items:center;font-weight:600}.lg-choix input,.lg-t input[type=checkbox]{width:auto;margin:0}.lg-t input[type=number]{width:76px;padding:6px}.lg-j{border-top:1px solid var(--ciel-ligne);padding-top:8px}.lg-j h3{margin:0}
+
+/* v46 : mission de chacun, délais */
+.mission{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;padding:16px 18px;margin:0 0 18px;border-radius:18px;background:var(--ciel-pale);color:var(--texte)}
+.mi-t{flex:1 1 340px;min-width:0}.mi-t b{display:block;font-size:1.08rem;font-weight:900}.mi-t span{display:block;color:var(--gris);font-weight:700;margin-top:2px}.mi-t i{display:block;font-style:normal;font-size:.78rem;font-weight:800;color:var(--gauloise);margin-top:6px}html.sombre .mi-t i{color:var(--ciel)}
+.mi-e{display:flex;flex-wrap:wrap;gap:8px}.mi-e .etat{border:0;cursor:pointer;font:inherit;font-weight:900;font-size:.9rem;padding:8px 14px;text-align:left;white-space:normal}
+.mi-e .etat.bleu{background:var(--carte)}.etape .delai{color:var(--gris);font-weight:700}.etape.rouge .delai{color:var(--rouge)}
+.action.calme{color:var(--gauloise)}html.sombre .action.calme{color:var(--ciel)}.alerte.vert .pic{background:var(--carte);color:var(--vert)}

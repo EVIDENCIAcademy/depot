@@ -154,6 +154,7 @@
     if (a('rapports')) att.push(api('rapports?select=*&order=created_at.desc&limit=200').then(r => E.rapports = r).catch(() => E.rapports = E.rapports || []));
     if (a('evaluations')) att.push(api('evaluations?select=*&order=created_at.desc&limit=2000').then(r => E.evals = r).catch(() => E.evals = E.evals || []));
     if (a('attestations')) att.push(api('p_attestations?select=id,sid,data').then(r => E.attest = r).catch(() => E.attest = E.attest || []));
+    if (a('prospection')) att.push(api('p_mba?select=data,maj').then(r => { E.mba = r[0] || null; }).catch(() => {}));
     if (a('envois')) att.push(api('ouvertures?select=session,page,created_at&order=id.desc&limit=3000').then(r => E.ouv = r).catch(() => E.ouv = E.ouv || []));
     // (une rubrique secondaire indisponible ne bloque jamais la connexion)
     await Promise.all(att);
@@ -184,6 +185,23 @@
   const DOCS = [['j7', 'E-mail J-7', 'support, feuille de présence, QR'], ['j2', 'Rappel J-2', 'mêmes documents'], ['fp', 'Feuille de présence', 'archive signée'], ['pl', 'Présence en ligne', 'QR et code du jour'], ['ev', 'Évaluations à chaud', 'QR remis aux apprenants'],
     ['rp', 'Rapport de l\'intervenant', 'lien envoyé le dernier jour'], ['sp', 'Support de l\'intervenant', 'version finale'], ['at', 'Attestations', 'remises au partenaire']];
   const ICO = { ok: '✓', part: '…', todo: '!', wait: '○', na: '—' };
+  // v46 (23/12/2026) : rouge seulement si le délai est dépassé ET que rien n'est coché ; chacun n'est alerté que pour sa mission.
+  // Avant la session : 2 jours avant le début. À récupérer : 3 jours après la fin. À transmettre (rapport, attestations, facture) : 7 jours après la fin.
+  const DELAI = { avant: 2, recup: 3, transmis: 7 };
+  const echEtape = (s, k) => ['bc', 'form', 'liste', 'docs', 'logist'].includes(k) ? ajoutJours(s.debut, -DELAI.avant) : ajoutJours(s.fin || s.debut, k === 'pres' ? DELAI.recup : DELAI.transmis);
+  const echDoc = (s, k, ph) => ['j7', 'j2', 'ev'].includes(k) || (k === 'fp' && ph !== 'apres') ? ajoutJours(s.debut, -DELAI.avant) : ajoutJours(s.fin || s.debut, k === 'at' ? DELAI.transmis : DELAI.recup);
+  const DOCS_CPT = ['j7', 'j2', 'fp', 'ev'], ET_CPT = ['bc', 'form', 'liste', 'docs', 'pres', 'factenv'];
+  const MIS_DOCS = { sabrina: DOCS_CPT, rahim: DOCS_CPT, loudmila: ['rp', 'ev'], ouarda: ['j7', 'j2', 'fp', 'pl', 'ev', 'rp', 'sp', 'at'], akila: [], radia: [], imene: [] }, MIS_ET = { sabrina: ET_CPT, rahim: ET_CPT, loudmila: ['pres', 'rapport'], ouarda: ['docs', 'attest'], akila: [], radia: [], imene: [] };
+  const maMissionDoc = k => { const m = MIS_DOCS[E.profil.cle]; return m ? m.includes(k) : k !== 'at'; };
+  const maMissionEt = k => { const m = MIS_ET[E.profil.cle]; return m ? m.includes(k) : k !== 'attest'; };
+  const suiviPar = (s, k) => 'Suivi par ' + (s.esp === 'mba' ? 'Mohamed' : ['rapport'].includes(k) ? 'Loudmila' : ['at', 'attest', 'rp', 'sp', 'logist'].includes(k) || (k === 'ev' || k === 'pres') && !s.pf ? 'Ouarda' : s.pf || 'Ouarda');
+  // « Documents envoyés » : coché par l'équipe, ou réellement parti de l'application
+  const docsPartis = s => { const v = valEtape(s, 'docs').v, x = s.data; return faitEtape('docs', v) ? 'coche' : v !== 'N/A' && (x.j7env || (x.fpenv && x.qrenv)) ? 'auto' : ''; };
+  const etapeOk = (s, k) => faitEtape(k, valEtape(s, k).v) || (k === 'docs' && !!docsPartis(s));
+  // Tâches créées avec la session (« Prendre en charge », « Logistique ») : elles suivent la session, sans la clôturer
+  const tacheLiee = t => { const m = /^(Prendre en charge|Logistique) : /.exec(t.data.titre || ''); return m && t.data.sess ? (m[1] === 'Logistique' ? 'logist' : 'docs') : ''; };
+  const tacheAuto = t => { const k = tacheLiee(t); if (!k || (t.data.st && t.data.st !== 'cours')) return false; const s = sessionDe(t.data.sess); return !!s && etapeOk(s, k); };
+  const echTache = t => { const s = tacheLiee(t) && sessionDe(t.data.sess); if (!s) return t.data.ech || ''; if (exclue(s)) return ''; const e = echEtape(s, 'docs'); return (t.data.ech || '') > e ? t.data.ech : e; };
   const exclue = s => ['Annulée', 'Reportée'].includes(s.data.statut) || /^(DEMO|TEST)/i.test(s.id) || /\bTEST\b/.test(s.data.titre || '') || !s.debut;
   function docs(s) {
     const x = s.data, d = ecart(s.debut), e = ecart(s.fin || s.debut), mba = s.esp === 'mba';
@@ -230,10 +248,19 @@
     else if (x.attest === 'Oui') put('at', 'ok', 'Attestations remises');
     else if (ph === 'apres') put('at', 'todo', 'À préparer et remettre au partenaire');
     else put('at', 'wait', 'Préparées après la session');
+    // v46 : ce qui est coché ou réellement parti est « Fait » ; dans les délais, pas de rouge ; hors de ma mission, pas d'alerte
+    const parti = docsPartis(s), fait = (k, txt) => { if (R[k].st !== 'ok' && R[k].st !== 'na') put(k, 'ok', txt); };
+    if (parti === 'coche' && !mba) { const auto = R.j7.st === 'wait' ? ' · ' + R.j7.txt.replace('Envoi', 'l\'envoi').replace(' prévu', ' reste prévu') : ''; fait('j7', 'Documents envoyés (coché par l\'équipe)' + auto); if (R.j2.st === 'todo') fait('j2', 'Documents déjà envoyés'); fait('ev', 'QR transmis avec les documents'); if (ph !== 'apres') fait('fp', 'Transmise avec les documents'); }
+    if (valEtape(s, 'pres').v === 'Oui') { if (ph === 'apres') fait('fp', 'Présence et évaluations récupérées (coché par l\'équipe)'); fait('ev', 'Présence et évaluations récupérées (coché par l\'équipe)'); }
+    if (valEtape(s, 'rapport').v === 'Oui') fait('rp', 'Rapport transmis au client');
+    for (const [k] of DOCS) { const v = R[k]; if (v.st !== 'todo') continue; v.afaire = maMissionDoc(k); const ech = echDoc(s, k, ph);
+      if (auj() <= ech) { v.st = 'part'; v.lib = 'À faire'; v.txt += ' · dans les délais, jusqu\'au ' + dCourt(ech); }
+      else if (!v.afaire) { v.st = 'wait'; v.lib = suiviPar(s, k); }
+      else v.lib = 'En retard'; }
     const vals = Object.values(R), utiles = vals.filter(v => v.st !== 'na');
-    const p1 = DOCS.find(([k]) => R[k].st === 'todo');
-    return { R, ph, d, e, faits: utiles.filter(v => v.st === 'ok').length, total: utiles.length, todo: vals.filter(v => v.st === 'todo').length,
-      action: p1 ? p1[1] + ' : ' + R[p1[0]].txt.split(' · ').pop() : '' };
+    const p1 = DOCS.find(([k]) => R[k].st === 'todo') || DOCS.find(([k]) => R[k].afaire);
+    return { R, ph, d, e, faits: utiles.filter(v => v.st === 'ok').length, total: utiles.length, todo: vals.filter(v => v.st === 'todo').length, reste: vals.filter(v => v.afaire).length, parti,
+      action: p1 ? p1[1] + ' : ' + R[p1[0]].txt.split(' · ')[0] : '' };
   }
   const cacheDocs = new Map();
   const D = s => { if (!cacheDocs.has(s.id)) cacheDocs.set(s.id, docs(s)); return cacheDocs.get(s.id); };
@@ -259,20 +286,20 @@
     //    qui commencent dans les 7 jours, en cours, ou finies depuis moins de 21 jours
     for (const s of filtrerPf(E.sessions, pf)) {
       if (exclue(s) || s.debut > ajoutJours(aj, 7) || (s.fin || s.debut) < ajoutJours(aj, -21)) continue;
-      const x = D(s), foc = FOCUS[E.profil.cle], todoK = DOCS.filter(([k]) => x.R[k].st === 'todo' && (!foc || foc.includes(k)));
+      const x = D(s), todoK = DOCS.filter(([k]) => x.R[k].st === 'todo');
       if (!todoK.length) continue;
       const libs = todoK.map(([, l]) => l.replace(' de l\'intervenant', ' intervenant').replace(' à chaud', ''));
-      const avant = x.ph === 'avant', rouge = avant ? x.d <= 2 : x.ph === 'pendant' ? false : x.e < -7;
+      const avant = x.ph === 'avant', rouge = true; // v46 : il ne reste ici que les délais dépassés
       A.push({ niv: rouge ? 'rouge' : 'orange', pic: '!', titre: (s.data.client || '') + ' · ' + (libs.length > 1 ? libs.length + ' documents à compléter' : libs[0].toLowerCase().replace(/^./, c => c.toUpperCase())),
         sous: (libs.length > 1 ? libs.join(', ') + ' · ' : x.R[todoK[0][0]].txt + ' · ') + (s.data.titre || s.id),
         quand: x.ph === 'apres' ? 'finie il y a ' + (-x.e) + ' j' : x.ph === 'pendant' ? 'en cours' : jx(x.d), ordre: avant ? x.d : x.ph === 'pendant' ? 0 : 10 - x.e, go: () => ficheSession(s.id) });
     }
     // 2. Conflits d'intervenant
-    for (const [id, y] of conflits()) { const s = E.sessions.find(z => z.id === id); if (!filtrerPf([s], pf).length || id > y.id) continue;
+    if (!['loudmila', 'akila', 'radia', 'imene'].includes(E.profil.cle)) for (const [id, y] of conflits()) { const s = E.sessions.find(z => z.id === id); if (!filtrerPf([s], pf).length || id > y.id) continue;
       A.push({ niv: 'rouge', pic: '⚠', titre: 'Conflit : ' + s.data.formateur, sous: (s.data.client || '') + ' et ' + (y.data.client || '') + ' se chevauchent', quand: jx(ecart(s.debut)), ordre: ecart(s.debut), go: () => ficheSession(s.id) }); }
     // 3. Mes tâches : en retard, pour aujourd'hui, bloquées
-    for (const t of mesTaches()) { const d = t.data; if (['fait', 'confirme'].includes(d.st)) continue;
-      const n = ecart(d.ech);
+    for (const t of mesTaches()) { const d = t.data; if (estFini(t)) continue;
+      const n = ecart(echTache(t));
       if (d.st === 'bloq') A.push({ niv: 'orange', pic: '⏸', titre: 'Tâche bloquée : ' + (d.titre || ''), sous: d.bloqMsg || 'Bloquée', quand: n === null ? '' : jx(n), ordre: 5, go: () => aller('taches') });
       else if (n !== null && n <= 0) A.push({ niv: n < 0 ? 'rouge' : 'orange', pic: '✓', titre: (n < 0 ? 'Tâche en retard : ' : 'Tâche pour aujourd\'hui : ') + (d.titre || ''), sous: 'Confiée par ' + nomDe(d.parM || 'direction'), quand: n < 0 ? 'retard ' + (-n) + ' j' : 'aujourd\'hui', ordre: n, go: () => aller('taches') });
     }
@@ -284,7 +311,9 @@
     for (const t of mesTaches()) if (t.data.cree && t.data.parM !== me) N.push({ nid: 'tache:' + t.id, le: t.data.cree, pic: '✓', titre: 'Nouvelle tâche confiée par ' + nomDe(t.data.parM || 'direction'), sous: t.data.titre || '', go: () => aller('taches'),
       reagir: !t.data.recu && !E.retours.some(r => r.cible === t.id && r.type === 'tache_recu') && !estFini(t) ? ['👍 Bien reçue', async () => { await envoyerRetour('tache_recu', t.id, ''); }] : null });
     if (E.lt) for (const t of E.taches) if (t.data.parM === me && t.pour !== me && ['fait', 'bloq'].includes(t.data.st)) { const e = (t.data.ev || []).filter(x => x.t === t.data.st).pop(); if (e) N.push({ nid: 'tconf:' + t.id + ':' + t.data.st, le: e.le, pic: t.data.st === 'fait' ? '✓' : '⏸', titre: nomDe(t.pour) + (t.data.st === 'fait' ? ' a achevé une tâche que vous avez confiée' : ' signale un blocage'), sous: [t.data.titre, e.msg].filter(Boolean).join(' · '), go: () => { E.tq.cote = 'conf'; E.tq.stMoi = 'toutes'; aller('taches'); } }); }
-    for (const r of E.retours) if (r.traite) N.push({ nid: 'ret:' + r.id, le: r.traite, pic: /refus/i.test(r.resultat || '') ? '✕' : '⟳', titre: /refus/i.test(r.resultat || '') ? 'Votre mise à jour n\'a pas été intégrée' : 'Votre mise à jour est intégrée dans l\'application',
+    // v46 : une mise à jour bien intégrée ne dérange plus personne, seul un refus est signalé
+    { const x = mbaEtat(me); if (x && x.st === 'ok') N.push({ nid: 'mbafait:' + x.D, le: x.le, pic: '✓', titre: 'Fait : tous vos prospects primaires ont été contactés', sous: 'Bravo, votre portefeuille est à jour au relevé Fenekio du ' + dateFr(x.le, true) + '.', go: () => aller('prospection') }); }
+    for (const r of E.retours) if (r.traite && /refus/i.test(r.resultat || '')) N.push({ nid: 'ret:' + r.id, le: r.traite, pic: /refus/i.test(r.resultat || '') ? '✕' : '⟳', titre: /refus/i.test(r.resultat || '') ? 'Votre mise à jour n\'a pas été intégrée' : 'Votre mise à jour est intégrée dans l\'application',
       sous: (r.type === 'champ' && lireJ(r.texte).at ? 'Attestations' : LIB_RET[r.type] || r.type) + (['logi', 'tnouv', 'tmod'].includes(r.type) ? (j => j.titre ? ' · ' + j.titre : '')(lireJ(r.texte)) : ['etape', 'renvoi', 'doc', 'champ'].includes(r.type) ? (x => x && x.data ? ' · ' + (x.data.client || '') + ' · ' + (x.data.titre || '') : '')(sessionDe(r.cible)) : r.texte ? ' · ' + r.texte : '') + (r.resultat ? ' · ' + r.resultat : ''), go: () => r.type.startsWith('tache_') || r.type === 'tnouv' || r.type === 'tmod' ? aller('taches') : r.type === 'logi' ? aller('logistique') : ficheSession(r.cible) });
     for (const m of E.msgs) if (!estMoi(m.de)) { const s = m.sess && sessionDe(m.sess), tag = (m.tags || []).some(estMoi), g = m.conv && groupeDe(m.conv);
       N.push({ nid: 'msg:' + m.id, le: m.cree, pic: tag ? '🏷' : '💬', titre: tag ? nomComplet(m.de) + ' vous a tagué' + (g ? ' dans « ' + g.nom + ' »' : m.a === 'tous' ? ' dans un message à l\'équipe' : '') : 'Message de ' + nomComplet(m.de) + (g ? ' dans « ' + g.nom + ' »' : m.a === 'tous' ? ' à l\'équipe' : estMoi(m.a) ? ' (privé)' : ' à ' + nomComplet(m.a)), sous: (s ? (s.data.client || '') + ' · ' : '') + apercu(m.texte).slice(0, 140),
@@ -297,8 +326,32 @@
     for (const n of L) n.lu = E.lus.has(n.nid) || String(n.le) <= cut;
     return toutes ? L : L.filter(n => !n.lu);
   }
-  // Alertes de documents selon le poste (Loudmila : rapports et évaluations ; les autres : tout)
-  const FOCUS = { loudmila: ['rp', 'ev'] };
+  // v46 : prospects primaires d'un conseiller MBA, d'après le relevé Fenekio du matin
+  function mbaEtat(k) {
+    const D = E.mba && E.mba.data, x = D && D.conseillers && D.conseillers[k]; if (!x || !MBA_CONS.includes(k)) return null;
+    const rc = x.recus || {}, rl = x.relances || {}, tot = +((x.portefeuille || {}).total) || 0, le = D.genere || E.mba.maj, b = { D: D.D || '', le, n: +rc.en_attente || 0, tard: +rc.en_attente_48h || 0, rappels: +rl.en_retard || 0 };
+    return { ...b, st: !tot && !x.actifs_total ? 'vide' : b.tard ? 'retard' : b.n ? 'delai' : tot ? 'ok' : 'vide' };
+  }
+  const mbaPhrase = x => x.st === 'ok' ? ['vert', '✓', 'Fait : tous les prospects primaires ont été contactés', x.rappels ? 'Il reste ' + x.rappels + ' rappel(s) à honorer dans Fenekio.' : 'Aucun rappel en attente. Bravo, le portefeuille est à jour.']
+    : x.st === 'delai' ? ['bleu', '○', x.n + ' nouveau(x) prospect(s) à appeler, dans les délais', 'Reçus depuis moins de 48 heures.']
+    : x.st === 'retard' ? ['rouge', '!', x.tard + ' prospect(s) primaire(s) pas encore contacté(s) après 48 heures', 'Dès que tous sont appelés et notés dans Fenekio, cette ligne passe au vert au relevé du matin suivant.'] : null;
+  // v46 : la mission de chacun, au nom d'EVIDENCIA (« Learn Today, Lead Tomorrow »)
+  const MISSION = {
+    sabrina: ['Vous êtes la voix d\'EVIDENCIA auprès de vos partenaires.', 'Bon de commande, intervenant confirmé, documents envoyés deux jours avant : la session part sur de bonnes bases.'],
+    rahim: ['Vous êtes la voix d\'EVIDENCIA auprès de vos partenaires.', 'Bon de commande, intervenant confirmé, documents envoyés deux jours avant : la session part sur de bonnes bases.'],
+    ouarda: ['Vous veillez à ce que chaque apprenant et chaque intervenant soit bien accueilli.', 'La logistique avant la session, les documents à récupérer ensuite, puis les attestations : la reconnaissance du travail accompli.'],
+    loudmila: ['Vous transformez chaque session en preuve de qualité.', 'Les évaluations et les rapports montrent à nos partenaires ce que leurs équipes ont appris.'],
+    lynda: ['Vous gardez la vue d\'ensemble de la Formation continue.', 'Un coup d\'œil aux sessions du jour et un appui à l\'équipe quand un délai approche.'],
+    mohamed: ['Vous ouvrez la porte du MBA à de futurs dirigeants.', 'Chaque prospect rappelé à temps est une carrière qui peut avancer.'], akila: ['Vous ouvrez la porte du MBA à de futurs dirigeants.', 'Chaque prospect rappelé à temps est une carrière qui peut avancer.'], radia: ['Vous ouvrez la porte du MBA à de futurs dirigeants.', 'Chaque prospect rappelé à temps est une carrière qui peut avancer.'],
+    imene: ['Vous faites connaître EVIDENCIA et le MBA Corporate.', 'Ce que vous publiez donne envie d\'apprendre et de nous rejoindre.'], amine: ['Vous faites le lien entre le MBA Corporate et la Formation continue.', 'Un appui à chaque équipe, au bon moment.'],
+    direction: ['Vous donnez le cap de l\'école.', 'Ici, seulement ce qui mérite votre attention.'], fethi: ['Vous portez l\'exigence pédagogique de l\'école.', 'Ici, seulement ce qui mérite votre attention.'] };
+  function blocMission() {
+    const m = MISSION[E.profil.cle]; if (!m) return null;
+    const n = alertes().filter(x => x.niv === 'rouge').length, x = SC() !== 'fc' && mbaEtat(E.profil.cle), p = x && mbaPhrase(x);
+    return h('div', { class: 'mission' }, h('div', { class: 'mi-t' }, h('b', {}, m[0]), h('span', {}, m[1]), h('i', {}, 'EVIDENCIA · Learn Today, Lead Tomorrow')),
+      h('div', { class: 'mi-e' }, h('button', { type: 'button', class: 'etat ' + (n ? 'rouge' : 'vert'), onclick: () => aller('journee') }, n ? n + ' à traiter maintenant' : '✓ Tout est dans les délais'),
+        p ? h('button', { type: 'button', class: 'etat ' + p[0], onclick: () => aller('prospection') }, p[1] + ' ' + p[2]) : null));
+  }
   const LIB_RET = { tache_cours: 'Tâche commencée', tache_fait: 'Tâche achevée', tache_bloq: 'Tâche bloquée', tache_note: 'Note sur une tâche', tache_recu: 'Tâche bien reçue', remarque: 'Remarque de session', champ: 'Modification de la fiche session', nouvelle: 'Session créée', interv: 'Intervenant ajouté', corrige: 'Coordonnées corrigées', etape: 'Action de session cochée', doc: 'Document marqué envoyé ou reçu', renvoi: 'Renvoi à l\'intervenant', logi: 'Fiche logistique', tnouv: 'Tâche confiée', tmod: 'Tâche modifiée' };
 
   // ---------- Écrans et navigation ----------
@@ -374,9 +427,9 @@
     const nb = $('nb-notif'); nb.textContent = nv + rouges; nb.className = 'compteur' + (nv + rouges ? ' rouge' : '');
     $('nb-notif-m').textContent = nv + rouges; $('nb-notif-m').hidden = !(nv + rouges);
     document.title = (nv + rouges ? '(' + (nv + rouges) + ') ' : '') + 'Application EVIDENCIA';
-    const ouv = mesTaches().filter(t => !['fait', 'confirme'].includes(t.data.st)), retard = ouv.some(t => ecart(t.data.ech) < 0);
+    const ouv = mesTaches().filter(t => !estFini(t)), retard = ouv.some(t => etatTache(t)[0] === 'retard');
     const docTodo = filtrerPf(E.sessions, monPf() ? 'moi' : 'tous').filter(x => !exclue(x) && x.debut <= ajoutJours(auj(), 14) && (x.fin || x.debut) >= ajoutJours(auj(), -7) && D(x).todo).length;
-    const cpt = { journee: [al.length, rouges ? 'rouge' : ''], taches: [ouv.length, retard ? 'rouge' : ''], documents: [docTodo, docTodo ? 'rouge' : ''], planning: [conflits().size, 'rouge'], monplanning: [mesSessions().filter(s => (s.fin || s.debut) >= auj() && s.debut <= ajoutJours(auj(), 7) && D(s).todo).length, 'orange'],
+    const cpt = { journee: [al.length, rouges ? 'rouge' : ''], taches: [ouv.length, retard ? 'rouge' : ''], documents: [docTodo, docTodo ? 'rouge' : ''], planning: [conflits().size, 'rouge'], monplanning: [mesSessions().filter(s => (s.fin || s.debut) >= auj() && s.debut <= ajoutJours(auj(), 7) && D(s).todo).length, 'rouge'],
       rapports: [nvx.filter(n => n.nid.startsWith('rap:')).length, 'orange'], evaluations: [nvx.filter(n => n.nid.startsWith('ev:')).length, 'orange'],
       messages: [nvx.filter(n => n.nid.startsWith('msg:')).length, 'rouge'] };
     const menu = vider($('menu'));
@@ -422,9 +475,10 @@
   function vAccueil(c) {
     const e = SC() === 'mba' ? 'mba' : 'fc', V = VOLS[e], L = volListe(e), aj = auj(), A = E.sessions.filter(s => !exclue(s) && s.esp === e && (s.fin || s.debut) >= aj).sort((x, y) => x.debut.localeCompare(y.debut)), sem = A.filter(s => s.debut <= ajoutJours(aj, 7)), N = nouveautes();
     const pl = (n, un, des) => n ? n + ' ' + (n > 1 ? des : un) : '';
-    const nb = { sessions: pl(sem.length, 'dans les 7 jours', 'dans les 7 jours'), planning: pl(conflits().size, 'session en conflit', 'sessions en conflit'), documents: pl(E.volDoc, 'à compléter', 'à compléter'), rapports: pl(N.filter(n => n.nid.startsWith('rap:')).length, 'nouveau', 'nouveaux'), evaluations: pl(N.filter(n => n.nid.startsWith('ev:')).length, 'nouvelle', 'nouvelles') };
+    const nb = { sessions: pl(sem.length, 'dans les 7 jours', 'dans les 7 jours'), planning: pl(conflits().size, 'session en conflit', 'sessions en conflit'), documents: pl(E.volDoc, 'en retard', 'en retard'), rapports: pl(N.filter(n => n.nid.startsWith('rap:')).length, 'nouveau', 'nouveaux'), evaluations: pl(N.filter(n => n.nid.startsWith('ev:')).length, 'nouvelle', 'nouvelles') };
     const tu = (ico, lib, sous, n, go, chaud, v) => h('button', { type: 'button', class: 'vtu' + (chaud ? ' chaud' : ''), 'data-tuile': v, onclick: go }, h('span', { class: 'vtu-i' }, volIco(ico, 28)), h('b', {}, lib), h('small', {}, sous || ''), n ? h('em', {}, n) : null);
     entete(c, V.nom, JOURS_L[new Date().getDay()] + ' ' + dateFr(aj, true).replace(/^\S+ /, ''), 'Accueil');
+    ajout(c, blocMission());
     if (deux()) { const o = e === 'mba' ? 'fc' : 'mba'; ajout(c, h('button', { type: 'button', class: 'vbasc', onclick: () => ouvrirVolet(o) }, volIco(VOLS[o].ico, 18), 'Passer à ' + (o === 'fc' ? 'la Formation continue' : 'MBA Corporate'))); }
     ajout(c, h('div', { class: 'veq' }, V.eq.map(k => h('button', { type: 'button', class: 'veq-p', disabled: estMoi(k), title: estMoi(k) ? 'Vous' : 'Écrire à ' + nomComplet(k), onclick: () => { E.wa = { ...(E.wa || {}), k: 'p:' + k, q: '', mode: '' }; aller('messages'); } }, avatar(k), h('span', {}, nomDe(k))))));
     ajout(c, h('div', { class: 'vtus' }, L.main.map(v => tu(VOL_V[v][1], VOL_V[v][0], v === 'sessions' && e === 'mba' ? 'Les sessions du MBA Corporate' : VOL_V[v][2], nb[v], () => aller(v), v === 'planning', v)), tu('evenements', 'Nouveautés', 'Tâches, rapports, avis et messages reçus', pl(N.length, 'non lue', 'non lues'), ouvrirNotifications, true, 'nouveautes')));
@@ -454,21 +508,22 @@
   function puce(x) {
     if (exclue(x)) return h('span', { class: 'etat gris' }, x.data.statut || '—');
     const r = D(x), n = x.debut > auj() ? jx(ecart(x.debut)) : enCours(x) ? 'en cours' : '';
-    if (r.todo) return h('span', { class: 'etat ' + (r.d !== null && r.d <= 2 || r.e < -7 ? 'rouge' : 'orange') }, h('i'), 'À faire · ' + r.todo, n ? h('small', {}, ' ' + n) : null);
+    if (r.todo) return h('span', { class: 'etat rouge' }, h('i'), 'En retard · ' + r.todo, n ? h('small', {}, ' ' + n) : null);
     if (r.faits === r.total && r.total) return h('span', { class: 'etat vert' }, '✓ OK', n ? h('small', {}, ' ' + n) : null);
-    return h('span', { class: 'etat bleu' }, h('i'), r.faits + '/' + r.total, n ? h('small', {}, ' ' + n) : null);
+    if (r.parti && r.ph === 'avant') return h('span', { class: 'etat vert' }, '✓ Documents envoyés', n ? h('small', {}, ' ' + n) : null);
+    return h('span', { class: 'etat bleu' }, h('i'), 'Dans les délais', n ? h('small', {}, ' ' + n) : null);
   }
   function ligneSession(s) {
     const d = s.data, r = D(s), n = ecart(s.debut), pct = r.total ? Math.round(r.faits / r.total * 100) : 0, ex = exclue(s);
     const quand = enCours(s) ? 'En cours' : n > 0 ? (n === 1 ? 'Demain' : 'Dans ' + n + ' j') : n === 0 ? 'Aujourd\'hui' : 'Finie ' + (s.fin && s.fin !== s.debut ? 'le ' + dCourt(s.fin) : '');
-    const manq = r.total - r.faits, rouge = r.todo && (n !== null && n <= 3 && n >= -1 || r.e < -7);
+    const manq = r.total - r.faits; // v46
     return h('div', { class: 'ls', style: { borderLeftColor: coulSession(s) }, onclick: () => ficheSession(s.id) },
       h('div', { class: 'dt' }, dateFr(s.debut), h('small', {}, quand)),
       h('div', { class: 'ti' },
         h('div', { class: 'cl' }, logo(d.client), h('b', {}, d.client || '—'), h('span', { class: 'pt-pf', style: { background: coulSession(s) }, title: s.esp === 'mba' ? 'MBA Corporate' : s.pf ? 'Portefeuille ' + s.pf : 'Hors portefeuille' })),
         h('div', { class: 'titre-s' }, d.titre || d.ref || s.id),
         h('div', { class: 'sous-t' }, [d.formateur, d.lieu ? String(d.lieu).split(/[;\n]/)[0] : ''].filter(Boolean).join(' · '))),
-      h('div', { class: 'et' }, ex ? h('span', { class: 'etat gris' }, d.statut || '—') : manq ? h('span', { class: 'etat ' + (rouge ? 'rouge' : 'bleu') }, manq + ' manquant' + (manq > 1 ? 's' : '')) : h('span', { class: 'etat vert' }, '✓ Complet')),
+      h('div', { class: 'et' }, ex ? h('span', { class: 'etat gris' }, d.statut || '—') : r.todo ? h('span', { class: 'etat rouge' }, r.todo + ' en retard') : manq && r.parti && r.ph === 'avant' ? h('span', { class: 'etat vert' }, '✓ Documents envoyés') : manq ? h('span', { class: 'etat bleu' }, 'Dans les délais') : h('span', { class: 'etat vert' }, '✓ Complet')),
       h('div', { class: 'prog' }, ex ? null : [h('div', { class: 'barre-p' }, h('span', { style: { width: pct + '%' } })), h('small', {}, pct + ' %')]));
   }
   const tableSessions = L => L.length ? h('div', { class: 'tab-sessions' }, L.map(ligneSession)) : h('p', { class: 'vide' }, 'Aucune session.');
@@ -487,25 +542,25 @@
     const base = E.sessions.filter(s => !exclue(s));
     const L = filtrerPf(base, pf), ajd = L.filter(enCours), sem = L.filter(s => s.debut > aj && s.debut <= ajoutJours(aj, 7));
     const al = alertes(), rouges = al.filter(x => x.niv === 'rouge');
-    const ouv = mesTaches().filter(t => !['fait', 'confirme'].includes(t.data.st));
+    const ouv = mesTaches().filter(t => !estFini(t));
     const docTodo = L.filter(x => x.debut <= ajoutJours(aj, 14) && (x.fin || x.debut) >= ajoutJours(aj, -7) && D(x).todo).length;
     entete(c, (h0 < 18 ? 'Bonjour ' : 'Bonsoir ') + p.nom.split(' ')[0], 'ⓘ ' + JOURS_L[new Date().getDay()] + ' ' + dateFr(aj, true).replace(/^\S+ /, '') + ' · suivi des sessions de la formation continue depuis le 1er novembre et à venir · cliquez sur une ligne pour ouvrir la fiche.', 'Ma journée');
-    ajout(c, pucesPf(pf, base, v => { E.filtres.pfj = v; aller('journee', true); }));
+    ajout(c, blocMission(), pucesPf(pf, base, v => { E.filtres.pfj = v; aller('journee', true); }));
     ajout(c, h('div', { class: 'kpis' },
-      kpi(rouges.length, 'urgentes ou en retard', () => document.querySelector('.alertes') && document.querySelector('.alertes').scrollIntoView({ behavior: 'smooth' }), rouges.length ? 'urgent' : 'ok'),
+      kpi(rouges.length, 'à traiter maintenant', () => document.querySelector('.alertes') && document.querySelector('.alertes').scrollIntoView({ behavior: 'smooth' }), rouges.length ? 'urgent' : 'ok'),
       kpi(ajd.length, 'session(s) en cours aujourd\'hui', 'sessions'),
       kpi(sem.length, 'session(s) dans les 7 jours', 'sessions'),
-      visible('documents') ? kpi(docTodo, 'documents ou envois à faire (15 jours)', 'documents', docTodo ? 'urgent' : 'ok') : null,
-      a('taches') ? kpi(ouv.length, 'tâche(s) à traiter', 'taches', ouv.some(t => ecart(t.data.ech) < 0) ? 'urgent' : '') : null));
+      visible('documents') ? kpi(docTodo, 'session(s) avec un document en retard', 'documents', docTodo ? 'urgent' : 'ok') : null,
+      a('taches') ? kpi(ouv.length, 'tâche(s) à traiter', 'taches', ouv.some(t => etatTache(t)[0] === 'retard') ? 'urgent' : '') : null));
     const zA = h('div', {});
     const voir = (n) => { vider(zA).append(...al.slice(0, n).map(ligneAlerte)); if (al.length > n) zA.append(h('button', { class: 'btn btn-petit', onclick: () => voir(al.length) }, 'Voir les ' + al.length + ' alertes')); };
     ajout(c, h('div', { class: 'alertes' + (rouges.length ? ' rouges' : '') }, h('div', { class: 'bloc-titre' }, h('h3', {}, '🔔 À traiter maintenant', h('span', { class: 'nb' }, al.length))),
-      al.length ? zA : h('p', { class: 'vide-ok' }, '✓ Rien d\'urgent sur votre périmètre. Bonne journée !')));
+      al.length ? zA : h('p', { class: 'vide-ok' }, '✓ Tout est dans les délais. Merci pour votre suivi, et belle journée !')));
     if (al.length) voir(6);
     ajout(c, h('div', { class: 'bloc' }, h('div', { class: 'bloc-titre' }, h('h3', {}, 'Aujourd\'hui', h('span', { class: 'nb' }, ajd.length))), ajd.length ? tableSessions(ajd) : h('p', { class: 'vide' }, 'Aucune session aujourd\'hui.')));
     ajout(c, h('div', { class: 'bloc' }, h('div', { class: 'bloc-titre' }, h('h3', {}, 'Les 7 prochains jours', h('span', { class: 'nb' }, sem.length))), sem.length ? tableSessions(sem) : h('p', { class: 'vide' }, 'Aucune session prévue dans les 7 prochains jours.')));
     if (a('taches')) ajout(c, h('div', { class: 'bloc' }, h('div', { class: 'bloc-titre' }, h('h3', {}, 'Mes tâches à traiter', h('span', { class: 'nb' }, ouv.length)), h('button', { class: 'btn btn-petit', onclick: () => aller('taches') }, 'Toutes mes tâches →')),
-      ouv.length ? h('div', { class: 'liste' }, trierTaches(ouv).slice(0, 5).map(t => carteTache(t))) : h('p', { class: 'vide-ok' }, '✓ Aucune tâche en attente.')));
+      ouv.length ? h('div', { class: 'liste' }, trierTaches(ouv).slice(0, 5).map(t => carteTache(t))) : h('p', { class: 'vide-ok' }, '✓ Toutes vos tâches sont faites. Merci !')));
   }
   const ligneAlerte = x => h('div', { class: 'alerte ' + x.niv, onclick: x.go }, h('span', { class: 'pic' }, x.pic), h('div', { class: 'txt' }, h('b', {}, x.titre), h('small', {}, x.sous)), h('span', { class: 'quand' }, x.quand));
 
@@ -534,10 +589,10 @@
     bandeauPartenaires(c, L0, nom => { f.q = nom; f.per = 'toutes'; aller('sessions', !E.pile.length); });
     // Sessions prioritaires de la semaine
     const prio = L0.filter(s => !exclue(s) && s.debut <= sam && (s.fin || s.debut) >= aj);
-    const urg = prio.filter(s => D(s).todo && ecart(s.debut) <= 3).length;
+    const urg = prio.filter(s => D(s).todo).length;
     ajout(c, h('div', { class: 'bloc' }, h('div', { class: 'bloc-titre' }, h('h2', {}, '🎯 Sessions prioritaires')),
-      h('p', { class: 'chapo' }, 'Ce qu\'il reste à préparer, session par session. Cliquez sur une ligne pour ouvrir la fiche. Rouge : début dans 3 jours ou moins avec des éléments manquants.'),
-      h('h3', {}, 'Cette semaine ', h('small', { class: 'gris' }, 'du ' + dCourt(dim) + ' au ' + dCourt(sam) + ' · ' + prio.length + ' session(s)'), urg ? h('small', { class: 'rouge-t' }, ' · ' + urg + ' urgente(s)') : null),
+      h('p', { class: 'chapo' }, 'Ce qu\'il reste à préparer, session par session. Cliquez sur une ligne pour ouvrir la fiche. Rouge : le délai est dépassé et ce n\'est pas coché. Tout le reste est dans les délais.'),
+      h('h3', {}, 'Cette semaine ', h('small', { class: 'gris' }, 'du ' + dCourt(dim) + ' au ' + dCourt(sam) + ' · ' + prio.length + ' session(s)'), urg ? h('small', { class: 'rouge-t' }, ' · ' + urg + ' en retard') : null),
       prio.length ? tableSessions(prio) : h('p', { class: 'vide' }, 'Aucune session cette semaine.')));
     const q = h('input', { type: 'search', placeholder: 'Rechercher : partenaire, intitulé, intervenant, référence…', value: f.q });
     const per = h('select', {}, [['avenir', 'En cours et à venir'], ['passees', 'Passées (depuis le 1er novembre)'], ['toutes', 'Toutes']].map(([v, l]) => h('option', { value: v, selected: f.per === v }, l)));
@@ -566,7 +621,7 @@
   const AVANT = [['bc', 'BC reçu'], ['form', 'Formateur confirmé'], ['liste', 'Liste apprenants'], ['docs', 'Documents envoyés']];
   const APRES = [['pres', 'Présence & évaluations'], ['rapport', 'Rapport transmis'], ['attest', 'Attestations envoyées'], ['factenv', 'Facture envoyée']];
   const MODES_DOCS = ['Mail', 'Physique', 'Mail + physique', 'FedEx', 'Remis sur place'];
-  /* tri de « Mon planning » seulement */ const ETAPES_POSTE = { loudmila: ['pres', 'rapport', 'attest'] };
+  /* tri de « Mon planning » seulement */ const ETAPES_POSTE = { loudmila: ['pres', 'rapport'] };
   const lireJ = t => { try { return JSON.parse(t || '{}') || {}; } catch (e) { return {}; } };
   const reflete = r => E.direct && +r.id <= +((E.sync && E.sync.details && E.sync.details.reflet) || 0); // v41
   function valEtape(s, k) {
@@ -575,29 +630,30 @@
   }
   const faitEtape = (k, v) => k === 'docs' ? !!v && v !== 'N/A' : v === 'Oui';
   const etapesSession = s => D(s).ph === 'avant' ? AVANT : [...AVANT, ...APRES];
-  const etapesManquantes = s => exclue(s) ? 0 : etapesSession(s).filter(([k]) => { const v = valEtape(s, k).v; return v !== 'N/A' && !faitEtape(k, v); }).length;
+  const etapesManquantes = s => exclue(s) ? 0 : etapesSession(s).filter(([k]) => valEtape(s, k).v !== 'N/A' && !etapeOk(s, k)).length;
+  const etapesTard = s => exclue(s) ? 0 : etapesSession(s).filter(([k]) => valEtape(s, k).v !== 'N/A' && !etapeOk(s, k) && maMissionEt(k) && auj() > echEtape(s, k)).length;
   function blocEtapes(s) {
     if (exclue(s)) return null;
-    const peut = dansPerim(s), lim = null, r = D(s), L = etapesSession(s), manq = etapesManquantes(s);
+    const peut = dansPerim(s), lim = null, r = D(s), L = etapesSession(s), manq = etapesManquantes(s), tard = etapesTard(s);
     const ligne = ([k, l]) => {
-      const { v, attente } = valEtape(s, k), na = v === 'N/A', ok = faitEtape(k, v), autorise = peut && (!lim || lim.includes(k));
+      const { v, attente } = valEtape(s, k), na = v === 'N/A', coche = faitEtape(k, v), ok = etapeOk(s, k), ech = echEtape(s, k), passe = auj() > ech, mien = maMissionEt(k), autorise = peut && (!lim || lim.includes(k));
       const poser = async (val, b) => {
         if (b) b.disabled = true;
         try { await envoyerRetour('etape', s.id, JSON.stringify({ k, v: val })); toast('C\'est noté : « ' + l + ' » ' + (val === '' ? 'remis à faire' : val === 'N/A' ? 'non applicable' : 'fait') + '. ' + txtFait()); ficheSession(s.id); lateral(); }
         catch (e) { toast('Échec : ' + e.message); if (b) b.disabled = false; }
       };
-      const acts = !autorise ? null : ok || na
+      const acts = !autorise ? null : coche || na
         ? h('button', { class: 'btn btn-petit', onclick: e => { const b = e.currentTarget; if (b.dataset.ok) return poser('', b); b.dataset.ok = '1'; b.textContent = 'Confirmer l\'annulation'; } }, 'Annuler')
         : [...(k === 'docs' ? MODES_DOCS.map(m => h('button', { class: 'btn btn-petit', onclick: e => poser(m, e.currentTarget) }, m)) : [h('button', { class: 'btn btn-petit btn-plein', onclick: e => poser('Oui', e.currentTarget) }, '✓ Fait')]),
           h('button', { class: 'btn btn-petit btn-lien', onclick: e => poser('N/A', e.currentTarget) }, 'Non applicable')];
-      const col = na ? 'gris' : ok ? 'vert' : r.ph === 'avant' && r.d > 7 ? 'bleu' : 'rouge';
+      const col = na ? 'gris' : ok ? 'vert' : !passe ? 'bleu' : mien ? 'rouge' : 'gris';
       return h('div', { class: 'etape ' + col },
-        h('span', { class: 'etat ' + col }, na ? 'Non applicable' : ok ? 'Fait' + (k === 'docs' ? ' · ' + v : '') : 'À faire'),
-        h('b', {}, l), attente ? h('small', { class: 'att' }, txtAtt()) : null, h('span', { class: 'acts' }, acts));
+        h('span', { class: 'etat ' + col }, na ? 'Non applicable' : ok ? '✓ Fait' + (k === 'docs' ? ' · ' + (coche ? v : 'envoi de l\'application') : '') : passe && !mien ? suiviPar(s, k) : passe ? 'En retard' : 'À faire'),
+        h('b', {}, l), ok || na ? null : h('small', { class: 'delai' }, (passe ? 'délai dépassé, prévu le ' : 'dans les délais, jusqu\'au ') + dateFr(ech, true)), attente ? h('small', { class: 'att' }, txtAtt()) : null, h('span', { class: 'acts' }, acts));
     };
     const sec = (t, X) => X.length ? [h('div', { class: 'sec-et' }, t), X.map(ligne)] : null;
     return h('div', { class: 'bloc-etapes' },
-      h('h3', {}, '✔ Actions de la session', h('span', { class: 'nb' + (manq ? ' rouge' : '') }, manq ? manq + ' action(s) restante(s)' : 'tout est fait')),
+      h('h3', {}, '✔ Actions de la session', h('span', { class: 'nb' + (tard ? ' rouge' : '') }, tard ? tard + ' en retard' : manq ? manq + ' à venir, dans les délais' : '✓ tout est fait')),
       sec('Avant la formation', L.filter(x => AVANT.includes(x))), sec('Après la formation', L.filter(x => APRES.includes(x))),
       r.ph === 'avant' ? h('p', { class: 'chapo' }, 'Les actions « Après la formation » seront contrôlées à partir du ' + dateFr(s.debut, true) + '.') : null,
       !peut ? h('p', { class: 'chapo' }, 'Session de l\'autre espace : consultation seulement.') : lim ? h('p', { class: 'chapo' }, 'Votre poste vous permet de cocher : ' + [...AVANT, ...APRES].filter(([k]) => lim.includes(k)).map(x => x[1]).join(', ') + '.') : null);
@@ -833,7 +889,7 @@
             !att && renvoiBloque(s, k) ? h('small', { class: 'att' }, '⚠ Renvoi bloqué par le contrôle qualité : ' + renvoiBloque(s, k).bloque) : null,
             dernierRenvoi(s, k) ? h('small', {}, '↻ Dernier renvoi le ' + dateFr(dernierRenvoi(s, k).le, true) + (dernierRenvoi(s, k).par ? ' (demandé par ' + dernierRenvoi(s, k).par + ')' : '')) : null,
             GENRE[k] ? listeFichiers(s, k) : null),
-          h('span', { class: 'etat ' + { ok: 'vert', todo: 'rouge', part: 'bleu', wait: 'gris' }[r.R[k].st] }, { ok: 'Fait', todo: 'À faire', part: 'En cours', wait: 'Prévu' }[r.R[k].st]),
+          h('span', { class: 'etat ' + { ok: 'vert', todo: 'rouge', part: 'bleu', wait: 'gris' }[r.R[k].st] }, r.R[k].lib || { ok: '✓ Fait', todo: 'En retard', part: 'En cours', wait: 'Prévu' }[r.R[k].st]),
           h('span', { class: 'acts-doc' }, k === 'at' ? null : boutonMarquer(s, k),
             (DOC_MARQ[k] || []).some(x => peutMarquer(s, x)) ? h('button', { class: 'btn btn-petit', title: 'Choisir une autre date ou corriger une date', onclick: () => { if (ed) { ed.remove(); ed = null; } else ligne.append(ed = editeurDates(s, k)); } }, '📅 Dates') : null,
             boutonDeposer(s, k),
@@ -884,19 +940,19 @@
     const T = {
       sem: ['Cette semaine', base.filter(s => s.debut <= sam && (s.fin || s.debut) >= dim), 'du ' + dateFr(dim) + ' au ' + dateFr(sam, true)],
       proch: ['Semaine prochaine', base.filter(s => s.debut >= dim2 && s.debut <= sam2), 'du ' + dateFr(dim2) + ' au ' + dateFr(sam2, true)],
-      fin: ['Terminées · à récupérer', base.filter(s => (s.fin || s.debut) < aj && s.debut >= '2026-11-01' && D(s).todo).reverse(), 'sessions finies dont un document manque'],
+      fin: ['Terminées · à récupérer', base.filter(s => (s.fin || s.debut) < aj && s.debut >= '2026-11-01' && D(s).reste).reverse(), 'sessions finies dont un document manque'],
       j30: ['30 prochains jours', base.filter(s => s.debut > aj && s.debut <= ajoutJours(aj, 30)), 'du ' + dateFr(ajoutJours(aj, 1)) + ' au ' + dateFr(ajoutJours(aj, 30), true)]
     };
     const tous = [...new Set(Object.values(T).flatMap(x => x[1]))];
-    const enCoursS = T.sem[1], aFaire = tous.filter(s => D(s).todo);
+    const enCoursS = T.sem[1], aFaire = tous.filter(s => D(s).reste);
     entete(c, 'Suivi des documents', 'Vos sessions en un coup d\'œil : ce qui est parti aux intervenants, ce qui reste à recevoir et la prochaine action. Cliquez sur une ligne pour ouvrir la fiche.');
     ajout(c, pucesPf(E.filtres.pf, E.sessions.filter(s => !exclue(s) && s.esp === 'fc' && (s.fin || s.debut) >= ajoutJours(aj, -30)), v => { E.filtres.pf = v; aller('documents', !E.pile.length); }));
     ajout(c, h('div', { class: 'kpis' }, kpi(enCoursS.length, 'sessions cette semaine', () => { o.tab = 'sem'; aller('documents', !E.pile.length); }),
       kpi(T.proch[1].length, 'semaine prochaine', () => { o.tab = 'proch'; aller('documents', !E.pile.length); }),
-      (n => kpi(n, 'envois aux intervenants à faire', () => { o.todo = true; aller('documents', !E.pile.length); }, n ? 'urgent' : 'ok'))(tous.filter(s => s.debut >= aj && D(s).R.j7.st === 'todo').length),
-      kpi(T.fin[1].length, 'dossiers à compléter (sessions finies)', () => { o.tab = 'fin'; aller('documents', !E.pile.length); }, T.fin[1].length ? 'urgent' : 'ok')));
+      (n => kpi(n, 'envois aux intervenants en retard', () => { o.todo = true; aller('documents', !E.pile.length); }, n ? 'urgent' : 'ok'))(tous.filter(s => s.debut >= aj && D(s).R.j7.st === 'todo').length), // v46 : délai dépassé seulement
+      kpi(T.fin[1].length, 'dossiers à compléter (sessions finies)', () => { o.tab = 'fin'; aller('documents', !E.pile.length); }, T.fin[1].some(s => D(s).todo) ? 'urgent' : T.fin[1].length ? '' : 'ok')));
     ajout(c, h('div', { class: 'onglets' }, Object.entries(T).map(([k, [lib, L]]) => { const n = L.filter(s => D(s).todo).length;
-      return h('button', { class: 'chip' + (o.tab === k ? ' actif' : ''), onclick: () => { o.tab = k; aller('documents', !E.pile.length); } }, lib, h('small', {}, L.length), n ? h('span', { class: 'rouge' }, n + ' à faire') : null); })));
+      return h('button', { class: 'chip' + (o.tab === k ? ' actif' : ''), onclick: () => { o.tab = k; aller('documents', !E.pile.length); } }, lib, h('small', {}, L.length), n ? h('span', { class: 'rouge' }, n + ' en retard') : null); })));
     // Envois faits et prévus de la période
     const [lib, L, sous] = T[o.tab];
     const faits = [], prevus = [];
@@ -917,7 +973,7 @@
     const zone = h('div', { class: 'defile' });
     const maj = () => {
       o.q = q.value; o.todo = cb.checked; const t = nrm(o.q);
-      const M = L.filter(s => (!o.todo || D(s).todo) && (!t || nrm([s.id, s.data.titre, s.data.client, s.data.formateur].join(' ')).includes(t)));
+      const M = L.filter(s => (!o.todo || D(s).reste) && (!t || nrm([s.id, s.data.titre, s.data.client, s.data.formateur].join(' ')).includes(t)));
       const lignes = []; let jour = '';
       for (const s of M) {
         if (s.debut !== jour) { jour = s.debut; const d = new Date(jour + 'T12:00:00'); lignes.push(h('tr', { class: 'jour' }, h('td', { colspan: String(DOCS.length + 3) }, JOURS_L[d.getDay()] + ' ' + d.getDate() + ' ' + MOIS_L[d.getMonth()]))); }
@@ -926,30 +982,30 @@
           h('td', {}, h('b', {}, dCourt(s.debut)), h('span', { class: 'ic-d' }, r.ph === 'apres' ? 'finie ' + (r.e < 0 ? 'il y a ' + (-r.e) + ' j' : '') : r.ph === 'pendant' ? 'en cours' : 'dans ' + r.d + ' j')),
           h('td', {}, h('div', { class: 'sess-c' }, logo(s.data.client), h('div', {}, h('b', {}, s.data.client || '—'), h('small', {}, s.data.titre || s.id), h('small', {}, '👤 ' + (s.data.formateur || 'intervenant à renseigner'))))),
           DOCS.map(([k]) => h('td', { title: r.R[k].txt }, h('span', { class: 'ic ' + r.R[k].st }, ICO[r.R[k].st]))),
-          h('td', {}, r.action ? h('span', { class: 'action' }, r.action) : h('span', { class: 'action ok' }, r.faits === r.total ? '✓ Dossier complet' : 'Rien à faire pour l\'instant'))));
+          h('td', {}, r.action ? h('span', { class: 'action' + (r.todo ? '' : ' calme') }, r.action) : h('span', { class: 'action ok' }, r.faits === r.total ? '✓ Dossier complet' : 'Rien à faire pour l\'instant'))));
       }
       vider(zone).append(M.length ? h('table', { class: 'docs-tab' }, h('thead', {}, h('tr', {}, h('th', {}, 'Date'), h('th', {}, 'Session'), DOCS.map(([, l]) => h('th', {}, l.replace(' de l\'intervenant', '').replace(' à chaud', ''))), h('th', {}, 'Prochaine action'))), h('tbody', {}, lignes)) : h('p', { class: 'vide' }, 'Aucune session.'));
     };
     q.addEventListener('input', maj); cb.addEventListener('input', maj);
     ajout(c, h('div', { class: 'bloc' }, h('div', { class: 'outils' }, q, h('label', { class: 'case' }, cb, 'Seulement les sessions avec quelque chose à faire')), zone,
-      h('div', { class: 'legende' }, [['ok', 'fait'], ['todo', 'à faire maintenant'], ['part', 'en cours'], ['wait', 'prévu plus tard'], ['na', 'non concerné']].map(([k, l]) => h('span', {}, h('span', { class: 'ic ' + k }, ICO[k]), l)))));
+      h('div', { class: 'legende' }, [['ok', 'fait'], ['todo', 'en retard'], ['part', 'à faire ou en cours, dans les délais'], ['wait', 'prévu plus tard'], ['na', 'non concerné']].map(([k, l]) => h('span', {}, h('span', { class: 'ic ' + k }, ICO[k]), l)))));
     maj();
   }
 
   // ---------- Planning ----------
   // v10 : « Mon planning » = mes sessions (mon portefeuille, mes tâches, mes actions de poste) + mes échéances
   function mesSessions() {
-    const ids = new Set(mesTaches().filter(t => !['fait', 'confirme'].includes(t.data.st) && t.data.sess).map(t => t.data.sess)), lim = ETAPES_POSTE[E.profil.cle];
-    return E.sessions.filter(s => !exclue(s) && (ids.has(s.id) || (monPf() ? s.pf === monPf() : dansPerim(s) && (!lim || lim.some(k => !faitEtape(k, valEtape(s, k).v) && valEtape(s, k).v !== 'N/A') && (s.fin || s.debut) <= auj() || !lim))));
+    const ids = new Set(mesTaches().filter(t => !estFini(t) && t.data.sess).map(t => t.data.sess)), lim = ETAPES_POSTE[E.profil.cle];
+    return E.sessions.filter(s => !exclue(s) && (ids.has(s.id) || (monPf() ? s.pf === monPf() : dansPerim(s) && (!lim || lim.some(k => !etapeOk(s, k) && valEtape(s, k).v !== 'N/A') && (s.fin || s.debut) <= auj() || !lim))));
   }
   function vMonPlanning(c) {
-    const aj = auj(), M = mesSessions(), avenir = M.filter(s => (s.fin || s.debut) >= aj), ech = mesTaches().filter(t => !['fait', 'confirme'].includes(t.data.st) && t.data.ech).sort((x, y) => String(x.data.ech).localeCompare(y.data.ech));
-    entete(c, 'Mon planning', 'ⓘ ' + (monPf() ? 'Les sessions de votre portefeuille (' + monPf() + ')' : ETAPES_POSTE[E.profil.cle] ? 'Les sessions où il vous reste une action (présence, rapport, attestations)' : 'Les sessions dont vous assurez le suivi') + ', celles liées à vos tâches, et vos échéances. L\'agenda de toute l\'école est dans « Planning commun ».', 'Mon espace');
-    ajout(c, h('div', { class: 'kpis' }, kpi(avenir.filter(enCours).length, 'en cours'), kpi(avenir.filter(s => s.debut > aj && s.debut <= ajoutJours(aj, 7)).length, 'dans les 7 jours'), kpi(avenir.filter(s => D(s).todo).length, 'avec des éléments manquants', null, avenir.some(s => D(s).todo) ? 'rouge' : ''), kpi(ech.length, 'échéance(s) de tâches', 'taches')));
+    const aj = auj(), M = mesSessions(), avenir = M.filter(s => (s.fin || s.debut) >= aj), ech = mesTaches().filter(t => !estFini(t) && echTache(t)).sort((x, y) => echTache(x).localeCompare(echTache(y)));
+    entete(c, 'Mon planning', 'ⓘ ' + (monPf() ? 'Les sessions de votre portefeuille (' + monPf() + ')' : ETAPES_POSTE[E.profil.cle] ? 'Les sessions où il vous reste une action (présence, rapport)' : 'Les sessions dont vous assurez le suivi') + ', celles liées à vos tâches, et vos échéances. L\'agenda de toute l\'école est dans « Planning commun ».', 'Mon espace');
+    ajout(c, h('div', { class: 'kpis' }, kpi(avenir.filter(enCours).length, 'en cours'), kpi(avenir.filter(s => s.debut > aj && s.debut <= ajoutJours(aj, 7)).length, 'dans les 7 jours'), kpi(avenir.filter(s => D(s).todo).length, 'avec un délai dépassé', null, avenir.some(s => D(s).todo) ? 'urgent' : 'ok'), kpi(ech.length, 'échéance(s) de tâches', 'taches')));
     E.planListe = M; vPlanning(c, true); E.planListe = null;
     ajout(c, h('div', { class: 'bloc' }, h('div', { class: 'bloc-titre' }, h('h2', {}, '📌 Mes prochaines échéances')),
-      ech.length ? h('div', { class: 'tab-sessions' }, ech.slice(0, 15).map(t => { const s = t.data.sess && sessionDe(t.data.sess), n = ecart(t.data.ech);
-        return h('div', { class: 'ls', style: { borderLeftColor: n < 0 ? '#D63A2F' : '#38B6FF' }, onclick: () => s ? ficheSession(s.id) : aller('taches') }, h('div', { class: 'dt' }, dateFr(t.data.ech), h('small', {}, n < 0 ? 'en retard' : n === 0 ? 'aujourd\'hui' : 'dans ' + n + ' j')), h('div', { class: 'ti' }, h('div', { class: 'titre-s' }, '✅ ' + (t.data.titre || t.id)), h('div', { class: 'sous-t' }, s ? (s.data.client || '') + ' · ' + (s.data.titre || '') : 'Tâche')), h('div', { class: 'et' }), h('div', { class: 'prog' })); }))
+      ech.length ? h('div', { class: 'tab-sessions' }, ech.slice(0, 15).map(t => { const s = t.data.sess && sessionDe(t.data.sess), n = ecart(echTache(t));
+        return h('div', { class: 'ls', style: { borderLeftColor: n < 0 ? '#D63A2F' : '#38B6FF' }, onclick: () => s ? ficheSession(s.id) : aller('taches') }, h('div', { class: 'dt' }, dateFr(echTache(t)), h('small', {}, n < 0 ? 'en retard' : n === 0 ? 'aujourd\'hui' : 'dans ' + n + ' j')), h('div', { class: 'ti' }, h('div', { class: 'titre-s' }, '✅ ' + (t.data.titre || t.id)), h('div', { class: 'sous-t' }, s ? (s.data.client || '') + ' · ' + (s.data.titre || '') : 'Tâche')), h('div', { class: 'et' }), h('div', { class: 'prog' })); }))
         : h('p', { class: 'vide' }, 'Aucune échéance en cours.')),
       h('div', { class: 'bloc' }, h('div', { class: 'bloc-titre' }, h('h2', {}, '📚 Mes sessions en cours et à venir'), h('span', { class: 'nb' }, avenir.length)), tableSessions(avenir)));
   }
@@ -1127,17 +1183,18 @@
 
   // ---------- Tâches ----------
   const LIB_ST = { cours: 'En cours', fait: 'Achevée · à confirmer par la direction', confirme: 'Achevée et confirmée', bloq: 'Bloquée' };
-  const estFini = t => ['fait', 'confirme'].includes(t.data.st);
-  const trierTaches = L => L.slice().sort((x, y) => (x.data.ech || '9').localeCompare(y.data.ech || '9'));
+  const estFini = t => ['fait', 'confirme'].includes(t.data.st) || tacheAuto(t);
+  const trierTaches = L => L.slice().sort((x, y) => (echTache(x) || '9').localeCompare(echTache(y) || '9'));
   function etatTache(t) {
-    const d = t.data, n = ecart(d.ech), att = E.retours.filter(r => r.cible === t.id && r.type.startsWith('tache_') && !r.traite);
+    const d = t.data, n = ecart(echTache(t)), att = E.retours.filter(r => r.cible === t.id && r.type.startsWith('tache_') && !r.traite);
     if (d.st === 'confirme') return ['fini', 'vert', '✓ Confirmée'];
     if (d.st === 'fait' || att.some(r => r.type === 'tache_fait')) return ['fini', 'vert', '✓ Achevée'];
     if (d.st === 'bloq' || att.some(r => r.type === 'tache_bloq')) return ['bloq', 'orange', '⏸ Bloquée'];
+    if (tacheAuto(t)) return ['fini', 'vert', '✓ Fait · ' + (tacheLiee(t) === 'docs' ? 'documents envoyés' : 'logistique validée')]; // v46
     if (n !== null && n < 0) return ['retard', 'rouge', 'En retard de ' + (-n) + ' j'];
     if (d.st === 'cours' || att.some(r => r.type === 'tache_cours')) return ['cours', 'bleu', 'En cours'];
     if (n === 0) return ['', 'orange', 'Pour aujourd\'hui'];
-    return ['', 'gris', 'À faire'];
+    return ['', 'bleu', 'Dans les délais'];
   }
   function carteTache(t, compacte) {
     const d = t.data, att = E.retours.filter(r => r.cible === t.id && r.type.startsWith('tache_') && !r.traite);
@@ -1160,7 +1217,7 @@
     const mienne = E.lt && d.parM === E.profil.cle && d.st !== 'confirme';
     return h('div', { class: 'tache ' + cls },
       h('div', { class: 'haut' }, h('div', { class: 't' }, d.titre || t.id), h('span', { class: 'etat ' + col }, lib)),
-      h('div', { class: 's' }, [d.ech ? 'Échéance : ' + dateFr(d.ech, true) : 'Sans échéance', 'Confiée par ' + (E.lt && d.parM === E.profil.cle ? 'vous' : nomDe(d.parM || 'direction')) + ' à ' + (moi ? 'vous' : nomDe(t.pour))].join(' · ')),
+      h('div', { class: 's' }, [echTache(t) ? (tacheLiee(t) ? 'À faire avant le ' : 'Échéance : ') + dateFr(echTache(t), true) : 'Sans échéance', 'Confiée par ' + (E.lt && d.parM === E.profil.cle ? 'vous' : nomDe(d.parM || 'direction')) + ' à ' + (moi ? 'vous' : nomDe(t.pour))].join(' · ')),
       d.tags && d.tags.length ? h('div', { class: 'puces' }, d.tags.map(x => h('span', { class: 'tag' + (/urgent/i.test(x) ? ' urgent' : '') }, x))) : null,
       s && !compacte ? h('div', { class: 's' }, h('a', { href: '#', onclick: e => { e.preventDefault(); ficheSession(s.id); } }, '↗ ' + (s.data.client || '') + ' · ' + (s.data.titre || s.id))) : null,
       d.note && !compacte ? h('div', { class: 's' }, 'Note : ' + d.note) : null,
@@ -1198,7 +1255,7 @@
       kpi(filtreStatut(L, 'finies').length, 'achevées', () => { E.tq.stMoi = 'finies'; aller('taches', !E.pile.length); })));
     ajout(c, pucesStatut(L, st, v => { E.tq.stMoi = v; aller('taches', !E.pile.length); }));
     const M = filtreStatut(L, st), M2 = st === 'finies' ? M.sort((x, y) => (y.data.fait || '').localeCompare(x.data.fait || '')) : trierTaches(M);
-    ajout(c, h('div', { class: 'bloc' }, M2.length ? h('div', { class: 'liste' }, M2.slice(0, 60).map(t => carteTache(t))) : h('p', { class: 'vide-ok' }, '✓ Aucune tâche dans cette catégorie.')));
+    ajout(c, h('div', { class: 'bloc' }, M2.length ? h('div', { class: 'liste' }, M2.slice(0, 60).map(t => carteTache(t))) : h('p', { class: 'vide-ok' }, st === 'retard' ? '✓ Aucun retard. Merci pour votre suivi !' : '✓ Rien ici pour le moment.')));
   }
   function vEquipe(c) {
     const L = E.taches, o = E.tq;
@@ -1764,7 +1821,8 @@
     for (const k of ids) { const x = C[k], j = x.jour || {}, p = x.portefeuille || {}, st = p.st || {}, rel = x.relances || {}, rc = x.recus || {}, m4 = x.moy4s || {}, sem = x.semaine || {};
       const lignes = [['Tentatives d\'appel', n(j.tent), 'moyenne ' + n(m4.tent) + ' / jour'], ['Prospects joints', n(j.joints), 'moyenne ' + n(m4.joints) + ' / jour'], ['Non joints', n(j.non_joints), ''], ['Rendez-vous / sessions d\'info', n(j.rdv), ''],
         ['Documentation envoyée', n(j.doc), ''], ['Progressions d\'étape', n(j.progressions), ''], ['Rappels créés', n(j.rappels_crees), ''], ['Perdus', n(j.perdus), '']];
-      ajout(c, h('div', { class: 'bloc mba-c' }, h('div', { class: 'bloc-titre' }, h('h3', {}, avatar(k), x.nom || nomComplet(k), h('span', { class: 'nb' }, (p.total || 0) + ' prospects ' + (p.promo || ''))), boutonsAppel(k)),
+      const etM = mbaEtat(k), phM = etM && mbaPhrase(etM);
+      ajout(c, h('div', { class: 'bloc mba-c' }, phM ? h('div', { class: 'alerte ' + phM[0], 'data-mbaetat': k }, h('span', { class: 'pic' }, phM[1]), h('div', { class: 'txt' }, h('b', {}, phM[2]), h('small', {}, phM[3]))) : null, h('div', { class: 'bloc-titre' }, h('h3', {}, avatar(k), x.nom || nomComplet(k), h('span', { class: 'nb' }, (p.total || 0) + ' prospects ' + (p.promo || ''))), boutonsAppel(k)),
         h('div', { class: 'kpis' }, kpi(n(j.tent), 'tentatives (jour)'), kpi(n(sem.tent), 'tentatives (7 jours)'), kpi(n(rel.en_retard), 'rappels en retard', null, rel.en_retard ? 'urgent' : 'ok'),
           kpi(n(rc.en_attente_48h), 'nouveaux prospects jamais appelés (> 48 h)', null, rc.en_attente_48h ? 'urgent' : 'ok'), kpi(n(st['Prospect - Primaire']), 'en « Primaire » à travailler'), kpi(n(x.chauds_froids), 'chauds sans contact > 7 j', null, x.chauds_froids ? 'urgent' : 'ok')),
         h('div', { class: 'mba-grille' },
@@ -2552,7 +2610,7 @@
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 45;
+  const VERSION_PORTAIL = 46;
   const occupe = () => { const a = document.activeElement; if (a && a.id === 'rp-d') return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
