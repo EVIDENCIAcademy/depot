@@ -38,7 +38,7 @@
   // ---------- Barre de boutons du bas ----------
   const barre = el('nav', { id: 'onglets-m', 'aria-label': 'Navigation' });
   $('ecran-portail').append(barre);
-  const CHOIX = [[['journee'], '🏠', 'Accueil'], [['monplanning', 'planning'], '📅', 'Planning'], [['messages'], '💬', 'Messages'], [['taches', 'prospection'], '✅', 'Tâches']];
+  const CHOIX = [[['accueil', 'journee'], '🏠', 'Accueil'], [['monplanning', 'planning'], '📅', 'Planning'], [['messages'], '💬', 'Messages'], [['taches', 'prospection'], '✅', 'Tâches']];
   function onglets() {
     barre.replaceChildren(); let trouve = false;
     for (const [cles, ico, lib] of CHOIX) {
@@ -69,7 +69,7 @@
       else if ($('ecran-portail').classList.contains('menu-ouvert')) $('ecran-portail').classList.remove('menu-ouvert');
       else if (corps.classList.contains('m-conv')) versListe();
       else if (ret && /Retour/.test(ret.textContent)) ret.click();
-      else { const a = menuBt('journee'); if (a && !a.classList.contains('actif')) a.click(); else { arme = false; return; } }
+      else { const a = menuBt('accueil'); if (a && !a.classList.contains('actif')) a.click(); else { arme = false; return; } }
       armer();
     });
   }

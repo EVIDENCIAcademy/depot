@@ -14,8 +14,8 @@
   const MOIS_L = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
   // Menu : [clé, libellé, icône, module requis]
   const MENU = [
-    ['journee', 'Ma journée', '🏠', 'journee'], ['monplanning', 'Mon planning', '📅', 'planning'], ['taches', 'Mes tâches', '✅', 'taches'], ['messages', 'Messagerie', '💬', '*'],
-    ['sessions', 'Programme commun', '📚', 'sessions'], ['prospection', 'Prospection MBA Corporate', '📈', 'prospection'], ['planning', 'Planning commun', '🗓️', 'planning'], ['documents', 'Suivi des documents', '📨', 'documents'], ['equipe', 'Tâches de l\'équipe', '👥', 'equipe'],
+    ['accueil', 'Accueil', '🏠', '*'], ['choix', 'Choix du volet', '🏠', '*'], ['journee', 'Ma journée', '🏠', 'journee'], ['monplanning', 'Mon planning', '📅', 'planning'], ['taches', 'Mes tâches', '✅', 'taches'], ['messages', 'Messagerie', '💬', '*'],
+    ['sessions', 'Sessions', '📚', 'sessions'], ['prospection', 'Prospection MBA Corporate', '📈', 'prospection'], ['planning', 'Planning', '🗓️', 'planning'], ['documents', 'Suivi des documents', '📨', 'documents'], ['equipe', 'Tâches de l\'équipe', '👥', 'equipe'],
     ['logistique', 'Logistique', '✈️', 'logistique'], ['rapports', 'Rapports post-formation', '📝', 'rapports'], ['evaluations', 'Évaluations à chaud', '⭐', 'evaluations'], ['dossiers', 'Dossiers post-formation', '🗂️', 'dossiers'], ['envois', 'Envois de la semaine', '📤', 'envois'], ['attestations', 'Attestations', '🎓', 'attestations'], ['repertoire', 'Répertoire', '📇', 'repertoire']];
   // Code couleur de l'application (option B) : collaborateurs et portefeuilles
   const EQUIPE = {
@@ -113,25 +113,25 @@
     filtres: { q: '', per: 'avenir', pf: null }, docs: { tab: 'sem', q: '', todo: false }, tq: { st: 'ouvertes', qui: 'tous', q: '' },
     repCat: 'intervenant', repQ: '', mois: null, pile: [] };
   const a = m => E.profil && E.profil.modules.includes(m);
-  const visible = v => { const m = MENU.find(x => x[0] === v); return !!m && (m[3] === '*' || a(m[3])) && !(v === 'documents' && SC() === 'mba') && !(v === 'prospection' && SC() === 'fc'); };
+  const visible = v => { const m = MENU.find(x => x[0] === v); return !!m && (m[3] === '*' || a(m[3])) && !(v === 'choix' && !deux()) && !(v === 'documents' && SC() === 'mba') && !(v === 'prospection' && SC() === 'fc'); };
   const mesTaches = () => E.taches.filter(t => t.pour === E.profil.cle);
   const cleVu = () => 'evp-vu-' + E.profil.cle;
   // Périmètre du poste (sessions où l'on agit) ; le planning, lui, montre l'agenda complet
   // v14 (22/12) : double volet (Mohamed) : module « esp:fc » ou « esp:mba » = second espace, bouton de bascule
   const autreEsp = () => E.profil && (E.profil.scope === 'mba' ? 'fc' : E.profil.scope === 'fc' ? 'mba' : null);
   const double = () => !!autreEsp() && E.profil.modules.includes('esp:' + autreEsp());
-  const SC = () => (double() && E.volet) || E.profil.scope;
+  const SC = () => (deux() && E.volet) || E.profil.scope;
   const ecoleBZ = s => /bab ?ez+ouar|rezig kadda/i.test((s.data && s.data.lieu) || ''); // école EVIDENCIA de Bab Ezzouar
   const dansPerim = s => (SC() === 'tout' || s.esp === SC()) && (E.total || !E.profil.pf || s.pf === E.profil.pf) && (E.profil.scope === 'tout' || s.esp === E.profil.scope || s.esp === 'mba' || ecoleBZ(s)); // v39 : second volet MBA sans limite (la base l'autorise)
   const dansEcole = s => SC() === 'tout' || s.esp === SC(); // v10 : programme commun de l'école
-  const sessionDe = id => E.tout.find(x => x.id === id) || E.sessions.find(x => x.id === id);
+  const sessionDe = id => E.tout.find(x => x.id === id) || E.sessions.find(x => x.id === id) || (E.brut || []).find(x => x.id === id);
   const coupure = () => E.lus.get('tout') || localStorage.getItem(cleVu()) || new Date(Date.now() - 7 * 864e5).toISOString();
   const nomComplet = cle => cle === 'tous' ? 'toute l\'équipe' : EQUIPE[cle] ? EQUIPE[cle][0] : cle;
 
   async function charger() {
     const [p] = await api('p_profils?select=cle,nom,email,pf,scope,modules');
     if (!p) { garder(null); afficherConnexion("Votre compte n'est pas encore activé. Contactez la direction."); return false; }
-    E.profil = p; { const vp = await api('p_portail?select=version').then(r => r[0] ? r[0].version : 0).catch(() => 0); E.total = vp >= 24; E.direct = vp >= 26; } E.volet = double() ? (localStorage.getItem('ev-volet-' + p.cle) || p.scope) : null;
+    E.profil = p; { const vp = await api('p_portail?select=version').then(r => r[0] ? r[0].version : 0).catch(() => 0); E.total = vp >= 24; E.direct = vp >= 26; } E.volet = deux() ? (localStorage.getItem('ev-volet-' + p.cle) || (p.scope === 'tout' ? 'fc' : p.scope)) : null;
     if (!E.filtres.pf) E.filtres.pf = 'tous'; if (!E.filtres.pfj) E.filtres.pfj = p.pf ? 'moi' : 'tous';
     const att = [];
     att.push(api('p_sync?select=dernier,details').then(r => E.sync = r[0] || null));
@@ -320,7 +320,7 @@
       if (/^&(app|vid)=1$/.test(lien[2] || '') && k.startsWith('p:') && window.EVA) EVA.proposer(k.slice(2), lien[2] === '&vid=1');
       if (lien[2] === '&voc=1') setTimeout(() => { const b = document.querySelector('.wa-outils button[aria-label="Enregistrer un message vocal"]'); if (b) { b.classList.add('voc-appel'); b.focus(); toast('🎤 Cliquez sur le micro pour enregistrer votre message vocal.'); } }, 400);
       history.replaceState(null, '', location.pathname + location.search); return; } }
-    aller(visible(voulu) ? voulu : MENU.map(m => m[0]).find(visible) || 'journee', true);
+    aller(visible(voulu) || (deux() && MENU.some(m => m[0] === voulu && (m[3] === '*' || a(m[3])))) ? voulu : deux() ? 'choix' : MENU.map(m => m[0]).find(visible) || 'journee', true);
     if (sid && sessionDe(sid)) ficheSession(sid);
   }
   // ---------- v35 : ce que vous avez raté, toujours visible en bas de l'écran ----------
@@ -366,21 +366,59 @@
       messages: [nvx.filter(n => n.nid.startsWith('msg:')).length, 'rouge'] };
     const menu = vider($('menu'));
     try { presBloc(); } catch (e) {} // v38
-    if (double()) { const vers = SC() === 'mba' ? 'fc' : 'mba', NOMV = { mba: 'MBA Corporate', fc: 'Formation continue' };
-      menu.append(h('div', { class: 'bascule' }, h('small', {}, 'Volet affiché : ', h('b', {}, NOMV[SC()])), h('button', { class: 'btn btn-petit', onclick: () => basculer(vers) }, '⇄ Passer ' + (vers === 'mba' ? 'au ' : 'à la ') + NOMV[vers]))); }
-    const GR = { journee: '👤 Mon espace', sessions: SC() === 'mba' ? '🏫 École · MBA Corporate' : SC() === 'tout' ? '🏫 École · programme commun' : '🏫 École · Formation continue', equipe: '🔒 Direction' };
-    for (const [v, lib, ico] of MENU) if (visible(v)) {
-      if (GR[v]) menu.append(h('div', { class: 'grp' }, GR[v]));
-      const c = cpt[v];
-      menu.append(h('button', { 'data-v': v, class: E.vue === v ? 'actif' : null, onclick: () => aller(v) }, h('span', {}, h('span', { class: 'ico' }, ico), lib), c && c[0] ? h('span', { class: 'compteur ' + c[1] }, c[0]) : null));
-    }
+    menuVolets(menu, cpt); // volets
   }
-  function basculer(vers) {
-    E.volet = vers; localStorage.setItem('ev-volet-' + E.profil.cle, vers);
-    E.tout = (E.brut || []).filter(dansEcole); E.sessions = E.tout; E.filtres.pf = 'tous';
-    aller(visible(E.vue) ? E.vue : 'journee', true);
+  // ---------- Volets (22/12/2026) : MBA Corporate et Formation continue, chacun avec son équipe et un accueil à icônes ----------
+  const VOL_ICO = {"accueil": "M3 11l9-8 9 8M5 9.5V21h5v-6h4v6h5V9.5", "afaire": "M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h10", "sessions": "M4 5a2 2 0 0 1 2-2h14v15H6a2 2 0 0 0-2 2zM4 20a2 2 0 0 0 2 2h14v-4M9 7h7M9 11h5", "planning": "M4 6h16v15H4zM4 10h16M8 3v4M16 3v4M8 14h3M13 14h3M8 17.5h3", "rapports": "M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7", "evaluations": "M12 3l2.7 5.7 6.3.8-4.6 4.3 1.2 6.2-5.6-3.1L6.400 20l1.200-6.200L3 9.500l6.300-.8z", "evenements": "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4", "documents": "M3 6h6l2 3h10v11H3zM8 14.500l2.500 2.500L15.500 12", "logistique": "M2 7h12v10H2zM14 10h4l4 4v3h-8zM6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", "attestations": "M12 14a5.500 5.500 0 1 0 0-11 5.500 5.500 0 0 0 0 11zM8.500 13L7 22l5-3 5 3-1.500-9", "envois": "M21 3L10 14M21 3l-7 18-4-7-7-4z", "dossiers": "M4 4h16v4H4zM5 8v12h14V8M10 12h4", "clients": "M4 21V4h10v17M14 9h6v12M2 21h20M7.500 8h3M7.500 12h3M7.500 16h3", "pipeline": "M3 4h18l-7 9v7l-4-2v-5z", "facturation": "M5 3h14v18l-2.500-2-2.300 2-2.200-2-2.200 2-2.300-2L5 21zM9 8h6M9 12h6", "repertoire": "M5 3h14v18H5zM12 11a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM8 17c.5-2.500 2-3.500 4-3.500s3.500 1 4 3.500", "pilotage": "M4 20V10M10 20V4M16 20v-7M22 20H2", "prospects": "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c.6-4.500 3-7 7-7s6.400 2.500 7 7M18 8v6M21 11h-6", "promotions": "M2 9l10-5 10 5-10 5zM6 11.500V17c3 2.500 9 2.500 12 0v-5.500M22 9v6", "appels": "M5 3h4l2 5-2.500 2a12 12 0 0 0 5.500 5.500L16 13l5 2v4a2 2 0 0 1-2 2C10 21 3 14 3 5a2 2 0 0 1 2-2z", "direction": "M12 3l8 3v6c0 5-3.500 8-8 9.500C7.500 20 4 17 4 12V6zM9 12l2 2 4-4", "reglages": "M4 7h10M18 7h2M4 17h2M10 17h10M16 9.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM8 19.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z", "hebdo": "M4 6h16v15H4zM4 10h16M8 3v4M16 3v4M8 18v-3M12 18v-5M16 18v-2", "finances": "M3 7h18v12H3zM3 11h18M7 15h4", "messages": "M4 4h16v12H9l-5 4z", "taches": "M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2", "equipe": "M8 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM2 20c.5-4 2.700-6 6-6s5.500 2 6 6M16 4.500a3.500 3.500 0 0 1 0 6.500M17 14c3 .4 4.600 2.500 5 6"};
+  const volIco = (k, s) => { const n = 'http://www.w3.org/2000/svg', g = document.createElementNS(n, 'svg'), p = document.createElementNS(n, 'path'); for (const [a, v] of Object.entries({ viewBox: '0 0 24 24', width: s || 20, height: s || 20, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) g.setAttribute(a, v); p.setAttribute('d', VOL_ICO[k] || VOL_ICO.sessions); g.append(p); return g; };
+  const VOL_V = { choix: ['Choix du volet', 'accueil'], accueil: ['Accueil', 'accueil'], journee: ['Ma journée', 'afaire'], monplanning: ['Mon planning', 'planning'], taches: ['Mes tâches', 'taches'], messages: ['Messagerie', 'messages'], equipe: ['Tâches de l\'équipe', 'equipe'],
+    sessions: ['Sessions', 'sessions', 'Toutes les formations de l\'école'], planning: ['Planning', 'planning', 'Le calendrier commun et la recherche'], rapports: ['Rapports post-formation', 'rapports', 'Les rapports des intervenants'], evaluations: ['Évaluations à chaud', 'evaluations', 'Les notes et avis des apprenants'],
+    prospection: ['Prospection', 'prospects', 'Les appels et le suivi des conseillers'], documents: ['Suivi des documents', 'documents', 'Ce qui est envoyé, reçu ou manquant'], logistique: ['Logistique', 'logistique', 'Hôtels, vols et fournitures'], attestations: ['Attestations', 'attestations', 'Numéros, étapes et envois'],
+    envois: ['Envois de la semaine', 'envois'], dossiers: ['Dossiers post-formation', 'dossiers', 'Le dossier complet de chaque session'], repertoire: ['Répertoire', 'repertoire', 'Intervenants et contacts'] };
+  const VOLS = { mba: { nom: 'MBA Corporate', ico: 'promotions', eq: ['mohamed', 'akila', 'imene', 'radia', 'amine'], main: ['prospection', 'sessions', 'planning', 'repertoire'], plus: ['rapports', 'evaluations', 'attestations', 'envois', 'dossiers', 'logistique'] },
+    fc: { nom: 'Formation continue', ico: 'sessions', eq: ['sabrina', 'rahim', 'ouarda', 'loudmila', 'lynda', 'mohamed', 'amine'], main: ['sessions', 'planning', 'rapports', 'evaluations', 'documents'], plus: ['logistique', 'attestations', 'envois', 'dossiers', 'repertoire'] } };
+  const VOL_POSTE = { ouarda: ['logistique', 'attestations'], loudmila: ['dossiers'] }; // les écrans du poste restent toujours visibles
+  const VOL_COMMUN = ['journee', 'monplanning', 'taches', 'messages', 'equipe'];
+  const deux = () => !!E.profil && (E.profil.scope === 'tout' || double());
+  const volListe = e => { const V = VOLS[e] || VOLS.fc, pr = (e === 'fc' && VOL_POSTE[E.profil.cle]) || []; return { main: [...V.main, ...V.plus.filter(v => pr.includes(v))].filter(visible), plus: V.plus.filter(v => !pr.includes(v)).filter(visible) }; };
+  const volPlus = () => localStorage.getItem('ev-vol-plus') === '1';
+  function menuVolets(menu, cpt) {
+    E.volDoc = (cpt.documents || [])[0] || 0;
+    const nb = v => { const c = cpt[v]; return c && c[0] ? h('span', { class: 'compteur ' + c[1] }, c[0]) : null; };
+    const bt = v => h('button', { 'data-v': v, class: E.vue === v ? 'actif' : null, 'aria-current': E.vue === v ? 'page' : null, onclick: () => aller(v) }, h('span', { class: 'vl' }, volIco(VOL_V[v][1], 18), VOL_V[v][0]), nb(v));
+    const VV = deux() ? ['mba', 'fc'] : [SC() === 'mba' ? 'mba' : 'fc'], L = volListe(VV.find(e => e === SC()) || VV[0]), ouv = volPlus() || L.plus.includes(E.vue);
+    menu.append(h('div', { class: 'vsel', role: 'group', 'aria-label': 'Volet' }, VV.map(e => h('button', { class: 'vtete', type: 'button', 'data-volet': e, 'aria-pressed': String(SC() === e), onclick: () => ouvrirVolet(e) }, h('span', { class: 'vti' }, volIco(VOLS[e].ico, 20)), h('b', {}, VOLS[e].nom)))));
+    menu.append(h('div', { class: 'vme' }, bt('accueil'), L.main.map(bt), L.plus.length ? h('button', { class: 'vplus', type: 'button', 'aria-expanded': String(ouv), onclick: () => { localStorage.setItem('ev-vol-plus', ouv ? '0' : '1'); if (ouv && L.plus.includes(E.vue)) aller('accueil'); else lateral(); } }, ouv ? '▾ Moins' : '▸ Suivi et gestion (' + L.plus.length + ')') : null, ouv ? L.plus.map(bt) : null));
+    menu.append(h('div', { class: 'vperso' }, VOL_COMMUN.filter(visible).map(v => h('button', { 'data-v': v, class: E.vue === v ? 'actif' : null, onclick: () => aller(v) }, volIco(VOL_V[v][1], 20), h('span', {}, VOL_V[v][0]), nb(v)))));
+    $('ecran-portail').classList.toggle('en-choix', E.vue === 'choix');
+    const lg = document.querySelector('.lateral .marque'); if (lg) { lg.style.cursor = deux() ? 'pointer' : ''; lg.onclick = deux() ? () => aller('choix') : null; }
+    const pb = document.querySelector('.pres-bloc'); if (pb && menu.nextElementSibling !== pb) menu.after(pb); // « Qui est en ligne » : sous les volets
   }
+  function ouvrirVolet(e) { if (deux() && SC() !== e) { choisirVolet(e); E.pile = []; } aller('accueil'); }
+  function choisirVolet(e) { E.volet = e; localStorage.setItem('ev-volet-' + E.profil.cle, e); E.tout = (E.brut || []).filter(dansEcole); E.sessions = E.tout; E.filtres.pf = 'tous'; }
+  // À l'ouverture, pour qui travaille dans les deux volets : on choisit, on y va directement
+  function vChoix(c) {
+    const aj = auj(), n = (E.brut || []).filter(s => s.esp === 'fc' && !exclue(s) && (s.fin || s.debut) >= aj && s.debut <= ajoutJours(aj, 7)).length, nl = E.msgs ? E.msgs.filter(nonLu).length : 0;
+    const carte = e => { const V = VOLS[e]; return h('button', { type: 'button', class: 'cxc', 'data-choix': e, onclick: () => ouvrirVolet(e) }, h('span', { class: 'cxi' }, volIco(V.ico, 44)), h('b', {}, V.nom), e === 'fc' && n ? h('em', {}, n + (n > 1 ? ' sessions' : ' session') + ' dans les 7 jours') : null,
+      h('span', { class: 'cxe' }, V.eq.map(k => h('span', {}, avatar(k), h('small', {}, nomDe(k))))), h('span', { class: 'cxg' }, 'Ouvrir')); };
+    const petit = (v, l, nb) => visible(v) ? h('button', { type: 'button', class: 'cxp', onclick: () => aller(v) }, volIco(VOL_V[v][1], 20), h('span', {}, l), nb ? h('em', {}, nb) : null) : null;
+    ajout(c, h('div', { class: 'cx' }, h('img', { class: 'cxl', src: 'logo.png', alt: 'EVIDENCIA' }), h('h1', {}, 'Bonjour ' + nomDe(E.profil.cle)), h('p', {}, 'Où souhaitez-vous travailler ?'), h('div', { class: 'cxs' }, ['mba', 'fc'].map(carte)), h('div', { class: 'cxb' }, petit('messages', 'Messagerie', nl), petit('taches', 'Mes tâches'))));
+  }
+  function vAccueil(c) {
+    const e = SC() === 'mba' ? 'mba' : 'fc', V = VOLS[e], L = volListe(e), aj = auj(), A = E.sessions.filter(s => !exclue(s) && s.esp === e && (s.fin || s.debut) >= aj).sort((x, y) => x.debut.localeCompare(y.debut)), sem = A.filter(s => s.debut <= ajoutJours(aj, 7)), N = nouveautes();
+    const pl = (n, un, des) => n ? n + ' ' + (n > 1 ? des : un) : '';
+    const nb = { sessions: pl(sem.length, 'dans les 7 jours', 'dans les 7 jours'), planning: pl(conflits().size, 'session en conflit', 'sessions en conflit'), documents: pl(E.volDoc, 'à compléter', 'à compléter'), rapports: pl(N.filter(n => n.nid.startsWith('rap:')).length, 'nouveau', 'nouveaux'), evaluations: pl(N.filter(n => n.nid.startsWith('ev:')).length, 'nouvelle', 'nouvelles') };
+    const tu = (ico, lib, sous, n, go, chaud, v) => h('button', { type: 'button', class: 'vtu' + (chaud ? ' chaud' : ''), 'data-tuile': v, onclick: go }, h('span', { class: 'vtu-i' }, volIco(ico, 28)), h('b', {}, lib), h('small', {}, sous || ''), n ? h('em', {}, n) : null);
+    entete(c, V.nom, JOURS_L[new Date().getDay()] + ' ' + dateFr(aj, true).replace(/^\S+ /, ''), 'Accueil');
+    if (deux()) { const o = e === 'mba' ? 'fc' : 'mba'; ajout(c, h('button', { type: 'button', class: 'vbasc', onclick: () => ouvrirVolet(o) }, volIco(VOLS[o].ico, 18), 'Passer à ' + (o === 'fc' ? 'la Formation continue' : 'MBA Corporate'))); }
+    ajout(c, h('div', { class: 'veq' }, V.eq.map(k => h('button', { type: 'button', class: 'veq-p', disabled: estMoi(k), title: estMoi(k) ? 'Vous' : 'Écrire à ' + nomComplet(k), onclick: () => { E.wa = { ...(E.wa || {}), k: 'p:' + k, q: '', mode: '' }; aller('messages'); } }, avatar(k), h('span', {}, nomDe(k))))));
+    ajout(c, h('div', { class: 'vtus' }, L.main.map(v => tu(VOL_V[v][1], VOL_V[v][0], v === 'sessions' && e === 'mba' ? 'Les sessions du MBA Corporate' : VOL_V[v][2], nb[v], () => aller(v), v === 'planning', v)), tu('evenements', 'Nouveautés', 'Tâches, rapports, avis et messages reçus', pl(N.length, 'non lue', 'non lues'), ouvrirNotifications, true, 'nouveautes')));
+    if (L.plus.length) ajout(c, h('h2', { class: 'vh2' }, 'Suivi et gestion'), h('div', { class: 'vpts' }, L.plus.map(v => h('button', { type: 'button', class: 'vpt', 'data-tuile': v, onclick: () => aller(v) }, h('span', { class: 'vtu-i' }, volIco(VOL_V[v][1], 20)), h('b', {}, VOL_V[v][0])))));
+    ajout(c, h('h2', { class: 'vh2' }, 'Prochaines sessions'), tableSessions(A.slice(0, 5)));
+  }
+
   function aller(v, racine) {
+    if (deux() && !visible(v)) { const e = SC() === 'fc' ? 'mba' : 'fc', av = E.volet; choisirVolet(e); if (!visible(v)) choisirVolet(av); } // un lien ouvre aussi son volet
     if (!racine && E.vue && E.vue !== v) E.pile.push(E.vue);
     if (racine) E.pile = [];
     E.vue = v; history.replaceState(null, '', '#' + v);
@@ -388,7 +426,7 @@
     lateral();
     const ae = document.activeElement, foc = ae && ae.closest && ae.closest('#composeur, .rp') ? ae : null, sel = foc && (foc.tagName === 'TEXTAREA' || foc.id === 'rp-q') ? [foc.selectionStart, foc.selectionEnd] : null; // v29
     const c = vider($('contenu'));
-    ({ evaluations: vEvaluations, journee: vJournee, monplanning: vMonPlanning, sessions: vSessions, documents: vDocuments, planning: vPlanning, taches: vTaches, messages: vMessages, prospection: vProspection, equipe: vEquipe, repertoire: vRepertoire, logistique: vLogistique, rapports: vRapports, dossiers: vDossiers, envois: vEnvois, attestations: vAttestations }[v] || vJournee)(c);
+    ({ accueil: vAccueil, choix: vChoix, evaluations: vEvaluations, journee: vJournee, monplanning: vMonPlanning, sessions: vSessions, documents: vDocuments, planning: vPlanning, taches: vTaches, messages: vMessages, prospection: vProspection, equipe: vEquipe, repertoire: vRepertoire, logistique: vLogistique, rapports: vRapports, dossiers: vDossiers, envois: vEnvois, attestations: vAttestations }[v] || vJournee)(c);
     try { if (E.profil && !EVP.dernier) presTic(); else presMaj(); } catch (e) {} // v32
     if (foc && foc.isConnected) { if (document.activeElement !== foc) try { foc.focus({ preventScroll: true }); if (sel) foc.setSelectionRange(sel[0], sel[1]); } catch (e) {} }
     else window.scrollTo(0, 0);
@@ -421,8 +459,8 @@
   const tableSessions = L => L.length ? h('div', { class: 'tab-sessions' }, L.map(ligneSession)) : h('p', { class: 'vide' }, 'Aucune session.');
   function pucesPf(courant, liste, chg) {
     const p = E.profil, opts = [];
-    if (p.scope !== 'mba') opts.push(['tous', 'Tous', null], ...(monPf() ? [['moi', 'Mon portefeuille', PF_COUL[monPf()]]] : []), ['Sabrina', 'Sabrina', PF_COUL.Sabrina], ['Rahim', 'Rahim', PF_COUL.Rahim], ['hors', 'Hors portefeuille', PF_COUL.hors]);
-    if (p.scope === 'tout') opts.push(['mba', 'MBA Corporate', PF_COUL.mba]);
+    if (SC() !== 'mba') opts.push(['tous', 'Tous', null], ...(monPf() ? [['moi', 'Mon portefeuille', PF_COUL[monPf()]]] : []), ['Sabrina', 'Sabrina', PF_COUL.Sabrina], ['Rahim', 'Rahim', PF_COUL.Rahim], ['hors', 'Hors portefeuille', PF_COUL.hors]);
+    if (SC() === 'tout') opts.push(['mba', 'MBA Corporate', PF_COUL.mba]);
     if (opts.length < 2) return null;
     return h('div', { class: 'puces-filtre' }, h('span', { class: 'lib' }, 'Portefeuille'),
       opts.map(([v, l, col]) => h('button', { class: 'chip' + (courant === v ? ' actif' : ''), onclick: () => chg(v) }, col ? h('span', { class: 'pt', style: { background: col } }) : null, l, h('small', {}, filtrerPf(liste, v).length))));
@@ -475,7 +513,7 @@
   function vSessions(c) {
     const f = E.filtres, base = E.sessions, aj = auj(), dl = new Date(aj + 'T12:00:00'), dim = ajoutJours(aj, -dl.getDay()), sam = ajoutJours(dim, 6);
     const L0 = filtrerPf(base, f.pf);
-    entete(c, 'Programme commun', 'ⓘ Toutes les sessions de l\'école, tous portefeuilles confondus : ' + L0.filter(s => s.debut >= '2026-11-01' || (s.fin || s.debut) >= aj).length + ' session(s) · depuis le 1er novembre 2026 et à venir' + '. Le point de couleur indique le portefeuille.');
+    entete(c, 'Sessions', 'ⓘ Toutes les sessions de l\'école, tous portefeuilles confondus : ' + L0.filter(s => s.debut >= '2026-11-01' || (s.fin || s.debut) >= aj).length + ' session(s) · depuis le 1er novembre 2026 et à venir' + '. Le point de couleur indique le portefeuille.');
     if (E.total) ajout(c, h('div', { class: 'puces' }, h('button', { class: 'btn btn-plein', onclick: nouvelleSession }, '＋ Nouvelle session')), creationsEnAttente());
     ajout(c, pucesPf(f.pf, base.filter(s => (s.fin || s.debut) >= aj), v => { f.pf = v; aller('sessions', !E.pile.length); }));
     bandeauPartenaires(c, L0, nom => { f.q = nom; f.per = 'toutes'; aller('sessions', !E.pile.length); });
@@ -724,7 +762,7 @@
           !neuve && K.some(k => ['debut', 'fin'].includes(k)) ? h('p', { class: 'chapo' }, E.direct && /^EQ-/.test(s.id) ? 'L\'événement Google Agenda sera corrigé tout seul.' : 'Pensez aussi à corriger l\'événement dans Google Agenda.') : null)); recap.scrollIntoView({ block: 'nearest' }); return; }
       b.disabled = true;
       try { const m = {}, a = {}; for (const k of K) { m[k] = f[k]; a[k] = avant(k); }
-        if (neuve) { await envoyerRetour('nouvelle', s.id, JSON.stringify({ m })); toast(E.direct ? 'Session créée : toute l\'équipe la voit. Elle s\'ajoute à Google Agenda dans l\'heure (du dimanche au jeudi, de 8 h à 19 h).' : 'Session créée. Elle apparaîtra dans le Programme commun à la prochaine synchronisation.'); fermerPanneau(); lateral(); if (E.direct) aller(E.vue, !E.pile.length); return; }
+        if (neuve) { await envoyerRetour('nouvelle', s.id, JSON.stringify({ m })); toast(E.direct ? 'Session créée : toute l\'équipe la voit. Elle s\'ajoute à Google Agenda dans l\'heure (du dimanche au jeudi, de 8 h à 19 h).' : 'Session créée. Elle apparaîtra dans les Sessions à la prochaine synchronisation.'); fermerPanneau(); lateral(); if (E.direct) aller(E.vue, !E.pile.length); return; }
         await envoyerRetour('champ', s.id, JSON.stringify({ m, a })); toast('Modifications enregistrées. ' + txtFait()); ficheSession(id); lateral(); }
       catch (e) { msg.textContent = 'Échec : ' + e.message; b.disabled = false; }
     });
@@ -1024,7 +1062,7 @@
     const pl = mien ? 'tous' : E.filtres.plan || 'tous', T0 = (mien ? E.planListe : E.tout).filter(s => !exclue(s) && (s.fin || s.debut) >= iso(1) && s.debut <= iso(nb)), L = filtrerPf(T0, pl);
     const conflit = new Set();
     for (const x of L) for (const y of L) if (x !== y && x.data.formateur && nrm(x.data.formateur) === nrm(y.data.formateur) && x.debut <= (y.fin || y.debut) && y.debut <= (x.fin || x.debut)) conflit.add(x.id);
-    if (!mien) entete(c, 'Planning commun · ' + MOIS_L[mo] + ' ' + an, 'Agenda de toute l\'école, ou par portefeuille client. Chaque session porte le logo du partenaire et la couleur de son portefeuille ; une session de plusieurs jours forme une seule barre, avec son nombre de jours. En rouge : le même intervenant est prévu sur deux sessions en même temps.');
+    if (!mien) entete(c, 'Planning · ' + MOIS_L[mo] + ' ' + an, 'Agenda de toute l\'école, ou par portefeuille client. Chaque session porte le logo du partenaire et la couleur de son portefeuille ; une session de plusieurs jours forme une seule barre, avec son nombre de jours. En rouge : le même intervenant est prévu sur deux sessions en même temps.');
     const oP = SC() === 'mba' ? [['tous', 'Agenda complet', null]] : [['tous', 'Agenda complet', null], ...(monPf() ? [['moi', 'Mon portefeuille', PF_COUL[monPf()]]] : []), ['Sabrina', 'Sabrina', PF_COUL.Sabrina], ['Rahim', 'Rahim', PF_COUL.Rahim], ['hors', 'Hors portefeuille', PF_COUL.hors], ...(SC() === 'tout' ? [['mba', 'MBA Corporate', PF_COUL.mba]] : [])];
     if (!mien) ajout(c, h('div', { class: 'puces-filtre' }, h('span', { class: 'lib' }, 'Agenda'), oP.map(([v, l, col]) => h('button', { class: 'chip' + (pl === v ? ' actif' : ''), onclick: () => { E.filtres.plan = v; aller('planning', !E.pile.length); } }, col ? h('span', { class: 'pt', style: { background: col } }) : null, l, h('small', {}, filtrerPf(T0, v).length)))));
     // v11 (21/12) : une session de plusieurs jours = UNE seule barre (logo + « n jours »), coupée en fin de semaine avec ◂ / ▸
@@ -1685,7 +1723,7 @@
   async function chargerGroupes() { try { E.groupes = await api('p_conv?select=id,nom,membres,cree_par,cree,maj&order=id'); } catch (e) { E.groupes = E.groupes || []; } }
 
   // ---------- Prospection MBA Corporate (v14, 22/12) : chiffres Fenekio du matin, lecture seule ----------
-  const MBA_CONS = ['mohamed', 'akila', 'radia'];
+  const MBA_CONS = ['mohamed', 'akila', 'radia', 'amine'];
   async function vProspection(c) {
     if (E.mba === undefined) { ajout(c, h('p', { class: 'vide' }, 'Chargement…')); try { const L = await api('p_mba?select=data,maj'); E.mba = L[0] || null; } catch (e) { E.mba = null; } return aller('prospection', !E.pile.length); }
     const D = E.mba && E.mba.data, me = E.profil.cle, toutVoir = !MBA_CONS.includes(me);
@@ -2335,7 +2373,7 @@
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 39;
+  const VERSION_PORTAIL = 40;
   const occupe = () => { const a = document.activeElement; if (a && a.id === 'rp-d') return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
