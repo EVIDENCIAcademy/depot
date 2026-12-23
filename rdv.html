@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer">
+<title>Votre rendez-vous · EVIDENCIA Business Academy</title><link rel="icon" href="logo.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{--nuit:#072F61;--ciel:#38B6FF;--gau:#1F5FA8;--mut:#566784;--ln:#d9e4f1}
+*{box-sizing:border-box}body{margin:0;font-family:Nunito,'Segoe UI',Arial,sans-serif;background:#F4F8FD;color:var(--nuit);line-height:1.45;font-size:16px}
+header{background:var(--nuit);padding:14px 18px;text-align:center}header img{height:46px}
+main{max-width:640px;margin:0 auto;padding:22px 16px 50px}h1{font-size:25px;font-weight:900;margin:0 0 6px;letter-spacing:-.02em}.sub{color:var(--mut);margin:0 0 20px}
+section{background:#fff;border-radius:20px;padding:18px;margin:0 0 14px;box-shadow:0 1px 3px #072f6114}h2{font-size:17px;font-weight:800;margin:0 0 12px}
+button,.lien{font:inherit;color:inherit;cursor:pointer}:is(button,a):focus-visible{outline:3px solid var(--ciel);outline-offset:2px}
+.cx{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.cx button,.hs button,.js button{border:2px solid var(--ln);background:#fff;border-radius:14px;font-weight:700}
+.cx button{padding:14px;text-align:left}.cx b{display:block;font-weight:800}.cx small{color:var(--mut);font-size:13px;font-weight:600}
+.js{display:flex;gap:8px;overflow-x:auto;padding:3px 3px 10px;margin:0 -3px}.js button{flex:none;min-width:78px;padding:10px 8px;text-align:center;line-height:1.2}.js b{display:block;font-size:21px;font-weight:900}.js small{font-size:12.5px;font-weight:700;color:var(--mut)}
+@media(max-width:480px){.cx{grid-template-columns:1fr}}.hs{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px;margin-top:4px}.hs button{min-height:46px;font-variant-numeric:tabular-nums}
+:is(.cx,.js,.hs) button[aria-pressed=true]{background:var(--nuit);border-color:var(--nuit);color:#fff}:is(.cx,.js) button[aria-pressed=true] small{color:#BFE3FF}:is(.cx,.js,.hs) button:hover{border-color:var(--ciel)}
+.pt{font-size:13.5px;font-weight:800;color:var(--mut);margin:12px 0 6px}
+.go{display:block;width:100%;text-align:center;text-decoration:none;border:0;border-radius:99px;background:var(--gau);color:#fff;font-weight:800;font-size:17px;padding:15px;min-height:52px}.go:disabled{opacity:.45;cursor:default}.go.alt{background:#E8F5FF;color:var(--nuit)}
+.acts{display:grid;gap:10px;margin-top:16px}.lien{border:0;background:none;text-decoration:underline;color:var(--gau);font-weight:700;padding:10px}
+.q{text-align:center}.q .d{font-size:23px;font-weight:900;margin:4px 0;letter-spacing:-.02em}.q .d::first-letter{text-transform:uppercase}.q .v{width:58px;height:58px;border-radius:50%;background:var(--ciel);display:grid;place-items:center;margin:0 auto 12px}
+.m{min-height:24px;font-weight:700;margin:10px 0 0;text-align:center}.m.e{color:#a8321f}.tz{font-size:13.5px;color:var(--mut);margin:12px 0 0;font-weight:600}
+footer{text-align:center;color:var(--mut);font-size:13px;padding:0 16px 30px}[hidden]{display:none!important}
+</style></head><body><header><img src="logo.png" alt="EVIDENCIA Business Academy"></header><main id="m" aria-live="polite"><p class="sub">Chargement de vos créneaux…</p></main>
+<footer>EVIDENCIA Business Academy, Alger</footer>
+<script>
+(function(){'use strict';
+var API='https://kmjmmyymmkczlaauyzlx.supabase.co/rest/v1/rpc/',K='sb_publishable_QVgT8RcDyY65O_wNODodVA_8rXbOvkJ',TZ='Africa/Algiers';
+// Le nom reste après le # : il n'est envoyé à aucun serveur
+var h=new URLSearchParams(location.hash.slice(1)),J=(h.get('t')||'').replace(/[^a-f0-9]/g,''),N=(h.get('n')||'').slice(0,80),M=document.getElementById('m'),D=null,S={c:'',j:'',h:'',mod:false},occ=false,tzm;
+var O={mba:'MBA Corporate',fc:'Formation continue',cert:'Certificats corporate',el:'Solution e-learning',as:'Assessments'};
+var C={whatsapp:['WhatsApp','Nous vous appelons sur WhatsApp'],tel:['Téléphone','Nous vous appelons'],zoom:['Zoom','En visio, par un lien']};
+var e=function(x){return String(x==null?'':x).replace(/[&<>"']/g,function(c){return'&#'+c.charCodeAt(0)+';'})};
+var f=function(d,o){return new Intl.DateTimeFormat('fr-FR',Object.assign({timeZone:TZ},o)).format(new Date(d))},hr=function(d){return f(d,{hour:'2-digit',minute:'2-digit'})},jr=function(d){return new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(d))},lg=function(d){return f(d,{weekday:'long',day:'numeric',month:'long'})};
+function rpc(n,b){var a=new AbortController(),t=setTimeout(function(){a.abort()},20000);return fetch(API+n,{method:'POST',headers:{'Content-Type':'application/json',apikey:K},body:JSON.stringify(b),signal:a.signal}).then(function(r){if(!r.ok)throw 0;return r.json()}).finally(function(){clearTimeout(t)})}
+function msg(t,k){var x=document.getElementById('msg');if(x){x.textContent=t||'';x.className='m '+(k||'')}}
+function vide(t,s,b){M.innerHTML='<section class="q"><h1>'+e(t)+'</h1><p class="sub">'+e(s)+'</p>'+(b?'<button class="go" id="re">Réessayer</button>':'')+'</section>';if(b)document.getElementById('re').onclick=charge}
+function charge(){if(!J)return vide('Lien incomplet','Rouvrez le lien reçu dans votre message.');rpc('rdv_lire',{j:J}).then(function(d){D=d;page()}).catch(function(){vide('Connexion interrompue','Vérifiez votre connexion, puis réessayez.',1)})}
+function page(){clearTimeout(tzm);
+  if(!D.ok)return vide('Ce lien n\'est plus actif','Écrivez à votre conseiller pour recevoir de nouveaux créneaux.');
+  var r=D.rdv;if(r&&!S.mod){if(r.statut==='prevu'){return new Date(r.debut).getTime()+r.duree*6e4>new Date(D.maintenant).getTime()?confirme(r):vide('Ce rendez-vous est passé','Merci pour cet échange avec EVIDENCIA.')}if(r.statut!=='annule')return vide('Ce rendez-vous est terminé','Merci pour cet échange avec EVIDENCIA.')}
+  choix(r)}
+function choix(r){var can=D.canaux;if(!S.c||can.indexOf(S.c)<0)S.c=can.length===1?can[0]:'';
+  var L=D.libres.filter(function(x){return S.c!=='zoom'||x.z}),G={};L.forEach(function(x){(G[jr(x.d)]=G[jr(x.d)]||[]).push(x.d)});var JS=Object.keys(G);
+  if(!D.libres.length)return vide('Plus de créneau disponible','Écrivez à votre conseiller : de nouveaux horaires vous seront proposés.');
+  if(!G[S.j])S.j=JS[0]||'';if((G[S.j]||[]).indexOf(S.h)<0)S.h='';
+  var am=(G[S.j]||[]).filter(function(d){return +hr(d).slice(0,2)<12}),pm=(G[S.j]||[]).filter(function(d){return +hr(d).slice(0,2)>=12}),bt=function(d){return'<button type="button" data-h="'+e(d)+'" aria-pressed="'+(S.h===d)+'">'+hr(d)+'</button>'};
+  var y=scrollY,sx=(M.querySelector('.js')||{}).scrollLeft||0;
+  M.innerHTML='<h1>'+(N?'Bonjour '+e(N)+',':'Bonjour,')+'</h1><p class="sub">'+(S.mod?'Choisissez un nouvel horaire avec ':r&&r.statut==='annule'?'Votre rendez-vous a été annulé. Vous pouvez en choisir un autre avec ':'Choisissez votre rendez-vous de '+D.duree+' minutes avec ')+e(D.cons)+(O[D.offre]?', au sujet de : <b>'+O[D.offre]+'</b>':'')+'.</p>'
+  +(can.length>1?'<section><h2>Comment souhaitez-vous échanger ?</h2><div class="cx">'+can.map(function(c){return'<button type="button" data-c="'+c+'" aria-pressed="'+(S.c===c)+'"><b>'+C[c][0]+'</b><small>'+C[c][1]+'</small></button>'}).join('')+'</div></section>':'')
+  +'<section><h2>Quel jour ?</h2>'+(JS.length?'<div class="js">'+JS.map(function(j){var d=G[j][0];return'<button type="button" data-j="'+j+'" aria-pressed="'+(S.j===j)+'"><small>'+e(f(d,{weekday:'short'}))+'</small><b>'+e(f(d,{day:'numeric'}))+'</b><small>'+e(f(d,{month:'short'}))+'</small></button>'}).join('')+'</div><h2 style="margin-top:12px">À quelle heure ?</h2>'
+  +(am.length?'<p class="pt">Matin</p><div class="hs">'+am.map(bt).join('')+'</div>':'')+(pm.length?'<p class="pt">Après-midi</p><div class="hs">'+pm.map(bt).join('')+'</div>':''):'<p>Plus de créneau en Zoom. Choisissez un autre moyen.</p>')+'<p class="tz">Horaires indiqués à l\'heure d\'Alger.</p></section>'
+  +'<button class="go" id="ok" '+(S.c&&S.h?'':'disabled')+'>'+(S.h?'Confirmer le '+e(f(S.h,{weekday:'long',day:'numeric',month:'long'}))+' à '+hr(S.h):'Confirmer mon rendez-vous')+'</button><p class="m" id="msg">'+(S.h&&!S.c?'Choisissez comment vous souhaitez échanger.':'')+'</p>'+(S.mod?'<p style="text-align:center"><button class="lien" id="ret">Garder mon rendez-vous actuel</button></p>':'');
+  var js=M.querySelector('.js');if(js)js.scrollLeft=sx;scrollTo(0,y);
+  M.querySelectorAll('[data-c],[data-j],[data-h]').forEach(function(b){b.onclick=function(){var a=b.dataset;if(a.c)S.c=a.c;if(a.j){S.j=a.j;S.h=''}if(a.h)S.h=a.h;choix(r);var k=a.c?'[data-c="'+a.c+'"]':a.j?'[data-j="'+a.j+'"]':'[data-h="'+a.h+'"]',z=M.querySelector(k);if(z)z.focus({preventScroll:true})}});
+  document.getElementById('ok').onclick=prendre;var q=document.getElementById('ret');if(q)q.onclick=function(){S.mod=false;page()}}
+function prendre(){if(occ||!S.c||!S.h)return;occ=true;document.getElementById('ok').disabled=true;msg('Enregistrement…');
+  rpc('rdv_prendre',{j:J,d:S.h,c:S.c}).then(function(d){occ=false;if(d.ok){D=d;S.mod=false;S.h='';page();scrollTo(0,0);return}
+    if(d.raison==='trop')return vide('Trop de changements','Écrivez à votre conseiller pour fixer un nouvel horaire.');
+    return rpc('rdv_lire',{j:J}).then(function(n){D=n;S.h='';page();msg('Ce créneau vient d\'être pris. Choisissez-en un autre.','e')})}).catch(function(){occ=false;var b=document.getElementById('ok');if(b)b.disabled=false;msg('Connexion interrompue : réessayez.','e')})}
+function confirme(r){var fin=new Date(new Date(r.debut).getTime()+r.duree*6e4),u=function(d){return new Date(d).toISOString().replace(/[-:]|\.\d{3}/g,'')},ti='Rendez-vous EVIDENCIA avec '+D.cons,ou=r.canal==='zoom'?(r.zoom||'Zoom'):C[r.canal][0];
+  var c=r.canal==='zoom'?(r.zoom?'En visio, sur Zoom.':'En visio, sur Zoom. Le lien s\'affichera sur cette page : gardez-la.'):r.canal==='whatsapp'?e(D.cons)+' vous appellera sur WhatsApp.':e(D.cons)+' vous appellera par téléphone.';
+  M.innerHTML='<section class="q"><div class="v"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#072F61" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.500"/></svg></div><h1>Votre rendez-vous est confirmé</h1><p class="d">'+e(lg(r.debut))+' à '+hr(r.debut)+'</p><p class="sub" style="margin:0">'+r.duree+' minutes avec '+e(D.cons)+', heure d\'Alger.<br>'+c+'</p><div class="acts">'+(r.canal==='zoom'&&/^https:\/\/([a-z0-9-]+\.)?zoom\.us\//.test(r.zoom||'')?'<a class="go" href="'+e(r.zoom)+'" target="_blank" rel="noopener">Rejoindre sur Zoom</a>':'')
+  +'<a class="go alt" target="_blank" rel="noopener" href="https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent(ti)+'&dates='+u(r.debut)+'/'+u(fin)+'&details='+encodeURIComponent(ou)+'">Ajouter à Google Agenda</a><button class="go alt" id="ics">Ajouter à un autre agenda</button></div><p id="an"><button class="lien" id="mod">Changer d\'horaire</button><button class="lien" id="sup">Annuler</button></p><p class="m" id="msg"></p></section>';
+  document.getElementById('ics').onclick=function(){var x=function(s){return s.replace(/([\\,;])/g,'\\$1')},t=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//EVIDENCIA//RDV//FR','BEGIN:VEVENT','UID:'+J.slice(0,12)+'@evidencia.dz','DTSTAMP:'+u(Date.now()),'DTSTART:'+u(r.debut),'DTEND:'+u(fin),'SUMMARY:'+x(ti),'LOCATION:'+x(ou),'BEGIN:VALARM','TRIGGER:-PT15M','ACTION:DISPLAY','DESCRIPTION:'+x(ti),'END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n'),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/calendar'}));a.download='rendez-vous-evidencia.ics';a.click();setTimeout(function(){URL.revokeObjectURL(a.href)},5000)};
+  document.getElementById('mod').onclick=function(){S.mod=true;S.c=r.canal;rpc('rdv_lire',{j:J}).then(function(d){D=d;page()}).catch(function(){S.mod=false;msg('Connexion interrompue : réessayez.','e')})};
+  document.getElementById('sup').onclick=function(){var z=document.getElementById('an');z.innerHTML='Annuler ce rendez-vous ?<br><button class="lien" id="oui">Oui, annuler</button><button class="lien" id="non">Non, le garder</button>';document.getElementById('non').onclick=function(){confirme(r)};document.getElementById('oui').onclick=function(){this.disabled=true;rpc('rdv_annuler',{j:J}).then(function(d){D=d;page()}).catch(function(){confirme(r);msg('Connexion interrompue : réessayez.','e')})}};
+  if(r.canal==='zoom'&&!r.zoom){S.n=(S.n||0)+1;if(S.n<8)tzm=setTimeout(function(){rpc('rdv_lire',{j:J}).then(function(d){if(!S.mod&&d.rdv&&d.rdv.zoom){D=d;page()}else if(!S.mod)confirme(r)}).catch(function(){})},4000)}}
+window.addEventListener('hashchange',function(){location.reload()});charge();
+})();
+</script></body></html>
