@@ -326,6 +326,14 @@
     for (const n of L) n.lu = E.lus.has(n.nid) || String(n.le) <= cut;
     return toutes ? L : L.filter(n => !n.lu);
   }
+  // v47 : la cloche de Hafida ne porte que sur ses messages (privés, groupes, équipe, réponses, mentions, appels manqués) ; les autres profils ne changent pas
+  const CLOCHE_DES = '2026-12-23T11:10:00.000Z'; // compteur remis à zéro à cette date ; les messages plus anciens restent dans la Messagerie
+  const clocheMsg = () => !!E.profil && E.profil.cle === 'direction';
+  function cloche(toutes) {
+    if (!clocheMsg()) return nouveautes(toutes);
+    const L = nouveautes(true).filter(n => n.nid.startsWith('msg:')).map(n => ({ ...n, lu: n.lu || Date.parse(n.le) <= Date.parse(CLOCHE_DES) }));
+    return toutes ? L : L.filter(n => !n.lu);
+  }
   // v46 : prospects primaires d'un conseiller MBA, d'après le relevé Fenekio du matin
   function mbaEtat(k) {
     const D = E.mba && E.mba.data, x = D && D.conseillers && D.conseillers[k]; if (!x || !MBA_CONS.includes(k)) return null;
@@ -423,10 +431,10 @@
          ['Rapports et évaluations', 'lus en direct dès qu\'un intervenant ou un apprenant répond']].map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
         h('button', { class: 'btn btn-plein', onclick: async () => { try { await charger(); fermerPanneau(); aller(E.vue, !E.pile.length); toast('Données rechargées.'); } catch (e) { toast('Échec : ' + e.message); } } }, '⟳ Recharger maintenant'));
       ouvrirPanneau(); };
-    const al = alertes(), rouges = al.filter(x => x.niv === 'rouge').length, nvx = nouveautes(), nv = nvx.length;
-    const nb = $('nb-notif'); nb.textContent = nv + rouges; nb.className = 'compteur' + (nv + rouges ? ' rouge' : '');
-    $('nb-notif-m').textContent = nv + rouges; $('nb-notif-m').hidden = !(nv + rouges);
-    document.title = (nv + rouges ? '(' + (nv + rouges) + ') ' : '') + 'Application EVIDENCIA';
+    const al = alertes(), rouges = al.filter(x => x.niv === 'rouge').length, nvx = nouveautes(), nv = cloche().length, rg = clocheMsg() ? 0 : rouges; // v47
+    const nb = $('nb-notif'); nb.textContent = nv + rg; nb.className = 'compteur' + (nv + rg ? ' rouge' : '');
+    $('nb-notif-m').textContent = nv + rg; $('nb-notif-m').hidden = !(nv + rg);
+    document.title = (nv + rg ? '(' + (nv + rg) + ') ' : '') + 'Application EVIDENCIA';
     const ouv = mesTaches().filter(t => !estFini(t)), retard = ouv.some(t => etatTache(t)[0] === 'retard');
     const docTodo = filtrerPf(E.sessions, monPf() ? 'moi' : 'tous').filter(x => !exclue(x) && x.debut <= ajoutJours(auj(), 14) && (x.fin || x.debut) >= ajoutJours(auj(), -7) && D(x).todo).length;
     const cpt = { journee: [al.length, rouges ? 'rouge' : ''], taches: [ouv.length, retard ? 'rouge' : ''], documents: [docTodo, docTodo ? 'rouge' : ''], planning: [conflits().size, 'rouge'], monplanning: [mesSessions().filter(s => (s.fin || s.debut) >= auj() && s.debut <= ajoutJours(auj(), 7) && D(s).todo).length, 'rouge'],
@@ -1304,19 +1312,19 @@
 
   // ---------- Notifications ----------
   function ouvrirNotifications() {
-    const c = vider($('p-corps')), T = nouveautes(true), N = T.filter(n => !n.lu), lues = T.filter(n => n.lu).slice(0, 8), al = alertes();
+    const c = vider($('p-corps')), T = cloche(true), N = T.filter(n => !n.lu), lues = T.filter(n => n.lu).slice(0, 8), al = alertes(), seul = clocheMsg();
     const rafr = () => { lateral(); ouvrirNotifications(); };
     const ligne = n => h('div', { class: 'notif' + (n.lu ? '' : ' nouv') },
       h('button', { class: 'coche' + (n.lu ? ' faite' : ''), title: n.lu ? 'Lue' : 'Marquer comme lue', onclick: async e => { e.stopPropagation(); if (n.lu) return; try { await marquerLu([n.nid]); rafr(); } catch (er) { toast('Échec : ' + er.message); } } }, n.lu ? '✓' : ''),
       h('span', { class: 'pic' }, n.pic),
       h('div', { class: 'nt', onclick: async () => { try { await marquerLu([n.nid]); } catch (e) {} fermerPanneau(); lateral(); n.go(); } }, h('b', {}, n.titre), h('small', {}, n.sous), h('small', {}, dateFr(n.le, true))),
       n.reagir && !n.lu ? h('button', { class: 'btn btn-petit', onclick: async e => { e.stopPropagation(); try { await marquerLu([n.nid]); await n.reagir[1](); if (E.vue !== 'messages') { toast('C\'est noté.'); rafr(); } } catch (er) { toast('Échec : ' + er.message); } } }, n.reagir[0]) : null);
-    ajout(c, h('h2', {}, '🔔 Notifications'), h('p', { class: 'chapo' }, 'Cochez une notification quand vous l\'avez traitée ; elle reste non lue tant qu\'elle n\'est pas cochée, sur tous vos appareils. Les alertes en cours, elles, disparaissent quand le problème est réglé.'));
+    ajout(c, h('h2', {}, '🔔 Notifications'), h('p', { class: 'chapo' }, seul ? 'Vos messages, les réponses, les mentions et les appels manqués. Le suivi de l\'équipe se trouve dans « À faire » et « Tâches ».' : 'Cochez une notification quand vous l\'avez traitée ; elle reste non lue tant qu\'elle n\'est pas cochée, sur tous vos appareils. Les alertes en cours, elles, disparaissent quand le problème est réglé.'));
     ajout(c, h('div', { class: 'bloc-titre' }, h('h3', {}, 'Non lues', h('span', { class: 'nb' + (N.length ? ' rouge' : '') }, N.length)),
-      N.length ? h('button', { class: 'btn btn-petit', onclick: async () => { try { await toutLu(); rafr(); } catch (e) { toast('Échec : ' + e.message); } } }, '✓ Tout marquer comme lu') : null),
+      N.length ? h('button', { class: 'btn btn-petit', onclick: async () => { try { if (seul) await marquerLu(N.map(n => n.nid)); else await toutLu(); rafr(); } catch (e) { toast('Échec : ' + e.message); } } }, '✓ Tout marquer comme lu') : null),
       N.length ? N.slice(0, 60).map(ligne) : h('p', { class: 'vide-ok' }, '✓ Tout est lu.'));
     if (lues.length) ajout(c, h('h3', { style: { marginTop: '14px' } }, 'Déjà lues (récentes)'), lues.map(ligne));
-    ajout(c, h('h3', { style: { marginTop: '16px' } }, 'Alertes en cours', h('span', { class: 'nb' }, al.length)), al.length ? al.map(ligneAlerte) : h('p', { class: 'vide-ok' }, '✓ Aucune alerte.'));
+    if (!seul) ajout(c, h('h3', { style: { marginTop: '16px' } }, 'Alertes en cours', h('span', { class: 'nb' }, al.length)), al.length ? al.map(ligneAlerte) : h('p', { class: 'vide-ok' }, '✓ Aucune alerte.'));
     ouvrirPanneau();
   }
 
@@ -2556,8 +2564,8 @@
   // Rafraîchissement discret toutes les 5 minutes si la page reste ouverte (avec avis s'il y a du nouveau)
   setInterval(async () => {
     if (!E.profil || document.visibilityState !== 'visible' || !$('voile').hidden) return;
-    const avant = nouveautes().length;
-    try { await charger(); E.rep = null; E.logi = null; aller(E.vue, !E.pile.length); const n = nouveautes().length - avant; if (n > 0) toast('🔔 ' + n + ' nouveauté(s) : ouvrez les notifications.'); } catch (e) {}
+    const avant = cloche().length;
+    try { await charger(); E.rep = null; E.logi = null; aller(E.vue, !E.pile.length); const n = cloche().length - avant; if (n > 0) toast('🔔 ' + n + ' nouveauté(s) : ouvrez les notifications.'); } catch (e) {}
   }, 300000);
   // v13 (22/12) : messages vérifiés toutes les 15 s (aussi fenêtre cachée), avec un bip et une alerte du Mac
   const SON_CLE = 'ev-son-messages';
@@ -2610,7 +2618,7 @@
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 46;
+  const VERSION_PORTAIL = 47;
   const occupe = () => { const a = document.activeElement; if (a && a.id === 'rp-d') return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
@@ -2622,8 +2630,8 @@
       const [sy] = await api('p_sync?select=dernier,details');
       const ref = x => x && x.details && x.details.reflet || 0, neuf = sy && E.sync && ref(sy) > ref(E.sync); // v26 : un collègue vient d'enregistrer
       if (sy && E.sync && (neuf || sy.dernier !== E.sync.dernier) && $('voile').hidden && !occupe()) {
-        const avant = nouveautes().length; await charger(); E.rep = null; E.logi = null; aller(E.vue, !E.pile.length);
-        const n = nouveautes().length - avant; toast(n > 0 ? '🔔 ' + n + ' nouveauté(s) : ouvrez les notifications.' : neuf ? '☁ Un collègue vient d\'enregistrer un changement : données à jour.' : '☁ Données mises à jour depuis l\'application.');
+        const avant = cloche().length; await charger(); E.rep = null; E.logi = null; aller(E.vue, !E.pile.length);
+        const n = cloche().length - avant; toast(n > 0 ? '🔔 ' + n + ' nouveauté(s) : ouvrez les notifications.' : neuf ? '☁ Un collègue vient d\'enregistrer un changement : données à jour.' : '☁ Données mises à jour depuis l\'application.');
       }
     } catch (e) {}
   }
