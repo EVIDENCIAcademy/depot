@@ -34,7 +34,7 @@ self.addEventListener('push', e => { let d = {}; try { d = e.data.json(); } catc
 // Total sur l'icône (Dock, écran d'accueil) quand l'application est fermée ; la page remet le vrai compte à son ouverture
 async function compter() { try { const c = await caches.open('evidencia-reglages'), r = await c.match('total'), n = (r ? +await r.text() || 0 : 0) + 1; await c.put('total', new Response(String(n))); if (self.navigator.setAppBadge) await self.navigator.setAppBadge(n); } catch (e) {} }
 async function alerter(d) {
-  const nom = String(d.nom || 'EVIDENCIA').slice(0, 60), base = { icon: 'icone-192.png', badge: 'icone-192.png', lang: 'fr', data: d };
+  const nom = String(d.nom || 'EVIDENCIA').replace(/^Dr /, '').split(' ')[0].slice(0, 60), base = { icon: 'icone-192.png', badge: 'icone-192.png', lang: 'fr', data: d };
   if (d.t === 'appel' && Date.now() - d.ts < 55000) {
     dire({ accuse: d.id, n: d.n });
     const opt = { ...base, body: d.video ? 'Appel vidéo dans l\'application EVIDENCIA' : 'Appel audio dans l\'application EVIDENCIA', tag: 'ev-appel', renotify: true, silent: false, requireInteraction: true, vibrate: [600, 300, 600, 300, 600, 300, 600], actions: [{ action: 'oui', title: 'Décrocher' }, { action: 'non', title: 'Raccrocher' }] };

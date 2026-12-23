@@ -19,10 +19,12 @@
     ['logistique', 'Logistique', '✈️', 'logistique'], ['rapports', 'Rapports post-formation', '📝', 'rapports'], ['evaluations', 'Évaluations à chaud', '⭐', 'evaluations'], ['dossiers', 'Dossiers post-formation', '🗂️', 'dossiers'], ['envois', 'Envois de la semaine', '📤', 'envois'], ['attestations', 'Attestations', '🎓', 'attestations'], ['repertoire', 'Répertoire', '📇', 'repertoire']];
   // Code couleur de l'application (option B) : collaborateurs et portefeuilles
   const EQUIPE = {
-    sabrina: ['Sabrina AIT HAMADOUCHE', '#38B6FF', 'Chargée de compte'], rahim: ['Rahim BENKHIDER', '#072F61', 'Chargé de compte'],
-    ouarda: ['Ouarda REMILI', '#7281A4', 'Organisation et logistique'], loudmila: ['Loudmila DEKHILI', '#A7B4CC', 'Rapports et qualité'],
-    mohamed: ['Mohamed MELIANI', '#1F4E9C', 'Conseiller MBA Corporate'], akila: ['Akila BOUDAOUD', '#0FA3A3', 'Conseillère MBA Corporate'], radia: ['Radia BADSI', '#7B61D9', 'Conseillère MBA Corporate'], imene: ['Imene EL KEURTI', '#38B6FF', 'Digital et suivi MBA Corporate'], lynda: ['Lynda BOUCHELAGHEM', '#C3CCDA', 'Suivi des sessions'], amine: ['Amine BOUCHELAGHEM', '#5B8DEF', ''], direction: ['Hafida KEDDARI', '#1F5FA8', 'Direction'], fethi: ['Dr Fethi FERHANE', '#0B2A55', 'Direction'], essai: ['Compte d\'essai', '#94A3BF', 'Essai']
+    sabrina: ['Sabrina', '#38B6FF', 'Chargée de compte'], rahim: ['Rahim', '#072F61', 'Chargé de compte'],
+    ouarda: ['Ouarda', '#7281A4', 'Organisation et logistique'], loudmila: ['Loudmila', '#A7B4CC', 'Rapports et qualité'],
+    mohamed: ['Mohamed', '#1F4E9C', 'Conseiller MBA Corporate'], akila: ['Akila', '#0FA3A3', 'Conseillère MBA Corporate'], radia: ['Radia', '#7B61D9', 'Conseillère MBA Corporate'], imene: ['Imene', '#38B6FF', 'Digital et suivi MBA Corporate'], lynda: ['Lynda', '#C3CCDA', 'Suivi des sessions'], amine: ['Amine', '#5B8DEF', ''], direction: ['Hafida', '#1F5FA8', 'Direction'], fethi: ['Fethi', '#0B2A55', 'Direction'], essai: ['Compte d\'essai', '#94A3BF', 'Essai']
   };
+  // Outil interne : l'équipe s'affiche par son prénom. Les initiales (pastilles sans photo) restent sur deux lettres.
+  const INITIALES = { sabrina: 'SA', rahim: 'RB', ouarda: 'OR', loudmila: 'LD', mohamed: 'MM', akila: 'AB', radia: 'RB', imene: 'IE', lynda: 'LB', amine: 'AB', direction: 'HK', fethi: 'FF' };
   const PF_COUL = { Sabrina: '#38B6FF', Rahim: '#072F61', hors: '#7281A4', mba: '#1F4E9C' };
   const coulSession = s => s.esp === 'mba' ? PF_COUL.mba : PF_COUL[s.pf] || PF_COUL.hors;
   // Logos clients : mêmes clés et alias que l'application
@@ -71,7 +73,7 @@
   // v15 (22/12) : photo de profil (annuaire p_equipe.photo, lu une fois connecté), sinon initiales
   const photoDe = cle => { const x = E.annu && E.annu.get(cle); return x && /^data:image\/(jpeg|png|webp);base64,/.test(x.photo || '') ? x.photo : null; };
   const avatar = (cle, cls) => { const e = EQUIPE[cle] || [cle, '#7281A4'], ph = photoDe(cle);
-    return h('span', { class: 'avatar' + (ph ? ' photo' : '') + (cls ? ' ' + cls : ''), 'data-cle': cle, style: { background: e[1], color: ['#A7B4CC', '#C3CCDA', '#94A3BF'].includes(e[1]) ? '#072F61' : '#fff', boxShadow: '0 0 0 2px ' + e[1] }, title: e[0] }, ph ? h('img', { src: ph, alt: '' }) : initiales(e[0])); };
+    return h('span', { class: 'avatar' + (ph ? ' photo' : '') + (cls ? ' ' + cls : ''), 'data-cle': cle, style: { background: e[1], color: ['#A7B4CC', '#C3CCDA', '#94A3BF'].includes(e[1]) ? '#072F61' : '#fff', boxShadow: '0 0 0 2px ' + e[1] }, title: e[0] }, ph ? h('img', { src: ph, alt: '' }) : INITIALES[cle] || initiales(e[0])); };
   const rafraichirPhotos = () => document.querySelectorAll('.avatar[data-cle]').forEach(a => { const ph = photoDe(a.dataset.cle); if (ph && !a.querySelector('img')) { a.textContent = ''; a.classList.add('photo'); a.append(h('img', { src: ph, alt: '' })); } });
   const nomDe = cle => cle === 'direction' ? 'Hafida' : cle === 'fethi' ? 'Fethi' : (EQUIPE[cle] ? EQUIPE[cle][0].split(' ')[0] : cle);
 
@@ -411,7 +413,7 @@
     $('c-moi').textContent = ''; try { caches.open('evidencia-reglages').then(c => c.put('moi', new Response(MOI))).catch(() => {}); } catch (e) {} // v42 : les alertes rouvrent le bon accès
     $('ecran-connexion').hidden = true; $('ecran-portail').hidden = false; if (window.EVA) EVA.demarrer(outilsAppel); if (window.EVN) EVN.demarrer({ api, h, toast, ouvrir: ouvrirLien });
     const eq = EQUIPE[E.profil.cle] || [E.profil.nom, '#7281A4', ''];
-    vider($('moi')).append(avatar(E.profil.cle), h('div', {}, h('b', {}, E.profil.nom), h('small', {}, eq[2] + (monPf() ? ' · portefeuille ' + monPf() : ''))));
+    vider($('moi')).append(avatar(E.profil.cle), h('div', {}, h('b', {}, eq[0]), h('small', {}, eq[2] + (monPf() ? ' · portefeuille ' + monPf() : ''))));
     const voulu = (location.hash || '').slice(1), sid = /^s-/.test(voulu) ? voulu.slice(2) : '';
     const lien = /^msg=([^&]+)(&voc=1|&app=1|&vid=1|&(?:app|rep|vid)=\d{13})?$/.exec(voulu); // v27, v31
     if (lien) { const k = decodeURIComponent(lien[1]); if (/^(equipe|p:[a-z]+|g:\d+)$/.test(k) && !(k.startsWith('g:') && !groupeDe(k.slice(2))) && !(k.startsWith('p:') && (!EQUIPE[k.slice(2)] || estMoi(k.slice(2))))) { E.wa = { k, q: '', mode: '' }; aller('messages', true);
@@ -576,7 +578,7 @@
     const al = alertes(), rouges = al.filter(x => x.niv === 'rouge');
     const ouv = mesTaches().filter(t => !estFini(t));
     const docTodo = L.filter(x => x.debut <= ajoutJours(aj, 14) && (x.fin || x.debut) >= ajoutJours(aj, -7) && D(x).todo).length;
-    entete(c, (h0 < 18 ? 'Bonjour ' : 'Bonsoir ') + p.nom.split(' ')[0], 'ⓘ ' + JOURS_L[new Date().getDay()] + ' ' + dateFr(aj, true).replace(/^\S+ /, '') + ' · suivi des sessions de la formation continue depuis le 1er novembre et à venir · cliquez sur une ligne pour ouvrir la fiche.', 'Ma journée');
+    entete(c, (h0 < 18 ? 'Bonjour ' : 'Bonsoir ') + (EQUIPE[p.cle] || [p.nom])[0].split(' ')[0], 'ⓘ ' + JOURS_L[new Date().getDay()] + ' ' + dateFr(aj, true).replace(/^\S+ /, '') + ' · suivi des sessions de la formation continue depuis le 1er novembre et à venir · cliquez sur une ligne pour ouvrir la fiche.', 'Ma journée');
     ajout(c, blocNouvelles(), blocMission(), pucesPf(pf, base, v => { E.filtres.pfj = v; aller('journee', true); }));
     ajout(c, h('div', { class: 'kpis' },
       kpi(rouges.length, 'à traiter maintenant', () => document.querySelector('.alertes') && document.querySelector('.alertes').scrollIntoView({ behavior: 'smooth' }), rouges.length ? 'urgent' : 'ok'),
@@ -1395,8 +1397,8 @@
     const app = window.EVA && EVA.dispo() && cle !== E.profil.cle && !estMoi(cle) && EQUIPE[cle] ? h('button', { type: 'button', class: 'btn btn-petit ap-app', title: 'Appeler ' + nomComplet(cle) + ' dans l\'application', onclick: e => { e.stopPropagation(); EVA.appeler(cle); } }, '📞 Appeler') : null, vid = app ? h('button', { type: 'button', class: 'btn btn-petit ap-app ap-vid', title: 'Appel vidéo avec ' + nomComplet(cle), 'aria-label': 'Appel vidéo avec ' + nomComplet(cle), onclick: e => { e.stopPropagation(); EVA.appeler(cle, true); } }, '🎥 Vidéo') : null; // v30 : appel dans l'application
     const a = E.annu && E.annu.get(cle), tel = a && String(a.tel || '').replace(/[^\d+]/g, ''); if (!tel) return app ? h('span', { class: 'appel', 'data-pour': cle }, app, vid) : h('span', { class: 'appel', 'data-pour': cle, hidden: true });
     const intl = tel.startsWith('+') ? tel.slice(1) : tel.startsWith('00') ? tel.slice(2) : tel.startsWith('0') ? '213' + tel.slice(1) : tel;
-    return h('span', { class: 'appel', 'data-pour': cle }, app, vid, h('a', { class: 'btn btn-petit', 'data-ico': app ? '📱' : '📞', href: 'tel:+' + intl, title: 'Appeler ' + a.nom + ' par téléphone' }, app ? '📱 Téléphone' : '📞 Appeler'),
-      h('a', { class: 'btn btn-petit', 'data-ico': '🟢', href: 'https://wa.me/' + intl, target: '_blank', rel: 'noopener', title: 'WhatsApp avec ' + a.nom }, '🟢 WhatsApp'));
+    return h('span', { class: 'appel', 'data-pour': cle }, app, vid, h('a', { class: 'btn btn-petit', 'data-ico': app ? '📱' : '📞', href: 'tel:+' + intl, title: 'Appeler ' + nomComplet(cle) + ' par téléphone' }, app ? '📱 Téléphone' : '📞 Appeler'),
+      h('a', { class: 'btn btn-petit', 'data-ico': '🟢', href: 'https://wa.me/' + intl, target: '_blank', rel: 'noopener', title: 'WhatsApp avec ' + nomComplet(cle) }, '🟢 WhatsApp'));
   }
   function repondre(m) { // v16 : ouvre la discussion concernée (privée, groupe ou équipe)
     (E.wa || (E.wa = { q: '', mode: '' })).k = cleConv(m) === 'mentions' ? 'p:' + m.de : cleConv(m); E.wa.mode = '';
@@ -1496,7 +1498,7 @@
       vider(zl); const qq = norm(o.q);
       if (o.mode === 'prive') {
         zl.append(h('p', { class: 'wa-aide' }, 'Choisissez la personne :'));
-        for (const k of DEST()) if (!qq || norm(EQUIPE[k][0]).includes(qq)) zl.append(h('button', { class: 'wa-item', onclick: () => { o.k = 'p:' + k; o.mode = ''; aller('messages', !E.pile.length); } }, avatar(k), h('span', { class: 'wa-tx' }, h('b', {}, EQUIPE[k][0]), h('small', {}, EQUIPE[k][2] || ''))));
+        for (const k of DEST()) if (!qq || norm(EQUIPE[k][0] + ' ' + (((E.annu && E.annu.get(k)) || {}).nom || '')).includes(qq)) zl.append(h('button', { class: 'wa-item', onclick: () => { o.k = 'p:' + k; o.mode = ''; aller('messages', !E.pile.length); } }, avatar(k), h('span', { class: 'wa-tx' }, h('b', {}, EQUIPE[k][0]), h('small', {}, EQUIPE[k][2] || ''))));
         return;
       }
       if (o.mode === 'groupe') { zl.append(formGroupe()); return; }
@@ -1690,7 +1692,7 @@
       h('span', { class: 'rc-em' }, em), h('span', { class: 'rc-ph' }, cles.slice(0, 3).map(c => pastille(c))), cles.length > 3 ? h('span', { class: 'rc-n' }, '+' + (cles.length - 3)) : null)));
     return z;
   }
-  function pastille(c) { const ph = photoDe(c === 'fethi' ? 'fethi' : c), col = (EQUIPE[c] || [0, '#1F5FA8'])[1], ini = nomComplet(c).replace(/^Dr /, '').split(' ').map(x => x[0]).join('').slice(0, 2).toUpperCase(); return h('span', { class: 'vu-p', style: { background: col } }, ph ? h('img', { src: ph, alt: '' }) : ini); }
+  function pastille(c) { const ph = photoDe(c === 'fethi' ? 'fethi' : c), col = (EQUIPE[c] || [0, '#1F5FA8'])[1], ini = INITIALES[c] || initiales(nomComplet(c)); return h('span', { class: 'vu-p', style: { background: col } }, ph ? h('img', { src: ph, alt: '' }) : ini); }
   function listeReac(m, z) { // à la manière de WhatsApp / Messenger : qui a réagi, avec quoi
     const bc = z.closest('.wa-bc'), x = bc.querySelector('.reac-pan'); if (x) { x.remove(); return; }
     const L = (E.reac.get(m.id) || []).slice().sort((a, b) => String(a.cree).localeCompare(String(b.cree))), ems = [...new Set(L.map(r => r.emoji))];
@@ -1764,7 +1766,7 @@
     return R;
   }
   function rangeeVu(qui, moi) {
-    const max = 8, pt = c => { const ph = photoDe(c), col = (EQUIPE[c] || [0, '#1F5FA8'])[1], ini = nomComplet(c).split(' ').map(x => x[0]).join('').slice(0, 2).toUpperCase(); return h('span', { class: 'vu-p', title: 'Vu par ' + nomComplet(c), style: { background: col } }, ph ? h('img', { src: ph, alt: '' }) : ini); };
+    const max = 8, pt = c => { const ph = photoDe(c), col = (EQUIPE[c] || [0, '#1F5FA8'])[1], ini = INITIALES[c] || initiales(nomComplet(c)); return h('span', { class: 'vu-p', title: 'Vu par ' + nomComplet(c), style: { background: col } }, ph ? h('img', { src: ph, alt: '' }) : ini); };
     return h('div', { class: 'vu-av' + (moi ? '' : ' g'), 'aria-label': 'Vu par ' + qui.map(nomComplet).join(', ') }, qui.slice(0, max).map(pt), qui.length > max ? h('span', { class: 'vu-plus' }, '+' + (qui.length - max)) : null);
   }
   function composeurWa(k, inf) {
@@ -1854,7 +1856,7 @@
       const lignes = [['Tentatives d\'appel', n(j.tent), 'moyenne ' + n(m4.tent) + ' / jour'], ['Prospects joints', n(j.joints), 'moyenne ' + n(m4.joints) + ' / jour'], ['Non joints', n(j.non_joints), ''], ['Rendez-vous / sessions d\'info', n(j.rdv), ''],
         ['Documentation envoyée', n(j.doc), ''], ['Progressions d\'étape', n(j.progressions), ''], ['Rappels créés', n(j.rappels_crees), ''], ['Perdus', n(j.perdus), '']];
       const etM = mbaEtat(k), phM = etM && mbaPhrase(etM);
-      ajout(c, h('div', { class: 'bloc mba-c' }, phM ? h('div', { class: 'alerte ' + phM[0], 'data-mbaetat': k }, h('span', { class: 'pic' }, phM[1]), h('div', { class: 'txt' }, h('b', {}, phM[2]), h('small', {}, phM[3]))) : null, h('div', { class: 'bloc-titre' }, h('h3', {}, avatar(k), x.nom || nomComplet(k), h('span', { class: 'nb' }, (p.total || 0) + ' prospects ' + (p.promo || ''))), boutonsAppel(k)),
+      ajout(c, h('div', { class: 'bloc mba-c' }, phM ? h('div', { class: 'alerte ' + phM[0], 'data-mbaetat': k }, h('span', { class: 'pic' }, phM[1]), h('div', { class: 'txt' }, h('b', {}, phM[2]), h('small', {}, phM[3]))) : null, h('div', { class: 'bloc-titre' }, h('h3', {}, avatar(k), nomComplet(k), h('span', { class: 'nb' }, (p.total || 0) + ' prospects ' + (p.promo || ''))), boutonsAppel(k)),
         h('div', { class: 'kpis' }, kpi(n(j.tent), 'tentatives (jour)'), kpi(n(sem.tent), 'tentatives (7 jours)'), kpi(n(rel.en_retard), 'rappels en retard', null, rel.en_retard ? 'urgent' : 'ok'),
           kpi(n(rc.en_attente_48h), 'nouveaux prospects jamais appelés (> 48 h)', null, rc.en_attente_48h ? 'urgent' : 'ok'), kpi(n(st['Prospect - Primaire']), 'en « Primaire » à travailler'), kpi(n(x.chauds_froids), 'chauds sans contact > 7 j', null, x.chauds_froids ? 'urgent' : 'ok')),
         h('div', { class: 'mba-grille' },
@@ -2642,7 +2644,7 @@
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 48;
+  const VERSION_PORTAIL = 49;
   const occupe = () => { const a = document.activeElement; if (a && a.id === 'rp-d') return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
