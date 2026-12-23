@@ -21,7 +21,7 @@
   const EQUIPE = {
     sabrina: ['Sabrina AIT HAMADOUCHE', '#38B6FF', 'Chargée de compte'], rahim: ['Rahim BENKHIDER', '#072F61', 'Chargé de compte'],
     ouarda: ['Ouarda REMILI', '#7281A4', 'Organisation et logistique'], loudmila: ['Loudmila DEKHILI', '#A7B4CC', 'Rapports et qualité'],
-    mohamed: ['Mohamed MELIANI', '#1F4E9C', 'Conseiller MBA Corporate'], akila: ['Akila BOUDAOUD', '#0FA3A3', 'Conseillère MBA Corporate'], radia: ['Radia BADSI', '#7B61D9', 'Conseillère MBA Corporate'], imene: ['Imene EL KEURTI', '#38B6FF', 'Digital et suivi MBA Corporate'], lynda: ['Lynda BOUCHELAGHEM', '#C3CCDA', 'Suivi des sessions'], direction: ['Hafida KEDDARI', '#1F5FA8', 'Direction'], fethi: ['Dr Fethi FERHANE', '#0B2A55', 'Direction'], essai: ['Compte d\'essai', '#94A3BF', 'Essai']
+    mohamed: ['Mohamed MELIANI', '#1F4E9C', 'Conseiller MBA Corporate'], akila: ['Akila BOUDAOUD', '#0FA3A3', 'Conseillère MBA Corporate'], radia: ['Radia BADSI', '#7B61D9', 'Conseillère MBA Corporate'], imene: ['Imene EL KEURTI', '#38B6FF', 'Digital et suivi MBA Corporate'], lynda: ['Lynda BOUCHELAGHEM', '#C3CCDA', 'Suivi des sessions'], amine: ['Amine BOUCHELAGHEM', '#5B8DEF', ''], direction: ['Hafida KEDDARI', '#1F5FA8', 'Direction'], fethi: ['Dr Fethi FERHANE', '#0B2A55', 'Direction'], essai: ['Compte d\'essai', '#94A3BF', 'Essai']
   };
   const PF_COUL = { Sabrina: '#38B6FF', Rahim: '#072F61', hors: '#7281A4', mba: '#1F4E9C' };
   const coulSession = s => s.esp === 'mba' ? PF_COUL.mba : PF_COUL[s.pf] || PF_COUL.hors;
@@ -122,7 +122,7 @@
   const double = () => !!autreEsp() && E.profil.modules.includes('esp:' + autreEsp());
   const SC = () => (double() && E.volet) || E.profil.scope;
   const ecoleBZ = s => /bab ?ez+ouar|rezig kadda/i.test((s.data && s.data.lieu) || ''); // école EVIDENCIA de Bab Ezzouar
-  const dansPerim = s => (SC() === 'tout' || s.esp === SC()) && (E.total || !E.profil.pf || s.pf === E.profil.pf) && (E.profil.scope === 'tout' || s.esp === E.profil.scope || ecoleBZ(s));
+  const dansPerim = s => (SC() === 'tout' || s.esp === SC()) && (E.total || !E.profil.pf || s.pf === E.profil.pf) && (E.profil.scope === 'tout' || s.esp === E.profil.scope || s.esp === 'mba' || ecoleBZ(s)); // v39 : second volet MBA sans limite (la base l'autorise)
   const dansEcole = s => SC() === 'tout' || s.esp === SC(); // v10 : programme commun de l'école
   const sessionDe = id => E.tout.find(x => x.id === id) || E.sessions.find(x => x.id === id);
   const coupure = () => E.lus.get('tout') || localStorage.getItem(cleVu()) || new Date(Date.now() - 7 * 864e5).toISOString();
@@ -367,7 +367,7 @@
     const menu = vider($('menu'));
     try { presBloc(); } catch (e) {} // v38
     if (double()) { const vers = SC() === 'mba' ? 'fc' : 'mba', NOMV = { mba: 'MBA Corporate', fc: 'Formation continue' };
-      menu.append(h('div', { class: 'bascule' }, h('small', {}, 'Volet affiché : ', h('b', {}, NOMV[SC()])), h('button', { class: 'btn btn-petit', onclick: () => basculer(vers) }, '⇄ Passer à la ' + NOMV[vers]))); }
+      menu.append(h('div', { class: 'bascule' }, h('small', {}, 'Volet affiché : ', h('b', {}, NOMV[SC()])), h('button', { class: 'btn btn-petit', onclick: () => basculer(vers) }, '⇄ Passer ' + (vers === 'mba' ? 'au ' : 'à la ') + NOMV[vers]))); }
     const GR = { journee: '👤 Mon espace', sessions: SC() === 'mba' ? '🏫 École · MBA Corporate' : SC() === 'tout' ? '🏫 École · programme commun' : '🏫 École · Formation continue', equipe: '🔒 Direction' };
     for (const [v, lib, ico] of MENU) if (visible(v)) {
       if (GR[v]) menu.append(h('div', { class: 'grp' }, GR[v]));
@@ -1583,7 +1583,7 @@
     if (pourMoi.length) { const r = pourMoi[0], mm = E.msgs.find(x => x.id === r.msg); toast(nomComplet(r.cle) + ' a réagi ' + r.emoji + ' à votre message' + (mm ? ' « ' + apercu(mm.texte).slice(0, 40) + ' »' : '') + (pourMoi.length > 1 ? ' (+' + (pourMoi.length - 1) + ' autre' + (pourMoi.length > 2 ? 's' : '') + ')' : '') + '.'); if (sonActif && sonActif()) bip(); }
   }
   // ---------- v18 (22/12) : accusés de lecture ----------
-  const LECTEURS = ['direction', 'fethi', 'ouarda', 'sabrina', 'rahim', 'loudmila', 'mohamed', 'lynda', 'imene', 'akila', 'radia'];
+  const LECTEURS = ['direction', 'fethi', 'ouarda', 'sabrina', 'rahim', 'loudmila', 'mohamed', 'lynda', 'imene', 'akila', 'radia', 'amine'];
   const uni = c => c; // v34 : deux personnes, deux lectures
   async function chargerVu() { try { const min = E.msgs.reduce((x, m) => Math.min(x, +m.id), Infinity); const L = await api('p_vu?select=msg,cle,vu&order=vu.asc&limit=8000' + (isFinite(min) ? '&msg=gte.' + min : '')); const M = new Map(); for (const r of L || []) { if (!M.has(r.msg)) M.set(r.msg, []); M.get(r.msg).push(r); } E.vu = M; } catch (e) { E.vu = E.vu || new Map(); } }
   function marquerVu(k) {
@@ -2335,7 +2335,7 @@
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 38;
+  const VERSION_PORTAIL = 39;
   const occupe = () => { const a = document.activeElement; if (a && a.id === 'rp-d') return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
