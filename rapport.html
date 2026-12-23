@@ -100,7 +100,8 @@ EVIDENCIA s'appuiera sur votre rapport pour établir le <b>rapport <span data-k=
   if(T){var b=document.createElement('b');b.textContent=T;m.appendChild(b);m.appendChild(document.createElement('br'));}
   m.appendChild(document.createTextNode([Cl,F?'Intervenant : '+F:'',D].filter(Boolean).join(' · ')));
   document.getElementById('h-s').value=S;document.getElementById('h-t').value=T;document.getElementById('h-f').value=F;document.getElementById('h-d').value=D;document.getElementById('h-c').value=Cl;
-  var f=document.getElementById('f'),key='rp-draft-'+(S||'x'),done='rp-done-'+(S||'x');
+  var V=/^[2-9]$/.test(g('v',1))?'-v'+g('v',1):'';/* v=2 : rapport à refaire, même sur l'appareil du premier envoi */
+  var f=document.getElementById('f'),key='rp-draft-'+(S||'x')+V,done='rp-done-'+(S||'x')+V;
   var o=null;try{o=JSON.parse(localStorage.getItem(key)||'null');}catch(e){}
   if(o){Object.keys(o).forEach(function(k){var e=f.querySelector('[name="'+k+'"]');if(!e)return;if(e.type==='radio'){[].forEach.call(f.querySelectorAll('[name="'+k+'"]'),function(r){if(r.value===o[k])r.checked=true;});}else e.value=o[k];});}
   var A=g('a',10)||P.a||'',B=g('b',10)||P.b||'',ISO=/^\d{4}-\d{2}-\d{2}$/;
