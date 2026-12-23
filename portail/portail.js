@@ -143,7 +143,7 @@
     const [p] = await api('p_profils?select=cle,nom,email,pf,scope,modules');
     if (!p) { garder(null); afficherConnexion("Votre compte n'est pas encore activé. Contactez la direction."); return false; }
     if (MOI && p.cle !== MOI) { autreAcces(p); return false; }
-    E.profil = p; { const vp = await api('p_portail?select=version').then(r => r[0] ? r[0].version : 0).catch(() => 0); E.total = vp >= 24; E.direct = vp >= 26; E.arch = vp >= 41; } E.volet = deux() ? (localStorage.getItem('ev-volet-' + p.cle) || (p.scope === 'tout' ? 'fc' : p.scope)) : null;
+    E.profil = p; { const vp = await api('p_portail?select=version').then(r => r[0] ? r[0].version : 0).catch(() => 0); E.total = vp >= 24; E.direct = vp >= 26; E.arch = vp >= 41; E.lt = vp >= 44; } E.volet = deux() ? (localStorage.getItem('ev-volet-' + p.cle) || (p.scope === 'tout' ? 'fc' : p.scope)) : null;
     if (!E.filtres.pf) E.filtres.pf = 'tous'; if (!E.filtres.pfj) E.filtres.pfj = p.pf ? 'moi' : 'tous';
     const att = [];
     att.push(api('p_sync?select=dernier,details').then(r => E.sync = r[0] || null));
@@ -281,10 +281,11 @@
   // Notifications : chacune a un identifiant ; elle reste « non lue » jusqu'à ce qu'on la coche (gardé d'un appareil à l'autre)
   function nouveautes(toutes) {
     const cut = coupure(), me = E.profil.cle, N = [];
-    for (const t of mesTaches()) if (t.data.cree) N.push({ nid: 'tache:' + t.id, le: t.data.cree, pic: '✓', titre: 'Nouvelle tâche confiée par ' + nomDe(t.data.parM || 'direction'), sous: t.data.titre || '', go: () => aller('taches'),
+    for (const t of mesTaches()) if (t.data.cree && t.data.parM !== me) N.push({ nid: 'tache:' + t.id, le: t.data.cree, pic: '✓', titre: 'Nouvelle tâche confiée par ' + nomDe(t.data.parM || 'direction'), sous: t.data.titre || '', go: () => aller('taches'),
       reagir: !t.data.recu && !E.retours.some(r => r.cible === t.id && r.type === 'tache_recu') && !estFini(t) ? ['👍 Bien reçue', async () => { await envoyerRetour('tache_recu', t.id, ''); }] : null });
+    if (E.lt) for (const t of E.taches) if (t.data.parM === me && t.pour !== me && ['fait', 'bloq'].includes(t.data.st)) { const e = (t.data.ev || []).filter(x => x.t === t.data.st).pop(); if (e) N.push({ nid: 'tconf:' + t.id + ':' + t.data.st, le: e.le, pic: t.data.st === 'fait' ? '✓' : '⏸', titre: nomDe(t.pour) + (t.data.st === 'fait' ? ' a achevé une tâche que vous avez confiée' : ' signale un blocage'), sous: [t.data.titre, e.msg].filter(Boolean).join(' · '), go: () => { E.tq.cote = 'conf'; E.tq.stMoi = 'toutes'; aller('taches'); } }); }
     for (const r of E.retours) if (r.traite) N.push({ nid: 'ret:' + r.id, le: r.traite, pic: /refus/i.test(r.resultat || '') ? '✕' : '⟳', titre: /refus/i.test(r.resultat || '') ? 'Votre mise à jour n\'a pas été intégrée' : 'Votre mise à jour est intégrée dans l\'application',
-      sous: (r.type === 'champ' && lireJ(r.texte).at ? 'Attestations' : LIB_RET[r.type] || r.type) + (['etape', 'renvoi', 'doc', 'champ'].includes(r.type) ? (x => x && x.data ? ' · ' + (x.data.client || '') + ' · ' + (x.data.titre || '') : '')(sessionDe(r.cible)) : r.texte ? ' · ' + r.texte : '') + (r.resultat ? ' · ' + r.resultat : ''), go: () => r.type.startsWith('tache_') ? aller('taches') : ficheSession(r.cible) });
+      sous: (r.type === 'champ' && lireJ(r.texte).at ? 'Attestations' : LIB_RET[r.type] || r.type) + (['logi', 'tnouv', 'tmod'].includes(r.type) ? (j => j.titre ? ' · ' + j.titre : '')(lireJ(r.texte)) : ['etape', 'renvoi', 'doc', 'champ'].includes(r.type) ? (x => x && x.data ? ' · ' + (x.data.client || '') + ' · ' + (x.data.titre || '') : '')(sessionDe(r.cible)) : r.texte ? ' · ' + r.texte : '') + (r.resultat ? ' · ' + r.resultat : ''), go: () => r.type.startsWith('tache_') || r.type === 'tnouv' || r.type === 'tmod' ? aller('taches') : r.type === 'logi' ? aller('logistique') : ficheSession(r.cible) });
     for (const m of E.msgs) if (!estMoi(m.de)) { const s = m.sess && sessionDe(m.sess), tag = (m.tags || []).some(estMoi), g = m.conv && groupeDe(m.conv);
       N.push({ nid: 'msg:' + m.id, le: m.cree, pic: tag ? '🏷' : '💬', titre: tag ? nomComplet(m.de) + ' vous a tagué' + (g ? ' dans « ' + g.nom + ' »' : m.a === 'tous' ? ' dans un message à l\'équipe' : '') : 'Message de ' + nomComplet(m.de) + (g ? ' dans « ' + g.nom + ' »' : m.a === 'tous' ? ' à l\'équipe' : estMoi(m.a) ? ' (privé)' : ' à ' + nomComplet(m.a)), sous: (s ? (s.data.client || '') + ' · ' : '') + apercu(m.texte).slice(0, 140),
         go: () => { (E.wa || (E.wa = { q: '', mode: '' })).k = cleConv(m); aller('messages'); }, reagir: ['↩ Répondre', () => repondre(m)] }); }
@@ -298,7 +299,7 @@
   }
   // Alertes de documents selon le poste (Loudmila : rapports et évaluations ; les autres : tout)
   const FOCUS = { loudmila: ['rp', 'ev'] };
-  const LIB_RET = { tache_cours: 'Tâche commencée', tache_fait: 'Tâche achevée', tache_bloq: 'Tâche bloquée', tache_note: 'Note sur une tâche', tache_recu: 'Tâche bien reçue', remarque: 'Remarque de session', champ: 'Modification de la fiche session', nouvelle: 'Session créée', interv: 'Intervenant ajouté', corrige: 'Coordonnées corrigées', etape: 'Action de session cochée', doc: 'Document marqué envoyé ou reçu', renvoi: 'Renvoi à l\'intervenant' };
+  const LIB_RET = { tache_cours: 'Tâche commencée', tache_fait: 'Tâche achevée', tache_bloq: 'Tâche bloquée', tache_note: 'Note sur une tâche', tache_recu: 'Tâche bien reçue', remarque: 'Remarque de session', champ: 'Modification de la fiche session', nouvelle: 'Session créée', interv: 'Intervenant ajouté', corrige: 'Coordonnées corrigées', etape: 'Action de session cochée', doc: 'Document marqué envoyé ou reçu', renvoi: 'Renvoi à l\'intervenant', logi: 'Fiche logistique', tnouv: 'Tâche confiée', tmod: 'Tâche modifiée' };
 
   // ---------- Écrans et navigation ----------
   // v30 (22/12) : appels audio dans l'application (appels.js) ; ce que ce fichier lui prête
@@ -848,6 +849,8 @@
     const modifs = champsEnAttente(s);
     ajout(c, h('div', { class: 'bloc-titre' }, h('h3', {}, '📋 Fiche'), peut ? h('button', { class: 'btn btn-petit btn-plein', onclick: () => modifierFiche(id) }, '✏️ Modifier la fiche') : null),
       modifs.length ? h('p', { class: 'att' }, (E.direct ? '✓ Modification enregistrée, visible par toute l\'équipe : ' : '⟳ Modification en attente de synchronisation : ') + [...new Set(modifs.flatMap(m => Object.keys(m)))].map(k => LIB_CHAMP[k] || k).join(', ')) : null, h('dl', { class: 'champs' }, ch.filter(x => x[1] != null && x[1] !== '').map(([k, v]) => [h('dt', {}, k), h('dd', {}, String(v))])));
+    ajout(c, blocLogi(s));
+    if (E.lt && a('taches') && peut) ajout(c, h('div', { class: 'puces', style: { marginTop: '12px' } }, h('button', { class: 'btn btn-petit', 'data-ts': '1', onclick: () => formTache({ sess: id }) }, '✅ Confier une tâche sur cette session')));
     const taches = E.taches.filter(t => t.data.sess === id);
     if (taches.length) ajout(c, h('h3', {}, '✅ Tâches liées', h('span', { class: 'nb' }, taches.length)), h('div', { class: 'liste' }, taches.map(t => carteTache(t, true))));
     // Échanges de l'équipe sur la session
@@ -1142,7 +1145,7 @@
     const s = E.sessions.find(x => x.id === d.sess);
     const act = (type, besoinTexte, question) => {
       const envoi = async texte => {
-        try { await envoyerRetour(type, t.id, texte); fermerPanneau(); toast('C\'est noté. L\'application sera mise à jour à la prochaine synchronisation (toutes les heures).'); aller(E.vue, !E.pile.length); }
+        try { await envoyerRetour(type, t.id, texte); fermerPanneau(); toast('C\'est noté.'); aller(E.vue, !E.pile.length); }
         catch (e) { toast('Échec : ' + e.message); }
       };
       if (!besoinTexte && !question) return envoi('');
@@ -1154,15 +1157,17 @@
       ajout(c, h('h2', {}, d.titre || 'Tâche'), h('label', {}, question || 'Votre commentaire', ta), b, msg);
       ouvrirPanneau(); ta.focus();
     };
+    const mienne = E.lt && d.parM === E.profil.cle && d.st !== 'confirme';
     return h('div', { class: 'tache ' + cls },
       h('div', { class: 'haut' }, h('div', { class: 't' }, d.titre || t.id), h('span', { class: 'etat ' + col }, lib)),
-      h('div', { class: 's' }, [d.ech ? 'Échéance : ' + dateFr(d.ech, true) : 'Sans échéance', 'Confiée par ' + nomDe(d.parM || 'direction') + ' à ' + (moi ? 'vous' : nomDe(t.pour))].join(' · ')),
+      h('div', { class: 's' }, [d.ech ? 'Échéance : ' + dateFr(d.ech, true) : 'Sans échéance', 'Confiée par ' + (E.lt && d.parM === E.profil.cle ? 'vous' : nomDe(d.parM || 'direction')) + ' à ' + (moi ? 'vous' : nomDe(t.pour))].join(' · ')),
       d.tags && d.tags.length ? h('div', { class: 'puces' }, d.tags.map(x => h('span', { class: 'tag' + (/urgent/i.test(x) ? ' urgent' : '') }, x))) : null,
       s && !compacte ? h('div', { class: 's' }, h('a', { href: '#', onclick: e => { e.preventDefault(); ficheSession(s.id); } }, '↗ ' + (s.data.client || '') + ' · ' + (s.data.titre || s.id))) : null,
       d.note && !compacte ? h('div', { class: 's' }, 'Note : ' + d.note) : null,
       d.bloqMsg && d.st === 'bloq' ? h('div', { class: 's' }, 'Blocage : ' + d.bloqMsg) : null,
       d.recu || att.some(r => r.type === 'tache_recu') ? h('div', { class: 's recu' }, '👍 Bien reçue' + (d.recu ? ' le ' + dateFr(d.recu, true) : ' (en attente de synchronisation)')) : !fini ? h('div', { class: 's nonrecu' }, moi ? '● Confirmez la réception de cette tâche' : '● Réception pas encore confirmée') : null,
       att.length ? h('div', { class: 'attente' }, '⟳ ' + att.length + ' mise(s) à jour en attente d\'intégration (dans l\'heure)') : null,
+      mienne && !fini ? h('div', { class: 'actions' }, h('button', { class: 'btn btn-petit', onclick: () => formTache(t) }, '✏️ Modifier la tâche')) : null,
       fini || !moi ? null : h('div', { class: 'actions' },
         d.recu || att.some(r => r.type === 'tache_recu') ? null : h('button', { class: 'btn btn-petit btn-plein', onclick: () => act('tache_recu') }, '👍 Bien reçue'),
         d.st === 'cours' || att.some(r => r.type === 'tache_cours') ? null : h('button', { class: 'btn btn-petit', onclick: () => act('tache_cours') }, '▶ Je commence'),
@@ -1183,9 +1188,10 @@
     [['ouvertes', 'À traiter'], ['retard', 'En retard'], ['cours', 'En cours'], ['bloq', 'Bloquées'], ['finies', 'Achevées'], ['toutes', 'Toutes']].map(([v, l]) =>
       h('button', { class: 'chip' + (cur === v ? ' actif' : ''), onclick: () => chg(v) }, l, h('small', {}, filtreStatut(L, v).length))));
   function vTaches(c) {
-    const L = mesTaches(), st = E.tq.stMoi || 'ouvertes';
+    const conf = E.lt && E.tq.cote === 'conf', C = E.lt ? E.taches.filter(t => t.data.parM === E.profil.cle && t.pour !== E.profil.cle) : [], L = conf ? C : mesTaches(), st = E.tq.stMoi || 'ouvertes';
     const ouv = L.filter(t => !estFini(t)), ret = L.filter(t => etatTache(t)[0] === 'retard');
-    entete(c, 'Mes tâches', 'Les tâches qui vous sont confiées dans l\'application. Indiquez quand vous commencez, quand c\'est achevé ou si quelque chose bloque : l\'application est mise à jour à la synchronisation suivante (toutes les heures, du dimanche au jeudi).');
+    entete(c, 'Mes tâches', conf ? 'Les tâches que vous avez confiées à vos collègues, et où elles en sont.' : E.lt ? 'Les tâches qui vous sont confiées. Indiquez quand vous commencez, quand c\'est achevé ou si quelque chose bloque.' : 'Les tâches qui vous sont confiées dans l\'application. Indiquez quand vous commencez, quand c\'est achevé ou si quelque chose bloque : l\'application est mise à jour à la synchronisation suivante (toutes les heures, du dimanche au jeudi).');
+    if (E.lt) ajout(c, h('div', { class: 'puces-filtre' }, [['moi', 'Mes tâches', mesTaches().filter(x => !estFini(x)).length], ['conf', 'Confiées par moi', C.filter(x => !estFini(x)).length]].map(([v, l, n]) => h('button', { class: 'chip' + ((conf ? 'conf' : 'moi') === v ? ' actif' : ''), 'data-cote': v, onclick: () => { E.tq.cote = v; aller('taches', !E.pile.length); } }, l, h('small', {}, n))), h('button', { class: 'btn btn-plein', 'data-nt': '1', onclick: () => formTache({}) }, '＋ Confier une tâche')));
     ajout(c, h('div', { class: 'kpis' }, kpi(ouv.length, 'tâches à traiter', () => { E.tq.stMoi = 'ouvertes'; aller('taches', !E.pile.length); }),
       kpi(ret.length, 'en retard', () => { E.tq.stMoi = 'retard'; aller('taches', !E.pile.length); }, ret.length ? 'urgent' : 'ok'),
       kpi(filtreStatut(L, 'bloq').length, 'bloquées', () => { E.tq.stMoi = 'bloq'; aller('taches', !E.pile.length); }),
@@ -1229,6 +1235,8 @@
     cacheDocs.clear();
     if (E.direct && !type.startsWith('tache_')) try { // v26 : visible aussitôt
       if (type === 'interv' || type === 'corrige') E.rep = null;
+      else if (type === 'logi') await chargerLogi();
+      else if (type === 'tnouv' || type === 'tmod') E.taches = await api('p_taches?select=id,pour,data');
       else { const r = await api('p_sessions?select=id,esp,pf,debut,fin,data&order=debut.asc'); E.brut = r; E.tout = r.filter(dansEcole); E.sessions = E.tout; }
       if (type === 'champ' && lireJ(texte).at) E.attest = await api('p_attestations?select=id,sid,data');
       const [sy] = await api('p_sync?select=dernier,details'); if (sy) E.sync = sy;
@@ -1791,35 +1799,165 @@
       h('div', { class: 'bloc' }, h('div', { class: 'outils' }, q), zone)); maj();
   }
 
-  // ---------- Logistique ----------
-  const LIB_L = { designation: 'Désignation', prestataire: 'Prestataire', date: 'Date', statut: 'Statut', paiement: 'Paiement', ville: 'Ville',
-    hotel: 'Hôtel', vol: 'Vol', four: 'Fournitures', mode: 'Mode de remise', trajet: 'Trajet', compagnie: 'Compagnie', heure: 'Heure',
-    dateRetour: 'Date de retour', interv: 'Intervenant', suivi: 'Suivi', obs: 'Observations', client: 'Client', formation: 'Formation', cat: 'Catégorie' };
+  // ---------- Logistique (v44 : modifiable par toute l'équipe, chacun dans son volet ; les montants restent à la direction) ----------
+  const LG_R = { besoins: ['📋', 'Besoins'], hotel: ['🏨', 'Hôtel'], vol: ['✈️', 'Déplacement'], resto: ['🍽', 'Restauration'], four: ['🧰', 'Fournitures'], exp: ['📦', 'Envoi'] };
+  const LG_CAT = { 'Restauration et traiteur': 'resto', 'Hébergement': 'hotel', 'Expéditions et envois physiques': 'exp', 'Transport et déplacements': 'vol' };
+  const LG_ST = { hotel: ['À réserver', 'Réservation demandée', 'En attente de confirmation', 'Confirmée', 'Annulée'], exp: ['À préparer', 'Prêt à expédier', 'Expédié', 'En transit', 'Livré', 'Incident'], resto: ['À réserver', 'En attente de confirmation', 'Confirmée', 'Réalisée', 'Annulée'], billet: ['À réserver', 'Option identifiée', 'Réservé', 'Billet transmis'] };
+  const LG_TM = { avion: 'Avion, réservation nécessaire', avionI: 'Avion, billet pris par l\'intervenant', perso: 'Route, véhicule personnel', orga: 'Route, transport organisé par EVIDENCIA', aucun: 'Aucun déplacement', tbd: 'À déterminer' };
+  const LG_MODES = ['Sur place', 'Remise en main propre', 'Expédition'], LG_NAT = ['Fournitures', 'Factures originales', 'Documents administratifs', 'Attestations de formation', 'Certificats', 'Supports de formation', 'Autres documents ou matériels'];
+  const LG_FOUR = ['Blocs-notes', 'Stylos', 'Chemises', 'Supports imprimés', 'Feuilles de présence', 'Fiches d\'évaluation', 'Badges', 'Marqueurs', 'Autres'], LG_OUI = ['', 'Oui', 'Non', 'À confirmer'];
+  const OBS_L = ['obs', 'Observations', 'long'];
+  // [champ, libellé, type, choix]
+  const LG_F = {
+    besoins: [['hotel', 'Hôtel', 'sel', LG_OUI], ['vol', 'Déplacement', 'sel', LG_OUI], ['four', 'Fournitures', 'sel', LG_OUI], ['mode', 'Remise des fournitures', 'sel', ['', ...LG_MODES]], ['ville', 'Ville de la formation'], ['autre', 'Autre besoin', 'sel', LG_OUI], ['autreTxt', 'Précision sur l\'autre besoin', 'large']],
+    hotel: [['interv', 'Intervenant', 'interv'], ['hotel', 'Nom de l\'hôtel'], ['ville', 'Ville'], ['chambre', 'Type de chambre', 'sel', ['', 'Single', 'Double', 'Twin', 'Suite', 'Autre']], ['date', 'Date d\'arrivée', 'date'], ['fin', 'Date de départ', 'date'], ['formule', 'Formule', 'sel', ['', 'Chambre seule', 'Petit-déjeuner inclus', 'Demi-pension', 'Pension complète']], ['ref', 'Référence de réservation'], ['contactH', 'Contact à l\'hôtel'], ['reconf', 'Reconfirmée le', 'date'], ['statut', 'Statut', 'sel', LG_ST.hotel], OBS_L],
+    exp: [['destNom', 'Destinataire'], ['destCoord', 'Téléphone, e-mail'], ['adresse', 'Adresse de livraison', 'large'], ['natures', 'Nature de l\'envoi', 'choix', LG_NAT], ['contenu', 'Contenu détaillé', 'large'], ['quantite', 'Quantité', 'number'], ['transp', 'Transporteur', 'sel', ['', 'FedEx', 'Autre transporteur', 'Remise en main propre']], ['transpNom', 'Nom du transporteur, ou remis par'], ['date', 'Date d\'envoi', 'date'], ['suivi', 'Numéro de suivi'], ['dateRecep', 'Date de réception', 'date'], ['statut', 'Statut', 'sel', LG_ST.exp], OBS_L],
+    resto: [['traiteur', 'Traiteur', 'large'], ['prest', 'Prestations, jour par jour', 'prest'], ['nPart', 'Participants', 'number'], ['nInt', 'Intervenants', 'number'], ['nSup', 'Personnes en plus', 'number'], ['hAM', 'Pause du matin', 'time'], ['hDej', 'Déjeuner', 'time'], ['hPM', 'Pause de l\'après-midi', 'time'], ['prise', 'Prise en charge', 'sel', ['', 'EVIDENCIA', 'Client']], ['statut', 'Statut', 'sel', LG_ST.resto], ['instr', 'Instructions particulières', 'large'], OBS_L],
+    four: [['mode', 'Mode de remise', 'sel', ['', ...LG_MODES]], ['items', 'Articles', 'items']],
+    vol: [['interv', 'Intervenant', 'interv'], OBS_L] };
+  const LG_JAMBE = [['mode', 'Mode', 'tm'], ['date', 'Date', 'date'], ['de', 'Départ de'], ['vers', 'Arrivée à'], ['heure', 'Heure de départ', 'time'], ['harr', 'Heure d\'arrivée', 'time'], ['comp', 'Compagnie'], ['ref', 'Référence'], ['st', 'Billet', 'sel', LG_ST.billet], ['presta', 'Chauffeur ou prestataire']];
+  const LG_ETAPE = [['de', 'Départ de'], ['vers', 'Arrivée à'], ['date', 'Date', 'date'], ['hdep', 'Heure de départ', 'time'], ['harr', 'Heure d\'arrivée', 'time'], ['comp', 'Compagnie'], ['st', 'Réservation', 'sel', LG_ST.billet]];
+  const LG_LIB = Object.assign({ statut: 'Statut', date: 'Date', heure: 'Heure', dateRetour: 'Date de retour', heureRetour: 'Heure de retour', compagnie: 'Compagnie', trajet: 'Trajet', fin: 'Fin', designation: 'Désignation', prestataire: 'Prestataire', client: 'Client', formation: 'Formation' }, ...Object.values(LG_F).map(L => Object.fromEntries(L.map(x => [x[0], x[1]]))), Object.fromEntries(['A', 'R'].flatMap(J => LG_JAMBE.map(x => [x[0] === 'mode' ? 'mode' + J : J + '_' + x[0], (J === 'A' ? 'Aller' : 'Retour') + ' : ' + x[1].toLowerCase()]))));
+  const LG_DERIVE = ['statut', 'date', 'heure', 'dateRetour', 'heureRetour', 'compagnie', 'trajet', 'ref', 'ville', 'fin', 'participants', 'pauseAM', 'dej', 'pausePM', 'A_tx', 'R_tx', 'A_date', 'A_de', 'A_vers', 'A_heure', 'R_date', 'R_de', 'R_vers', 'R_heure', 'sdeb', 'client', 'formation', 'sess', 'rub', 'nec'];
+  const rubDe = x => LG_R[x.data.rub] ? x.data.rub : LG_CAT[x.data.cat] || 'exp';
+  const sidLogi = x => x.sess || x.data.sess || x.data.formation || '';
+  const espLogi = x => { const s = sessionDe(sidLogi(x)); return s ? s.esp : /mba corporate/i.test(x.data.client || '') ? 'mba' : 'fc'; };
+  const logisVus = () => (E.logi || []).filter(x => !['cfg', 'fact'].includes(x.data.rub) && (SC() === 'tout' || espLogi(x) === SC()));
+  const chargerLogi = async () => { E.logi = await api('p_logistique?select=id,sess,data'); };
+  const peutLogi = () => E.lt && a('logistique');
+  const titreLogi = x => { const d = x.data, r = rubDe(x); return { hotel: d.hotel, vol: d.trajet || [d.A_de, d.A_vers].filter(Boolean).join(' → '), resto: d.traiteur, exp: d.contenu || d.designation, besoins: ['hotel', 'vol', 'four', 'autre'].filter(k => d[k] === 'Oui').map(k => ({ hotel: 'Hôtel', vol: 'Déplacement', four: 'Fournitures', autre: d.autreTxt || 'Autre' })[k]).join(', '), four: (d.items || []).filter(i => +i.q > 0).length ? (d.items || []).filter(i => +i.q > 0 && +i.qp >= +i.q).length + '/' + (d.items || []).filter(i => +i.q > 0).length + ' articles prêts' : '' }[r] || d.designation || d.prestataire || LG_R[r][1]; };
+  const etatLogi = x => { const s = x.data.statut; return s ? h('span', { class: 'etat ' + (/livr|confirm|réserv(é|ée)$|transmis|organis|réalis/i.test(s) ? 'vert' : /annul/i.test(s) ? 'gris' : /incident/i.test(s) ? 'rouge' : /réserver|préparer/i.test(s) ? 'orange' : 'bleu') }, s) : null; };
+  const ligneLogi = (x, retour) => { const s = sessionDe(sidLogi(x)), d = x.data, r = rubDe(x), cl = s ? s.data.client : d.client, dt = d.date || (s && s.debut);
+    return h('div', { class: 'ls ls2', 'data-logi': x.id, style: { borderLeftColor: s ? coulSession(s) : '#94A3BF' }, onclick: () => ficheLogi(x, retour) },
+      h('div', { class: 'dt' }, dt ? dCourt(dt) : 'Sans date', h('small', {}, LG_R[r][0] + ' ' + LG_R[r][1])), logo(cl || d.prestataire),
+      h('div', { class: 'ti' }, h('div', {}, h('b', {}, titreLogi(x))), h('div', { class: 'sous-t' }, [cl, s ? s.data.titre : d.formation, d.interv || d.prestataire, d.ville].filter(Boolean).join(' · '))),
+      h('div', { class: 'et' }, etatLogi(x))); };
   async function vLogistique(c) {
-    if (!E.logi) { ajout(c, h('p', { class: 'vide' }, 'Chargement…')); E.logi = await api('p_logistique?select=id,sess,data'); return aller('logistique', !E.pile.length); }
-    entete(c, 'Logistique', 'Hôtels, vols, fournitures et prestataires de chaque session.', 'Organisation');
-    const q = h('input', { type: 'search', placeholder: 'Rechercher : session, prestataire, ville…' }), zone = h('div', { class: 'liste' });
-    const sessDe = id => E.sessions.find(x => x.id === id);
-    const maj = () => {
-      const t = nrm(q.value);
-      const L = E.logi.filter(x => { const s = x.sess && sessDe(x.sess); return !t || nrm(JSON.stringify(x.data) + ' ' + (s ? s.data.titre + ' ' + s.data.client : '')).includes(t); })
-        .sort((x, y) => String((sessDe(y.sess) || {}).debut || y.data.date || '').localeCompare(String((sessDe(x.sess) || {}).debut || x.data.date || '')));
-      vider(zone).append(...(L.length ? [h('div', { class: 'tab-sessions' }, L.map(x => { const s = x.sess && sessDe(x.sess), cl = s ? s.data.client : x.data.client;
-        return h('div', { class: 'ls ls2', style: { borderLeftColor: s ? coulSession(s) : '#94A3BF' }, onclick: () => ficheLogi(x) },
-          h('div', { class: 'dt' }, s ? dCourt(s.debut) : x.data.date ? dCourt(x.data.date) : '—', h('small', {}, x.data.cat || '')), logo(cl || x.data.prestataire),
-          h('div', { class: 'ti' }, h('div', {}, h('b', {}, cl || x.data.designation || '—'), s ? ' · ' + (s.data.titre || '') : x.data.formation ? ' · ' + x.data.formation : ''), h('div', { class: 'sous-t' }, [x.data.prestataire, x.data.ville].filter(Boolean).join(' · '))),
-          h('div', { class: 'fo' }, ['hotel', 'vol', 'four'].filter(k => x.data[k] === 'Oui').map(k => LIB_L[k]).join(' · ')),
-          h('div', { class: 'et' }, x.data.statut ? h('span', { class: 'etat ' + (/pay|régl|ok|fait|confirm/i.test(x.data.statut) ? 'vert' : 'bleu') }, x.data.statut) : null)); }))] : [h('p', { class: 'vide' }, 'Aucune fiche.')]));
-    };
+    if (!E.logi) { ajout(c, h('p', { class: 'vide' }, 'Chargement…')); await chargerLogi(); if (E.vue === 'logistique') aller('logistique', !E.pile.length); return; }
+    entete(c, 'Logistique', peutLogi() ? 'Hôtels, déplacements, restauration, fournitures et envois de chaque session. Ouvrez une fiche pour la modifier : toute l\'équipe voit le changement aussitôt.' : 'Hôtels, vols, fournitures et prestataires de chaque session.');
+    const o = E.lgF = E.lgF || { r: '', q: '' }, zone = h('div', { class: 'liste' }), q = h('input', { type: 'search', placeholder: 'Rechercher : session, prestataire, ville…', value: o.q }), T = logisVus();
+    const maj = () => { o.q = q.value; const t = nrm(o.q), dl = x => { const s = sessionDe(sidLogi(x)); return x.data.date || (s && s.debut) || ''; };
+      const L = T.filter(x => (!o.r || rubDe(x) === o.r) && (!t || (s => nrm(JSON.stringify(x.data) + ' ' + (s ? s.data.titre + ' ' + s.data.client + ' ' + s.data.formateur : '')).includes(t))(sessionDe(sidLogi(x))))).sort((x, y) => dl(y).localeCompare(dl(x)));
+      vider(zone).append(...(L.length ? [h('div', { class: 'tab-sessions' }, L.map(x => ligneLogi(x)))] : [h('p', { class: 'vide' }, 'Aucune fiche.')])); };
     q.addEventListener('input', maj);
-    ajout(c, h('div', { class: 'bloc' }, h('div', { class: 'outils' }, q), zone)); maj();
+    ajout(c, h('div', { class: 'puces-filtre' }, [['', 'Toutes'], ...Object.entries(LG_R).map(([k, v]) => [k, v[0] + ' ' + v[1]])].map(([k, l]) => h('button', { class: 'chip' + (o.r === k ? ' actif' : ''), onclick: () => { o.r = k; aller('logistique', !E.pile.length); } }, l, h('small', {}, k ? T.filter(x => rubDe(x) === k).length : T.length)))),
+      h('div', { class: 'bloc' }, h('div', { class: 'outils' }, q, peutLogi() ? h('button', { class: 'btn btn-plein', onclick: () => nouvelleLogi('', o.r) }, '＋ Nouvelle fiche') : null), zone)); maj();
   }
-  function ficheLogi(x) {
-    const c = vider($('p-corps')), s = x.sess && E.sessions.find(z => z.id === x.sess);
-    ajout(c, h('div', { class: 'tete-fiche' }, logo(s ? s.data.client : x.data.client), h('div', {}, h('small', {}, 'Logistique'), h('h2', {}, s ? (s.data.client || '') + ' · ' + (s.data.titre || '') : (x.data.designation || x.id)))),
-      h('dl', { class: 'champs' }, Object.entries(x.data).filter(([k, v]) => LIB_L[k] && v !== '' && v != null && typeof v !== 'object').map(([k, v]) => [h('dt', {}, LIB_L[k]), h('dd', {}, String(v))])),
-      s ? h('button', { class: 'btn', onclick: () => ficheSession(s.id) }, 'Ouvrir la session (et y laisser une remarque)') : null);
+  function ficheLogi(x, retour) {
+    if (peutLogi()) return modifierLogi(x, retour);
+    const c = vider($('p-corps')), s = sessionDe(sidLogi(x));
+    ajout(c, h('div', { class: 'tete-fiche' }, logo(s ? s.data.client : x.data.client), h('div', {}, h('small', {}, 'Logistique'), h('h2', {}, titreLogi(x)))),
+      h('dl', { class: 'champs' }, Object.entries(x.data).filter(([k, v]) => LG_LIB[k] && v !== '' && v != null && typeof v !== 'object').map(([k, v]) => [h('dt', {}, LG_LIB[k]), h('dd', {}, String(v))])),
+      s ? h('button', { class: 'btn', onclick: () => ficheSession(s.id) }, 'Ouvrir la session') : null);
     ouvrirPanneau();
+  }
+  const joursDe = s => { const L = []; if (!s || !s.debut) return L; for (let j = s.debut; j <= (s.fin || s.debut) && L.length < 15; j = ajoutJours(j, 1)) L.push(j); return L; };
+  // Choix du type et de la session, puis ouverture de la fiche
+  function nouvelleLogi(sid, rub, retour) {
+    if (sid && rub) { const s = sessionDe(sid), id = rub === 'besoins' ? 'LB-' + sid : rub === 'four' ? 'LF-' + sid : 'L-EQ-' + auj().slice(2).replace(/-/g, '') + '-' + alea(6), ex = (E.logi || []).find(x => x.id === id);
+      return modifierLogi(ex || { id, sess: ['besoins', 'four'].includes(rub) ? sid : null, neuve: true, data: ['besoins', 'four'].includes(rub) ? { rub, sess: sid } : { rub, formation: sid, client: s.data.client || '', sdeb: s.debut || '' } }, retour); }
+    const c = vider($('p-corps')), msg = h('p', { class: 'msg' }), R = h('select', {}, Object.entries(LG_R).map(([k, v]) => h('option', { value: k, selected: k === rub }, v[0] + ' ' + v[1]))), ss = E.tout.filter(s => !exclue(s) && dansPerim(s) && (s.fin || s.debut) >= ajoutJours(auj(), -30)).sort((x, y) => x.debut.localeCompare(y.debut));
+    const S = h('select', {}, h('option', { value: '' }, 'Choisir la session'), ss.map(s => h('option', { value: s.id, selected: s.id === sid }, dateFr(s.debut) + ' · ' + (s.data.client || '') + ' · ' + (s.data.titre || s.id)))); R.dataset.champ = 'lg-rub'; S.dataset.champ = 'lg-sess';
+    ajout(c, h('h2', {}, '＋ Nouvelle fiche logistique'), h('div', { class: 'form-fiche' }, h('label', {}, 'Type', R), h('label', { class: 'large' }, 'Session', S)), msg,
+      h('div', { class: 'puces' }, h('button', { class: 'btn btn-plein', onclick: () => { if (!S.value) { msg.textContent = 'Choisissez la session.'; return; } nouvelleLogi(S.value, R.value, retour); } }, 'Continuer'), h('button', { class: 'btn', onclick: retour || fermerPanneau }, 'Annuler')));
+    ouvrirPanneau();
+  }
+  // Anciennes fiches (billet simple, restauration à cases) : lues dans le format actuel, écrites seulement si l'on enregistre
+  function lgLire(x, s) {
+    const d = JSON.parse(JSON.stringify(x.data)), r = rubDe(x);
+    if (r === 'vol' && !d.modeA && !d.modeR) {
+      if (x.neuve) { const v = '', av = s && s.debut ? ajoutJours(s.debut, -1) : ''; Object.assign(d, { interv: (s && s.data.formateur) || '', modeA: 'tbd', modeR: 'tbd', A_date: av, R_date: (s && (s.fin || s.debut)) || '', A_st: 'À réserver', R_st: 'À réserver', A_vers: v }); }
+      else { const [de, vers] = String(d.trajet || '').split(/\s*(?:→|->)\s*/), st = LG_ST.billet.includes(d.statut) ? d.statut : /confirm|réalis/i.test(d.statut || '') ? 'Billet transmis' : 'À réserver', co = d.compagnie || d.prestataire || '';
+        Object.assign(d, { modeA: 'avion', modeR: 'avion', A_date: d.date || '', A_heure: d.heure || '', A_de: de || '', A_vers: vers || '', A_comp: co, A_ref: d.ref || '', A_st: st, R_date: d.dateRetour || '', R_heure: d.heureRetour || '', R_de: vers || '', R_vers: de || '', R_comp: co, R_st: st }); } }
+    if (r === 'resto' && !Array.isArray(d.prest)) { const J = joursDe(s); d.prest = (J.length ? J : [d.date, d.fin].filter(Boolean)).map(j => ({ d: j, am: d.pauseAM === 'Oui', dej: d.dej === 'Oui', pm: d.pausePM === 'Oui' })); if (d.nPart == null) d.nPart = +d.participants ? Math.max(0, +d.participants - 1) : s && +s.data.nbapp || ''; if (d.nInt == null) d.nInt = 1; if (x.neuve) d.statut = 'À réserver'; }
+    if (r === 'four' && !(Array.isArray(d.items) && d.items.length)) { const n = s && +s.data.nbapp || 0, j = joursDe(s).length || 1; d.items = LG_FOUR.map(k => ({ n: k, q: k === 'Feuilles de présence' ? j : k === 'Marqueurs' ? 4 : k === 'Autres' ? 0 : n, qp: 0, qe: 0 })); }
+    if (r === 'hotel' && x.neuve) Object.assign(d, { interv: (s && s.data.formateur) || '', statut: 'À réserver', date: s && s.debut ? ajoutJours(s.debut, -1) : '', fin: (s && (s.fin || s.debut)) || '', ville: '', nec: 'Oui' });
+    if (r === 'exp') { if (!Array.isArray(d.natures)) d.natures = []; if (x.neuve) d.statut = 'À préparer'; if (d.contenu == null && d.designation) d.contenu = d.designation;
+      if (d.transp == null && d.prestataire) { d.transp = /fedex/i.test(d.prestataire) ? 'FedEx' : /^remise/i.test(d.prestataire) ? 'Remise en main propre' : 'Autre transporteur'; if (d.transpNom == null && d.transp !== 'FedEx') d.transpNom = (d.prestataire.match(/\(([^)]+)\)/) || [])[1] || (d.transp === 'Autre transporteur' ? d.prestataire : ''); }
+      if (!LG_ST.exp.includes(d.statut)) d.statut = { 'Expédiée': 'Expédié', 'Livrée': 'Livré', 'Réalisée': 'Livré', 'À expédier': 'Prêt à expédier' }[d.statut] || d.statut; }
+    return d;
+  }
+  const lgEtapes = (d, J) => d[J + '_esc'] === 'Oui' && Array.isArray(d[J + '_steps']) && d[J + '_steps'].length > 0;
+  // Champs communs, calculés comme dans l'application de la direction
+  function lgCalcul(r, d) {
+    if (r === 'vol') {
+      for (const J of ['A', 'R']) { if (lgEtapes(d, J)) { const S = d[J + '_steps'], z = S[S.length - 1]; Object.assign(d, { [J + '_date']: S[0].date || d[J + '_date'] || '', [J + '_de']: S[0].de || '', [J + '_vers']: z.vers || '', [J + '_heure']: S[0].hdep || '' }); } d[J + '_tx'] = d[J + '_st'] === 'Billet transmis' ? 'Oui' : ''; }
+      const B = LG_ST.billet, av = ['A', 'R'].flatMap(J => lgEtapes(d, J) ? d[J + '_steps'].filter(z => z.resa === 'Oui' && z.prise !== 'Intervenant').map(z => Math.max(0, B.indexOf(z.st))) : d['mode' + J] === 'avion' ? [Math.max(0, B.indexOf(d[J + '_st']))] : []);
+      const uni = L => [...new Set(L.filter(Boolean))].join(' / ');
+      Object.assign(d, { nec: 'Oui', statut: av.length ? B[Math.min(...av)] : ['A', 'R'].some(J => !lgEtapes(d, J) && (d['mode' + J] || 'tbd') === 'tbd') ? 'À déterminer' : 'Organisé', date: d.A_date || d.R_date || '', heure: d.A_heure || '', dateRetour: d.R_date || '', heureRetour: d.R_heure || '', compagnie: uni(['A', 'R'].filter(J => d['mode' + J] === 'avion').map(J => d[J + '_comp'])), trajet: [d.A_de, d.A_vers].filter(Boolean).join(' → '), ref: uni([d.A_ref, d.R_ref]), ville: d.A_vers || d.ville || '' });
+    }
+    if (r === 'resto') { const P = d.prest || [], on = P.filter(j => j.am || j.dej || j.pm).map(j => j.d).sort(), o = k => P.some(j => j[k]) ? 'Oui' : 'Non'; Object.assign(d, { nec: 'Oui', date: on[0] || d.date || '', fin: on[on.length - 1] || d.fin || '', participants: (+d.nPart || 0) + (+d.nInt || 0) + (+d.nSup || 0), pauseAM: o('am'), dej: o('dej'), pausePM: o('pm') }); }
+    return d;
+  }
+  const lgCan = v => v == null || v === '' || Array.isArray(v) && !v.length ? '' : Array.isArray(v) ? JSON.stringify(v.map(z => z && typeof z === 'object' ? Object.keys(z).sort().map(k => [k, z[k]]) : z)) : String(v);
+  const lgTxt = (k, v) => v == null || v === '' ? 'vide' : k === 'items' ? v.filter(i => +i.q > 0).map(i => i.n + ' ' + i.q + (+i.qp >= +i.q ? ' (prêt)' : '')).join(', ') || 'vide' : k === 'prest' ? v.map(j => dateFr(j.d) + ' ' + ([j.am && 'pause matin', j.dej && 'déjeuner', j.pm && 'pause après-midi'].filter(Boolean).join(' + ') || 'rien')).join(' ; ') : Array.isArray(v) ? v.join(', ') || 'vide' : /^mode[AR]$/.test(k) ? LG_TM[v] || v : /^\d{4}-\d\d-\d\d$/.test(v) ? dateFr(v, true) : String(v);
+  async function modifierLogi(x, retour) {
+    const s = sessionDe(sidLogi(x)), r = rubDe(x), c = vider($('p-corps')), brut = x.data;
+    if (!E.rep) { try { E.rep = await api('p_repertoire?select=id,cat,data'); } catch (e) { E.rep = []; } }
+    const base = lgLire(x, s), d = JSON.parse(JSON.stringify(base)), msg = h('p', { class: 'msg' }), recap = h('div', {}), b = h('button', { class: 'btn btn-plein' }, 'Vérifier'), raz = () => { delete b.dataset.ok; b.textContent = 'Vérifier'; vider(recap); msg.textContent = ''; };
+    const ok = !s || dansPerim(s), fin = retour || fermerPanneau;
+    // un champ simple, lu et écrit par lire / poser
+    const champ = (cle, l, ty, ch, lire, poser) => { let e; const v = lire() == null ? '' : lire(); ty = ty || 'text';
+      if (ty === 'long') { e = h('textarea', { maxlength: 1500, rows: '3' }); e.value = v; }
+      else if (ty === 'sel' || ty === 'tm') { const O = ty === 'tm' ? Object.entries(LG_TM) : ch.map(z => [z, z || 'Non renseigné']); if (!O.some(z => z[0] === v)) O.unshift([v, v || 'Non renseigné']); e = h('select', {}, O.map(([z, t]) => h('option', { value: z }, t))); e.value = v; }
+      else { e = h('input', { type: ['date', 'time', 'number'].includes(ty) ? ty : 'text', maxlength: 300, min: ty === 'number' ? '0' : null, list: ty === 'interv' ? 'l-interv-lg' : null }); e.value = v; }
+      e.dataset.champ = 'lg-' + cle; if (!ok) e.disabled = true;
+      e.addEventListener('input', () => { poser(ty === 'number' ? (e.value === '' ? '' : +e.value) : e.value.trim()); raz(); });
+      if (ty === 'tm') e.addEventListener('change', dessine);
+      return h('label', { class: ['large', 'long'].includes(ty) ? 'large' : null }, l, e); };
+    const simple = ([k, l, ty, ch]) => champ(k, l, ty, ch, () => d[k], v => { d[k] = v; });
+    const coche = (val, chg, lib) => { const e = h('input', { type: 'checkbox', checked: val ? 'checked' : null, 'aria-label': lib, disabled: ok ? null : 'disabled' }); e.addEventListener('change', () => { chg(e.checked); raz(); }); return e; };
+    const special = ([k, l, ty, ch]) => ty === 'choix' ? h('div', { class: 'large lg-choix' }, h('b', {}, l), ch.map(z => h('label', {}, coche(d[k].includes(z), v => { d[k] = ch.filter(y => y === z ? v : d[k].includes(y)); }, z), z)))
+      : ty === 'prest' ? h('div', { class: 'large' }, h('b', {}, l), h('table', { class: 'table lg-t' }, h('thead', {}, h('tr', {}, ['Journée', 'Pause matin', 'Déjeuner', 'Pause après-midi'].map(z => h('th', {}, z)))), h('tbody', {}, d.prest.map(j => h('tr', {}, h('td', {}, dateFr(j.d)), [['am', 'Pause matin'], ['dej', 'Déjeuner'], ['pm', 'Pause après-midi']].map(([z, t]) => h('td', {}, coche(j[z], v => { j[z] = v; }, t + ' ' + dateFr(j.d)))))))))
+      : h('div', { class: 'large' }, h('b', {}, l), h('table', { class: 'table lg-t' }, h('thead', {}, h('tr', {}, ['Article', 'Nécessaire', 'Préparé', 'Expédié ou remis'].map(z => h('th', {}, z)))), h('tbody', {}, d.items.map(i => h('tr', {}, h('td', {}, i.n), ['q', 'qp', 'qe'].map(z => { const e = h('input', { type: 'number', min: '0', max: '9999', value: String(+i[z] || 0), 'aria-label': i.n + ' ' + { q: 'nécessaire', qp: 'préparé', qe: 'expédié' }[z], disabled: ok ? null : 'disabled' }); e.addEventListener('input', () => { i[z] = Math.max(0, Math.round(+e.value || 0)); raz(); }); return h('td', {}, e); }))))),
+        ok ? h('div', { class: 'puces' }, h('button', { class: 'btn btn-petit', onclick: () => { d.items.forEach(i => { i.qp = +i.q || 0; }); raz(); dessine(); } }, '✓ Tout est préparé'), h('button', { class: 'btn btn-petit', onclick: () => { d.items.forEach(i => { i.qp = i.qe = +i.q || 0; }); raz(); dessine(); } }, '✓ Tout est remis')) : null);
+    const jambe = J => h('div', { class: 'large lg-j' }, h('h3', {}, J === 'A' ? 'Aller' : 'Retour'), lgEtapes(d, J)
+      ? d[J + '_steps'].map((z, i) => h('div', {}, h('b', {}, 'Étape ' + (i + 1) + (z.mode === 'avion' ? ' · avion' : ' · route')), h('div', { class: 'form-fiche' }, LG_ETAPE.map(([k, l, ty, ch]) => champ(J + '_steps.' + i + '.' + k, l, ty, ch, () => z[k], v => { z[k] = v; })))))
+      : h('div', { class: 'form-fiche' }, LG_JAMBE.filter(([k]) => { const m = d['mode' + J]; return k === 'mode' || !['tbd', 'aucun', '', undefined].includes(m) && (k === 'st' ? m === 'avion' : k === 'comp' || k === 'ref' ? /^avion/.test(m) : k === 'presta' ? m === 'orga' : true); }).map(([k, l, ty, ch]) => { const kk = k === 'mode' ? 'mode' + J : J + '_' + k; return champ(kk, l, ty, ch, () => d[kk], v => { d[kk] = v; }); })));
+    const corps = h('div', { class: 'form-fiche' }), dessine = () => ajout(vider(corps), LG_F[r].filter(f => f !== OBS_L).map(f => ['choix', 'prest', 'items'].includes(f[2]) ? special(f) : simple(f)), r === 'vol' ? ['A', 'R'].map(jambe) : null, LG_F[r].includes(OBS_L) ? simple(OBS_L) : null);
+    const plat = o => { const p = {}; for (const [k, v] of Object.entries(o)) if (/^[AR]_steps$/.test(k) && Array.isArray(v)) v.forEach((z, i) => LG_ETAPE.forEach(([q]) => { p[k + '.' + i + '.' + q] = z[q]; })); else p[k] = v; return p; };
+    b.addEventListener('click', async () => {
+      const N = plat(lgCalcul(r, JSON.parse(JSON.stringify(d)))), B = plat(brut), D0 = plat(base), touche = Object.keys(N).filter(k => lgCan(N[k]) !== lgCan(D0[k]) && !LG_DERIVE.includes(k) || k === 'statut' && r !== 'vol' && lgCan(d.statut) !== lgCan(base.statut) || ['date', 'fin', 'ref', 'ville'].includes(k) && r !== 'vol' && r !== 'resto' && lgCan(d[k]) !== lgCan(base[k]) || /^[AR]_(date|de|vers|heure)$/.test(k) && lgCan(d[k]) !== lgCan(base[k])); vider(recap); msg.textContent = '';
+      if (!touche.length && !x.neuve) { delete b.dataset.ok; msg.textContent = 'Aucune modification.'; return; }
+      const er = r === 'hotel' && d.date && d.fin && d.fin < d.date ? 'La date de départ précède la date d\'arrivée.' : r === 'vol' && d.A_date && d.R_date && d.R_date < d.A_date ? 'Le retour précède l\'aller.' : r === 'exp' && d.date && d.dateRecep && d.dateRecep < d.date ? 'La réception précède l\'envoi.' : r === 'resto' && x.neuve && !d.prest.some(j => j.am || j.dej || j.pm) ? 'Cochez au moins une prestation.' : '';
+      if (er) { delete b.dataset.ok; msg.textContent = er; return; }
+      if (!b.dataset.ok) { b.dataset.ok = '1'; b.textContent = 'Confirmer et enregistrer'; const V = x.neuve ? Object.keys(N).filter(k => LG_LIB[k] && !LG_DERIVE.includes(k) && lgCan(N[k]) && !(k === 'statut')) : touche, lb = k => LG_LIB[k] || (m => m ? (m[1] === 'A' ? 'Aller' : 'Retour') + ', étape ' + (+m[2] + 1) + ' : ' + (LG_ETAPE.find(z => z[0] === m[3]) || ['', m[3]])[1].toLowerCase() : k)(/^([AR])_steps\.(\d)\.(\w+)$/.exec(k));
+        ajout(recap, h('div', { class: 'recap' }, h('b', {}, x.neuve ? 'Fiche à créer' : 'À confirmer'), h('ul', {}, V.map(k => h('li', {}, lb(k) + ' : ', x.neuve ? null : lgTxt(k, D0[k]).slice(0, 140) + ' → ', h('b', {}, lgTxt(k, N[k]).slice(0, 200))))))); recap.scrollIntoView({ block: 'nearest' }); return; }
+      b.disabled = true; const m = {}, av = {};
+      for (const k of Object.keys(N)) { if (['cat', 'designation', 'prestataire', 'pj', 'A_pj', 'R_pj', 'hist', 'maj', 'source', 'noteReprise', 'factures', 'paiement', 'souscat', 'projet', 'facture'].includes(k) || /_(steps|esc)$/.test(k) || !x.neuve && k === 'rub') continue; if (lgCan(N[k]) === lgCan(B[k]) && !(x.neuve && lgCan(N[k]))) continue; m[k] = N[k] == null ? '' : N[k]; if (!x.neuve) av[k] = B[k] == null ? '' : B[k]; }
+      try { await envoyerRetour('logi', x.id, JSON.stringify({ m, ...(x.neuve ? {} : { a: av }) })); toast((x.neuve ? 'Fiche créée. ' : 'Modification enregistrée. ') + 'Toute l\'équipe la voit déjà.'); if (E.vue === 'logistique') aller('logistique', !E.pile.length); fin(); }
+      catch (e) { msg.textContent = 'Échec : ' + e.message; b.disabled = false; }
+    });
+    dessine();
+    ajout(c, h('div', { class: 'tete-fiche' }, logo(s ? s.data.client : brut.client), h('div', {}, h('small', {}, LG_R[r][0] + ' ' + LG_R[r][1] + (x.neuve ? ' · nouvelle fiche' : '')), h('h2', {}, s ? (s.data.client || '') + ' · ' + (s.data.titre || '') : titreLogi(x)))),
+      h('div', { class: 'puces' }, etatLogi(x), s ? h('button', { class: 'btn btn-petit', onclick: () => ficheSession(s.id) }, '↗ ' + periode(s)) : null, a('taches') && s ? h('button', { class: 'btn btn-petit', onclick: () => formTache({ sess: s.id, titre: LG_R[r][1] + ' : ' }) }, '✅ Confier une tâche') : null),
+      h('datalist', { id: 'l-interv-lg' }, (E.rep || []).filter(z => z.cat === 'intervenant').map(z => h('option', { value: z.data.nom }))), corps, recap, msg,
+      ok ? h('div', { class: 'puces' }, b, h('button', { class: 'btn', onclick: fin }, 'Annuler')) : h('p', { class: 'chapo' }, 'Cette session relève de l\'autre volet : consultation seule.'),
+      (x.data.hist || []).length ? h('details', {}, h('summary', {}, 'Historique'), x.data.hist.slice().reverse().map(z => h('div', { class: 'histo' }, h('small', {}, dateFr(z.le, true)), z.quoi))) : null,
+      h('p', { class: 'chapo' }, 'Chaque changement garde votre nom et l\'ancienne valeur. Les montants et la facturation restent gérés par la direction.'));
+    ouvrirPanneau();
+  }
+  // Dans la fiche d'une session
+  function blocLogi(s) {
+    if (!peutLogi()) return null; const z = h('div', {}), L = (E.logi || []).filter(x => sidLogi(x) === s.id && !['cfg', 'fact'].includes(x.data.rub)), re = () => ficheSession(s.id);
+    if (!E.logi) chargerLogi().then(() => { if (z.isConnected) z.replaceWith(blocLogi(s)); }).catch(() => {});
+    return ajout(z, h('h3', { style: { marginTop: '16px' } }, '✈️ Logistique', h('span', { class: 'nb' }, L.length)), L.length ? h('div', { class: 'tab-sessions' }, L.map(x => ligneLogi(x, re))) : null,
+      dansPerim(s) ? h('div', { class: 'puces' }, Object.entries(LG_R).filter(([k]) => !['besoins', 'four'].includes(k) || !L.some(x => rubDe(x) === k)).map(([k, v]) => h('button', { class: 'btn btn-petit', 'data-lgn': k, onclick: () => nouvelleLogi(s.id, k, re) }, '＋ ' + v[1]))) : null), z;
+  }
+  // ---------- Confier une tâche (v44) ----------
+  function formTache(pre) {
+    const t = pre.id ? pre : null, d = t ? t.data : pre, c = vider($('p-corps')), msg = h('p', { class: 'msg' }), V = VOLS[SC() === 'mba' ? 'mba' : 'fc'].eq, ss = E.tout.filter(s => !exclue(s) && dansPerim(s) && ((s.fin || s.debut) >= ajoutJours(auj(), -30) || s.id === d.sess)).sort((x, y) => x.debut.localeCompare(y.debut));
+    const I = { pour: h('select', {}, h('option', { value: '' }, 'Choisir'), [...new Set([...V, ...(t ? [t.pour] : [])])].map(k => h('option', { value: k, selected: k === (t ? t.pour : d.pour) }, estMoi(k) ? 'Moi-même' : nomComplet(k)))), titre: h('input', { type: 'text', maxlength: 200 }), ech: h('input', { type: 'date' }), sess: h('select', {}, h('option', { value: '' }, 'Aucune'), ss.map(s => h('option', { value: s.id, selected: s.id === d.sess }, dateFr(s.debut) + ' · ' + (s.data.client || '') + ' · ' + (s.data.titre || s.id)))), note: h('textarea', { maxlength: 1000, rows: '3' }) };
+    for (const [k, e] of Object.entries(I)) { e.dataset.champ = 't-' + k; if (['titre', 'ech', 'note'].includes(k)) e.value = d[k] || ''; } if (t) I.pour.disabled = I.sess.disabled = true;
+    const b = h('button', { class: 'btn btn-plein', onclick: async () => {
+      const f = Object.fromEntries(Object.entries(I).map(([k, e]) => [k, e.value.trim()])); msg.textContent = '';
+      if (!f.pour) { msg.textContent = 'Choisissez la personne.'; return; } if (!f.titre) { msg.textContent = 'Indiquez la tâche.'; return; }
+      const K = t ? ['titre', 'ech', 'note'].filter(k => f[k] !== (d[k] || '')) : []; if (t && !K.length) { msg.textContent = 'Aucune modification.'; return; } b.disabled = true;
+      try { if (t) await envoyerRetour('tmod', t.id, JSON.stringify({ m: Object.fromEntries(K.map(k => [k, f[k]])), a: Object.fromEntries(K.map(k => [k, d[k] || ''])) })); else await envoyerRetour('tnouv', 'T-eq' + alea(10), JSON.stringify(f));
+        fermerPanneau(); toast(t ? 'Tâche modifiée.' : estMoi(f.pour) ? 'Tâche ajoutée à votre liste.' : 'Tâche confiée à ' + nomDe(f.pour) + ' : elle apparaît dans son application.'); if (['taches', 'equipe', 'journee'].includes(E.vue)) { if (!t) E.tq.cote = estMoi(f.pour) ? 'moi' : 'conf'; aller(E.vue, !E.pile.length); } else lateral(); }
+      catch (e) { msg.textContent = 'Échec : ' + e.message; b.disabled = false; } } }, t ? 'Enregistrer' : 'Confier la tâche');
+    ajout(c, h('h2', {}, t ? '✏️ Modifier la tâche' : '＋ Confier une tâche'), h('div', { class: 'form-fiche' }, h('label', { class: 'large' }, 'Tâche *', I.titre), h('label', {}, 'Pour *', I.pour), h('label', {}, 'Échéance', I.ech), h('label', { class: 'large' }, 'Session', I.sess), h('label', { class: 'large' }, 'Note', I.note)), msg, h('div', { class: 'puces' }, b, h('button', { class: 'btn', onclick: fermerPanneau }, 'Annuler')));
+    ouvrirPanneau(); I.titre.focus();
   }
 
   // ---------- Rapports des intervenants ----------
@@ -2413,14 +2551,14 @@
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 43;
+  const VERSION_PORTAIL = 44;
   const occupe = () => { const a = document.activeElement; if (a && a.id === 'rp-d') return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
     if (!E.profil) return;
     try {
       const [v] = await api('p_portail?select=version');
-      if (v && ((v.version >= 24 && !E.total) || (v.version >= 26 && !E.direct) || (v.version >= 41 && !E.arch)) && !occupe()) { location.reload(); return; }
+      if (v && ((v.version >= 24 && !E.total) || (v.version >= 26 && !E.direct) || (v.version >= 41 && !E.arch) || (v.version >= 44 && !E.lt)) && !occupe()) { location.reload(); return; }
       if (v && v.version > VERSION_PORTAIL && !occupe()) { toast('Nouvelle version de l\'application EVIDENCIA : mise à jour…'); setTimeout(() => location.replace(location.pathname + '?v=' + v.version + (MOI ? '&moi=' + MOI : '')), 800); return; }
       const [sy] = await api('p_sync?select=dernier,details');
       const ref = x => x && x.details && x.details.reflet || 0, neuf = sy && E.sync && ref(sy) > ref(E.sync); // v26 : un collègue vient d'enregistrer

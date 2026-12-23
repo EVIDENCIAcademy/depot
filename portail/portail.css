@@ -635,3 +635,6 @@ tr.dpdone td{background:rgba(14,159,110,.05)}tr.dplate td{background:rgba(214,58
 .at-b.wait{background:#fff;border:1.5px solid #1F5FA8;color:transparent}.at-b.wait:hover{background:#38B6FF;border-color:#072F61;color:#072F61}
 .at-b:focus-visible{outline:3px solid #38B6FF;outline-offset:2px}.at-b.at-sur{background:#D63A2F;color:#fff}.at-b:disabled{opacity:.6;cursor:wait;color:#072F61}
 @media (max-width:700px){.at-b{width:38px;height:38px}}
+
+/* v44 : Logistique modifiable */
+.lg-choix{display:flex;flex-wrap:wrap;gap:6px 16px}.lg-choix>b{flex-basis:100%}.lg-choix label{display:flex;gap:6px;align-items:center;font-weight:600}.lg-choix input,.lg-t input[type=checkbox]{width:auto;margin:0}.lg-t input[type=number]{width:76px;padding:6px}.lg-j{border-top:1px solid var(--ciel-ligne);padding-top:8px}.lg-j h3{margin:0}
