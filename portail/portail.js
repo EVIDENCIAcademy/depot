@@ -1513,7 +1513,8 @@
     q.addEventListener('input', () => { o.q = q.value; dessinerListe(); });
     const actions = h('div', { class: 'wa-actions' },
       h('button', { class: 'btn btn-petit', onclick: () => { o.mode = o.mode === 'prive' ? '' : 'prive'; dessinerListe(); } }, '＋ Discussion privée'),
-      h('button', { class: 'btn btn-petit', onclick: () => { o.mode = o.mode === 'groupe' ? '' : 'groupe'; dessinerListe(); } }, '＋ Nouveau groupe'));
+      h('button', { class: 'btn btn-petit', onclick: () => { o.mode = o.mode === 'groupe' ? '' : 'groupe'; dessinerListe(); } }, '＋ Nouveau groupe'),
+      h('button', { class: 'btn btn-petit btn-plein bt-mail-l', onclick: () => ecrireMail(o.k) }, '✉ Écrire un e-mail'));
     const zl = h('div', { class: 'wa-items' });
     liste.append(q, h('div', { class: 'pres-rangee' }), actions, zl);
     function dessinerListe() {
@@ -1584,7 +1585,7 @@
     const bc = h('div', { class: 'wa-bc' + (stk ? ' wa-stk' : '') },
         barreReac(m),
         m.repond ? citation(E.msgs.find(x => x.id === m.repond)) : null,
-        !moi && !k.startsWith('p:') ? h('b', { class: 'wa-auteur', style: { color: (EQUIPE[m.de] || [0, '#1F5FA8'])[1] } }, nomComplet(m.de)) : null,
+        !moi && !k.startsWith('p:') ? h('b', { class: 'wa-auteur', style: { color: (EQUIPE[m.de] || [0, '#1F5FA8'])[1] } }, nomComplet(m.de)) : moi && (!k.startsWith('p:') || stk || pjDe(m).length) ? h('b', { class: 'wa-auteur wa-moi' }, avatar(m.de, 'mini'), nomComplet(m.de) + (m.de === E.profil.cle ? ' (vous)' : '')) : null,
         (m.tags || []).length ? h('div', { class: 'tags-msg' }, m.tags.map(x => h('span', { class: 'tag-m' + (estMoi(x) ? ' moi' : '') }, '@' + (estMoi(x) ? 'vous' : nomMsg(x))))) : null,
         s ? h('a', { href: '#', class: 'lien-s', style: { borderLeftColor: coulSession(s) }, onclick: e => { e.preventDefault(); ficheSession(s.id); } }, logo(s.data.client, true), h('span', {}, (s.data.client || '') + ' · ' + (s.data.titre || s.id) + ' · ' + dateFr(s.debut))) : null,
         t ? h('div', { class: 'lien-t' }, '✅ Tâche : ' + (t.data.titre || t.id)) : null,
@@ -1856,6 +1857,9 @@
     const max = 8, pt = c => { const ph = photoDe(c), col = (EQUIPE[c] || [0, '#1F5FA8'])[1], ini = INITIALES[c] || initiales(nomComplet(c)); return h('span', { class: 'vu-p', title: 'Vu par ' + nomComplet(c), style: { background: col } }, ph ? h('img', { src: ph, alt: '' }) : ini); };
     return h('div', { class: 'vu-av' + (moi ? '' : ' g'), 'aria-label': 'Vu par ' + qui.map(nomComplet).join(', ') }, qui.slice(0, max).map(pt), qui.length > max ? h('span', { class: 'vu-plus' }, '+' + (qui.length - max)) : null);
   }
+  // v53 : e-mail depuis la messagerie, envoyé depuis la boîte de la personne connectée
+  const ecrireMail = k => COURRIEL.ouvrir({ toast, lien: null, pour: k && k.startsWith('p:') ? k.slice(2) : null, appel: (action, p) => api('rpc/p_courriel', { method: 'POST', body: JSON.stringify({ p_action: action, p }) }),
+    boite: async mdp => { const x = await fetch(C.url + '/functions/v1/courriel', { method: 'POST', headers: enTetes(await valide()), body: JSON.stringify({ action: 'boite', mdp }) }), j = await x.json().catch(() => ({})); if (!x.ok) throw new Error(j.erreur || 'service indisponible, réessayez'); return j; } });
   function composeurWa(k, inf) {
     const CW = E.wa.comps || (E.wa.comps = {}), BR = E.wa.brou || (E.wa.brou = {}), repId = E.wa.rep || null; // v29
     if (CW[k] && CW[k].__rep === repId) return CW[k];
@@ -1921,7 +1925,7 @@
     const banRep = rep ? h('div', { class: 'rep-ban' }, h('span', {}, '↩'), citation(rep), h('button', { type: 'button', title: 'Annuler la réponse', onclick: () => { E.wa.rep = null; banRep.remove(); } }, '✕')) : null;
     if (rep) setTimeout(() => ta.focus(), 60);
     if (fichiers.length) majPj();
-    const saisie = h('div', { class: 'wa-saisie' }, h('div', { class: 'wa-outils' }, bPj, voc.bt, bEmo, bStk, bBravo), inPj, ta, b);
+    const saisie = h('div', { class: 'wa-saisie' }, h('div', { class: 'wa-outils' }, bPj, voc.bt, bEmo, bStk, bBravo, h('button', { type: 'button', class: 'bt-bravo bt-mail', title: 'Écrire un e-mail, par écrit ou à la voix', onclick: () => ecrireMail(k) }, '✉ E-mail')), inPj, ta, b);
     saisie.addEventListener('mousedown', e => { if (!e.target.closest('button,textarea,input,a,audio,select')) { e.preventDefault(); ta.focus(); } }); // v29 : toute la barre donne le curseur
     const comp = h('div', { class: 'wa-comp', id: 'composeur' }, banRep, zTags, lier, zPan, zPj, voc.zone, saisie, msg);
     comp.__rep = repId; CW[k] = comp;
@@ -2814,8 +2818,8 @@
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 52;
-  const occupe = () => { const a = document.activeElement; if (a && a.id === 'rp-d') return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
+  const VERSION_PORTAIL = 53;
+  const occupe = () => { const a = document.activeElement; if ((a && a.id === 'rp-d') || document.querySelector('.ecml')) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
     if (!E.profil) return;

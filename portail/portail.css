@@ -684,3 +684,9 @@ tr.dpdone td{background:rgba(14,159,110,.05)}tr.dplate td{background:rgba(214,58
 .pj-prev.pv-doc{flex-direction:column;max-width:260px;line-height:1.3}.pj-prev.pv-doc img{width:230px;max-width:100%;object-fit:cover!important;object-position:top;background:#fff}.pj-prev.pv-doc small{display:block!important;max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:700;color:#072F61;padding-top:4px}
 @media (max-width:600px){.apd-t{flex-wrap:wrap;gap:4px 10px}.apd-t b{max-width:60vw}.apd-t small{order:3;flex-basis:100%}.apd-p{padding:8px}}
 .pj-c.pj-img{max-width:420px}.pj-prev.pv-doc img{height:200px}@media (max-height:820px){.pj-prev.pv-doc img{height:120px}}
+
+/* v53 : e-mail depuis la messagerie */
+.wa-saisie .wa-outils .bt-mail{background:#1F5FA8}.wa-saisie .wa-outils .bt-mail:hover{background:#174B86}.wa-actions{flex-wrap:wrap}.wa-actions .bt-mail-l{flex:1 1 100%}
+@media (max-width:420px){.wa-saisie .wa-outils .bt-bravo{padding:0 9px;font-size:13px}}
+
+.wa-auteur.wa-moi{display:flex;align-items:center;gap:6px;color:#1F5FA8}
