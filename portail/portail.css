@@ -645,3 +645,10 @@ tr.dpdone td{background:rgba(14,159,110,.05)}tr.dplate td{background:rgba(214,58
 .mi-e{display:flex;flex-wrap:wrap;gap:8px}.mi-e .etat{border:0;cursor:pointer;font:inherit;font-weight:900;font-size:.9rem;padding:8px 14px;text-align:left;white-space:normal}
 .mi-e .etat.bleu{background:var(--carte)}.etape .delai{color:var(--gris);font-weight:700}.etape.rouge .delai{color:var(--rouge)}
 .action.calme{color:var(--gauloise)}html.sombre .action.calme{color:var(--ciel)}.alerte.vert .pic{background:var(--carte);color:var(--vert)}
+
+/* v48 : nouvelles sessions à valider */
+.nvs{padding:16px 18px;margin:0 0 18px;border-radius:18px;background:var(--carte);border:2px solid var(--ciel);color:var(--texte)}
+.nvs-t{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}.nvs-t b{font-size:1.08rem;font-weight:900}.nvs-t small{color:var(--gris);font-weight:700;flex:1 1 200px}
+.nvs-l{display:flex;align-items:center;gap:12px;padding:10px 0 0;margin-top:10px;border-top:1px solid var(--ligne)}.nvs-l .btn{flex:none}
+.nvs-s{flex:1;min-width:0;border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer;padding:0}.nvs-s b{display:block;font-weight:900}.nvs-s small{display:block;color:var(--gris);font-weight:700;overflow-wrap:anywhere}.nvs-s:hover b{text-decoration:underline}
+@media(max-width:560px){.nvs-l{flex-wrap:wrap}.nvs-s{flex-basis:100%}.nvs-l .btn{width:100%}}

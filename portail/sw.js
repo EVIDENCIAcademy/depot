@@ -25,7 +25,7 @@ async function ouvrir(hash) {
 self.addEventListener('notificationclick', e => {
   const n = e.notification, d = n.data || {}; n.close(); if (d.id && d.t === 'appel') finis.add(d.id);
   if (d.t === 'appel' && e.action === 'non') return e.waitUntil(dire({ refus: d.id, n: d.n }));
-  const lien = d.k ? '#msg=' + encodeURIComponent(d.k) : '';
+  const lien = d.t === 'session' ? '#s-' + d.s : d.k ? '#msg=' + encodeURIComponent(d.k) : '';
   e.waitUntil(ouvrir(d.t === 'appel' ? lien + '&rep=' + Date.now() : d.t === 'manque' && e.action === 'rappeler' ? lien + '&app=' + Date.now() : lien));
 });
 self.addEventListener('message', e => { if (e.data && e.data.ev === 'fini') finis.add(e.data.id); });
@@ -44,6 +44,10 @@ async function alerter(d) {
       if (!(await self.registration.getNotifications({ tag: 'ev-appel' })).length) break;
     }
     return;
+  }
+  if (d.t === 'session') { // v48 : nouvelle session à valider
+    const j = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d.debut || ''); let muet = false; try { const r = await (await caches.open('evidencia-reglages')).match('son'); muet = !!r && await r.text() === 'non'; } catch (x) {}
+    return self.registration.showNotification('📅 Nouvelle session à valider', { ...base, body: [String(d.client || '').slice(0, 60), j ? 'le ' + j[3] + '/' + j[2] + '/' + j[1] : ''].filter(Boolean).join(', ') + '. Cliquez pour ouvrir la fiche.', tag: 'ev-session-' + d.id, silent: muet });
   }
   if (d.t === 'manque') await compter();
   if (d.t === 'appel' || d.t === 'manque') {

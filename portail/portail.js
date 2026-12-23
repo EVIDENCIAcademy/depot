@@ -155,9 +155,10 @@
     if (a('evaluations')) att.push(api('evaluations?select=*&order=created_at.desc&limit=2000').then(r => E.evals = r).catch(() => E.evals = E.evals || []));
     if (a('attestations')) att.push(api('p_attestations?select=id,sid,data').then(r => E.attest = r).catch(() => E.attest = E.attest || []));
     if (a('prospection')) att.push(api('p_mba?select=data,maj').then(r => { E.mba = r[0] || null; }).catch(() => {}));
+    att.push(api('p_nouvelles?select=id,sess,par,cree&order=id.desc&limit=300').then(r => E.nouv = r).catch(() => E.nouv = E.nouv || []));
     if (a('envois')) att.push(api('ouvertures?select=session,page,created_at&order=id.desc&limit=3000').then(r => E.ouv = r).catch(() => E.ouv = E.ouv || []));
     // (une rubrique secondaire indisponible ne bloque jamais la connexion)
-    await Promise.all(att);
+    await Promise.all(att); annoncerNouvelles();
     return true;
   }
 
@@ -305,11 +306,34 @@
     }
     return A.sort((x, y) => (x.niv === 'rouge' ? 0 : 1) - (y.niv === 'rouge' ? 0 : 1) || x.ordre - y.ordre);
   }
+  // v48 (23/12/2026) : nouvelles sessions. Elles sont déjà dans le planning ; chacun valide pour dire « j'ai vu ».
+  // Validation = p_lus « sesv:<id> », propre à chacun, sans effet sur la session. « Tout marquer comme lu » ne valide pas à sa place.
+  const aValider = () => ['direction', 'fethi'].includes(E.profil.cle) ? [] : (E.nouv || []).filter(n => n.par !== E.profil.cle && !E.lus.has('sesv:' + n.id)).map(n => ({ n, s: (E.brut || []).find(x => x.id === n.sess) }))
+    .filter(({ n, s }) => s && !exclue(s) && (s.fin || s.debut) >= auj() && !(E.nouv || []).some(x => x.sess === n.sess && +x.id > +n.id)).sort((x, y) => x.s.debut.localeCompare(y.s.debut));
+  const quiCree = n => n.par ? 'Ajoutée par ' + nomDe(n.par) : 'Validée par la direction';
+  async function validerNouvelles(L) { await marquerLu(L.map(x => 'sesv:' + x.n.id)); toast(L.length > 1 ? '✓ ' + L.length + ' nouvelles sessions validées.' : '✓ Validé : ' + (L[0].s.data.client || 'session') + ', ' + periode(L[0].s) + '.'); }
+  function annoncerNouvelles() { // bip et message quand une session arrive pendant que l'application est ouverte
+    const L = aValider(), vues = E.nouvVues; E.nouvVues = new Set(L.map(x => x.n.id)); if (!vues) return;
+    const N = L.filter(x => !vues.has(x.n.id)); if (!N.length) return;
+    setTimeout(() => { bip(); toast(N.length > 1 ? '📅 ' + N.length + ' nouvelles sessions à valider.' : '📅 Nouvelle session à valider : ' + (N[0].s.data.client || '') + ', ' + periode(N[0].s) + '.'); }, 600);
+  }
+  function blocNouvelles() {
+    const L = aValider(); if (!L.length) return null;
+    const faire = async (X, e) => { e.target.disabled = true; try { await validerNouvelles(X); aller(E.vue, !E.pile.length); } catch (er) { e.target.disabled = false; toast('Échec : ' + er.message); } };
+    return h('div', { class: 'nvs', role: 'region', 'aria-label': 'Nouvelles sessions à valider' },
+      h('div', { class: 'nvs-t' }, h('b', {}, '📅 ' + (L.length > 1 ? L.length + ' nouvelles sessions à valider' : 'Nouvelle session à valider')), h('small', {}, L.length > 1 ? 'Elles sont déjà dans votre planning.' : 'Elle est déjà dans votre planning.'),
+        L.length > 1 ? h('button', { type: 'button', class: 'btn btn-petit', onclick: e => faire(L, e) }, '✓ Tout valider') : null),
+      L.slice(0, 6).map(x => h('div', { class: 'nvs-l' }, h('button', { type: 'button', class: 'nvs-s', title: 'Ouvrir la fiche', onclick: () => ficheSession(x.s.id) }, h('b', {}, (x.s.data.client || 'Session') + ' · ' + periode(x.s)),
+        h('small', {}, [x.s.data.titre, x.s.data.formateur, x.s.data.lieu].filter(Boolean).join(' · ')), h('small', {}, quiCree(x.n) + ' · ' + dateFr(x.n.cree, true))),
+        h('button', { type: 'button', class: 'btn btn-plein', onclick: e => faire([x], e) }, '✓ Valider'))),
+      L.length > 6 ? h('button', { type: 'button', class: 'btn btn-petit', onclick: ouvrirNotifications }, 'Voir les ' + (L.length - 6) + ' autres') : null);
+  }
   // Notifications : chacune a un identifiant ; elle reste « non lue » jusqu'à ce qu'on la coche (gardé d'un appareil à l'autre)
   function nouveautes(toutes) {
     const cut = coupure(), me = E.profil.cle, N = [];
     for (const t of mesTaches()) if (t.data.cree && t.data.parM !== me) N.push({ nid: 'tache:' + t.id, le: t.data.cree, pic: '✓', titre: 'Nouvelle tâche confiée par ' + nomDe(t.data.parM || 'direction'), sous: t.data.titre || '', go: () => aller('taches'),
       reagir: !t.data.recu && !E.retours.some(r => r.cible === t.id && r.type === 'tache_recu') && !estFini(t) ? ['👍 Bien reçue', async () => { await envoyerRetour('tache_recu', t.id, ''); }] : null });
+    for (const x of aValider()) N.push({ nid: 'sesv:' + x.n.id, val: true, le: x.n.cree, pic: '📅', titre: 'Nouvelle session : ' + (x.s.data.client || '') + ' · ' + periode(x.s), sous: [x.s.data.titre, 'déjà dans votre planning'].filter(Boolean).join(' · '), go: () => ficheSession(x.s.id), reagir: ['✓ Valider', async () => {}] });
     if (E.lt) for (const t of E.taches) if (t.data.parM === me && t.pour !== me && ['fait', 'bloq'].includes(t.data.st)) { const e = (t.data.ev || []).filter(x => x.t === t.data.st).pop(); if (e) N.push({ nid: 'tconf:' + t.id + ':' + t.data.st, le: e.le, pic: t.data.st === 'fait' ? '✓' : '⏸', titre: nomDe(t.pour) + (t.data.st === 'fait' ? ' a achevé une tâche que vous avez confiée' : ' signale un blocage'), sous: [t.data.titre, e.msg].filter(Boolean).join(' · '), go: () => { E.tq.cote = 'conf'; E.tq.stMoi = 'toutes'; aller('taches'); } }); }
     // v46 : une mise à jour bien intégrée ne dérange plus personne, seul un refus est signalé
     { const x = mbaEtat(me); if (x && x.st === 'ok') N.push({ nid: 'mbafait:' + x.D, le: x.le, pic: '✓', titre: 'Fait : tous vos prospects primaires ont été contactés', sous: 'Bravo, votre portefeuille est à jour au relevé Fenekio du ' + dateFr(x.le, true) + '.', go: () => aller('prospection') }); }
@@ -323,7 +347,7 @@
       for (const [k, L] of Object.entries(parS)) N.push({ nid: 'ev:' + k, le: L[0].created_at, pic: '★', titre: L.length + ' évaluation(s) à chaud reçue(s)', sous: [L[0].client, L[0].formation].filter(Boolean).join(' · '), go: () => ficheEval(L[0].session) }); }
     for (const r of E.rapports || []) N.push({ nid: 'rap:' + r.id, le: r.created_at, pic: '✎', titre: 'Nouveau rapport d\'intervenant', sous: [r.client, r.formation || r.session, r.formateur].filter(Boolean).join(' · '), go: () => ficheRapport(r) });
     const L = N.filter(n => n.le).sort((x, y) => String(y.le).localeCompare(String(x.le)));
-    for (const n of L) n.lu = E.lus.has(n.nid) || String(n.le) <= cut;
+    for (const n of L) n.lu = E.lus.has(n.nid) || (!n.val && String(n.le) <= cut);
     return toutes ? L : L.filter(n => !n.lu);
   }
   // v47 : la cloche de Hafida ne porte que sur ses messages (privés, groupes, équipe, réponses, mentions, appels manqués) ; les autres profils ne changent pas
@@ -376,7 +400,7 @@
     if (MOI) { document.querySelector('#ecran-connexion h1').textContent = 'Accès de ' + nomComplet(MOI); let m = ''; try { m = localStorage.getItem('evp-adresse-' + MOI) || ''; } catch (e) {} $('c-email').value = m; }
   }
   function ouvrirLien(voulu) { // v32 : clic sur une alerte alors que l'application est déjà ouverte
-    const l = /^msg=([^&]+)(?:&(app|rep|vid)=\d{13})?$/.exec(voulu); if (!E.profil) return; if (!l) { if (visible('messages')) aller('messages', true); return; }
+    const l = /^msg=([^&]+)(?:&(app|rep|vid)=\d{13})?$/.exec(voulu); if (!E.profil) return; if (/^s-/.test(voulu)) { const id = voulu.slice(2), va = () => { if (!sessionDe(id)) return false; ficheSession(id); return true; }; if (!E.voc && !va()) charger().then(va).catch(() => {}); return; } if (!l) { if (visible('messages')) aller('messages', true); return; }
     const k = decodeURIComponent(l[1]); if (l[2] && k.startsWith('p:') && window.EVA) EVA.lancer(k.slice(2), l[2] === 'rep', l[2] === 'vid');
     if (/^(equipe|p:[a-z]+|g:\d+)$/.test(k) && !(k.startsWith('g:') && !groupeDe(k.slice(2))) && !(k.startsWith('p:') && (!EQUIPE[k.slice(2)] || estMoi(k.slice(2)))) && !E.voc) { fermerPanneau(); E.wa = { ...(E.wa || {}), k, q: '', mode: '' }; aller('messages', true); }
   }
@@ -486,7 +510,7 @@
     const nb = { sessions: pl(sem.length, 'dans les 7 jours', 'dans les 7 jours'), planning: pl(conflits().size, 'session en conflit', 'sessions en conflit'), documents: pl(E.volDoc, 'en retard', 'en retard'), rapports: pl(N.filter(n => n.nid.startsWith('rap:')).length, 'nouveau', 'nouveaux'), evaluations: pl(N.filter(n => n.nid.startsWith('ev:')).length, 'nouvelle', 'nouvelles') };
     const tu = (ico, lib, sous, n, go, chaud, v) => h('button', { type: 'button', class: 'vtu' + (chaud ? ' chaud' : ''), 'data-tuile': v, onclick: go }, h('span', { class: 'vtu-i' }, volIco(ico, 28)), h('b', {}, lib), h('small', {}, sous || ''), n ? h('em', {}, n) : null);
     entete(c, V.nom, JOURS_L[new Date().getDay()] + ' ' + dateFr(aj, true).replace(/^\S+ /, ''), 'Accueil');
-    ajout(c, blocMission());
+    ajout(c, blocNouvelles(), blocMission());
     if (deux()) { const o = e === 'mba' ? 'fc' : 'mba'; ajout(c, h('button', { type: 'button', class: 'vbasc', onclick: () => ouvrirVolet(o) }, volIco(VOLS[o].ico, 18), 'Passer à ' + (o === 'fc' ? 'la Formation continue' : 'MBA Corporate'))); }
     ajout(c, h('div', { class: 'veq' }, V.eq.map(k => h('button', { type: 'button', class: 'veq-p', disabled: estMoi(k), title: estMoi(k) ? 'Vous' : 'Écrire à ' + nomComplet(k), onclick: () => { E.wa = { ...(E.wa || {}), k: 'p:' + k, q: '', mode: '' }; aller('messages'); } }, avatar(k), h('span', {}, nomDe(k))))));
     ajout(c, h('div', { class: 'vtus' }, L.main.map(v => tu(VOL_V[v][1], VOL_V[v][0], v === 'sessions' && e === 'mba' ? 'Les sessions du MBA Corporate' : VOL_V[v][2], nb[v], () => aller(v), v === 'planning', v)), tu('evenements', 'Nouveautés', 'Tâches, rapports, avis et messages reçus', pl(N.length, 'non lue', 'non lues'), ouvrirNotifications, true, 'nouveautes')));
@@ -553,7 +577,7 @@
     const ouv = mesTaches().filter(t => !estFini(t));
     const docTodo = L.filter(x => x.debut <= ajoutJours(aj, 14) && (x.fin || x.debut) >= ajoutJours(aj, -7) && D(x).todo).length;
     entete(c, (h0 < 18 ? 'Bonjour ' : 'Bonsoir ') + p.nom.split(' ')[0], 'ⓘ ' + JOURS_L[new Date().getDay()] + ' ' + dateFr(aj, true).replace(/^\S+ /, '') + ' · suivi des sessions de la formation continue depuis le 1er novembre et à venir · cliquez sur une ligne pour ouvrir la fiche.', 'Ma journée');
-    ajout(c, blocMission(), pucesPf(pf, base, v => { E.filtres.pfj = v; aller('journee', true); }));
+    ajout(c, blocNouvelles(), blocMission(), pucesPf(pf, base, v => { E.filtres.pfj = v; aller('journee', true); }));
     ajout(c, h('div', { class: 'kpis' },
       kpi(rouges.length, 'à traiter maintenant', () => document.querySelector('.alertes') && document.querySelector('.alertes').scrollIntoView({ behavior: 'smooth' }), rouges.length ? 'urgent' : 'ok'),
       kpi(ajd.length, 'session(s) en cours aujourd\'hui', 'sessions'),
@@ -1315,10 +1339,10 @@
     const c = vider($('p-corps')), T = cloche(true), N = T.filter(n => !n.lu), lues = T.filter(n => n.lu).slice(0, 8), al = alertes(), seul = clocheMsg();
     const rafr = () => { lateral(); ouvrirNotifications(); };
     const ligne = n => h('div', { class: 'notif' + (n.lu ? '' : ' nouv') },
-      h('button', { class: 'coche' + (n.lu ? ' faite' : ''), title: n.lu ? 'Lue' : 'Marquer comme lue', onclick: async e => { e.stopPropagation(); if (n.lu) return; try { await marquerLu([n.nid]); rafr(); } catch (er) { toast('Échec : ' + er.message); } } }, n.lu ? '✓' : ''),
+      h('button', { class: 'coche' + (n.lu ? ' faite' : ''), title: n.lu ? 'Lue' : n.val ? 'Valider' : 'Marquer comme lue', onclick: async e => { e.stopPropagation(); if (n.lu) return; try { await marquerLu([n.nid]); rafr(); } catch (er) { toast('Échec : ' + er.message); } } }, n.lu ? '✓' : ''),
       h('span', { class: 'pic' }, n.pic),
-      h('div', { class: 'nt', onclick: async () => { try { await marquerLu([n.nid]); } catch (e) {} fermerPanneau(); lateral(); n.go(); } }, h('b', {}, n.titre), h('small', {}, n.sous), h('small', {}, dateFr(n.le, true))),
-      n.reagir && !n.lu ? h('button', { class: 'btn btn-petit', onclick: async e => { e.stopPropagation(); try { await marquerLu([n.nid]); await n.reagir[1](); if (E.vue !== 'messages') { toast('C\'est noté.'); rafr(); } } catch (er) { toast('Échec : ' + er.message); } } }, n.reagir[0]) : null);
+      h('div', { class: 'nt', onclick: async () => { if (!n.val) try { await marquerLu([n.nid]); } catch (e) {} fermerPanneau(); lateral(); n.go(); } }, h('b', {}, n.titre), h('small', {}, n.sous), h('small', {}, dateFr(n.le, true))),
+      n.reagir && !n.lu ? h('button', { class: 'btn btn-petit', onclick: async e => { e.stopPropagation(); try { await marquerLu([n.nid]); await n.reagir[1](); if (E.vue !== 'messages') { toast(n.val ? '✓ Session validée.' : 'C\'est noté.'); rafr(); if (n.val) aller(E.vue, !E.pile.length); } } catch (er) { toast('Échec : ' + er.message); } } }, n.reagir[0]) : null);
     ajout(c, h('h2', {}, '🔔 Notifications'), h('p', { class: 'chapo' }, seul ? 'Vos messages, les réponses, les mentions et les appels manqués. Le suivi de l\'équipe se trouve dans « À faire » et « Tâches ».' : 'Cochez une notification quand vous l\'avez traitée ; elle reste non lue tant qu\'elle n\'est pas cochée, sur tous vos appareils. Les alertes en cours, elles, disparaissent quand le problème est réglé.'));
     ajout(c, h('div', { class: 'bloc-titre' }, h('h3', {}, 'Non lues', h('span', { class: 'nb' + (N.length ? ' rouge' : '') }, N.length)),
       N.length ? h('button', { class: 'btn btn-petit', onclick: async () => { try { if (seul) await marquerLu(N.map(n => n.nid)); else await toutLu(); rafr(); } catch (e) { toast('Échec : ' + e.message); } } }, '✓ Tout marquer comme lu') : null),
@@ -2618,7 +2642,7 @@
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 47;
+  const VERSION_PORTAIL = 48;
   const occupe = () => { const a = document.activeElement; if (a && a.id === 'rp-d') return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
