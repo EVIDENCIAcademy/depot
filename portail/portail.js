@@ -45,7 +45,7 @@
     return ajout(e, enfants);
   }
   const ajout = (e, ...x) => { for (const c of x.flat(Infinity)) if (c != null && c !== false) e.append(c instanceof Node ? c : document.createTextNode(String(c))); return e; };
-  const vider = e => { while (e.firstChild) e.removeChild(e.firstChild); return e; };
+  const viderBrut = e => { while (e.firstChild) e.removeChild(e.firstChild); return e; };
   const nrm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const auj = () => ymd(new Date());
@@ -141,6 +141,9 @@
   const coupure = () => E.lus.get('tout') || localStorage.getItem(cleVu()) || new Date(Date.now() - 7 * 864e5).toISOString();
   const nomComplet = cle => cle === 'tous' ? 'toute l\'équipe' : EQUIPE[cle] ? EQUIPE[cle][0] : cle;
 
+  // v55 : réponses reçues avant le 16/12 par l'ancien circuit (table p_complements, lecture seule, mêmes droits que les rubriques)
+  const complements = g => api('p_complements?select=data&genre=eq.' + g).then(L => L.flatMap(x => x.data.lignes || [])).catch(() => []);
+  const parDate = (r, x) => [...r, ...x].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
   async function charger() {
     const [p] = await api('p_profils?select=cle,nom,email,pf,scope,modules');
     if (!p) { garder(null); afficherConnexion("Votre compte n'est pas encore activé. Contactez la direction."); return false; }
@@ -154,8 +157,8 @@
     if (a('taches') || a('journee') || a('equipe')) att.push(api('p_taches?select=id,pour,data').then(r => E.taches = r));
     att.push(api('p_retours?select=id,type,cible,texte,cree,traite,resultat&order=id.desc&limit=300').then(r => E.retours = r));
     if (a('rapports')) att.push(api('p_rapfinal?select=*&order=maj.desc&limit=500').then(r => E.rf = r).catch(() => E.rf = E.rf || []));
-    if (a('rapports')) att.push(api('rapports?select=*&order=created_at.desc&limit=200').then(r => E.rapports = r).catch(() => E.rapports = E.rapports || []));
-    if (a('evaluations')) att.push(api('evaluations?select=*&order=created_at.desc&limit=2000').then(r => E.evals = r).catch(() => E.evals = E.evals || []));
+    if (a('rapports')) att.push(Promise.all([api('rapports?select=*&order=created_at.desc&limit=200'), complements('rapport')]).then(([r, x]) => E.rapports = parDate(r, x)).catch(() => E.rapports = E.rapports || []));
+    if (a('evaluations')) att.push(Promise.all([api('evaluations?select=*&order=created_at.desc&limit=2000'), complements('evaluation')]).then(([r, x]) => E.evals = parDate(r, x)).catch(() => E.evals = E.evals || []));
     if (a('attestations')) att.push(api('p_attestations?select=id,sid,data').then(r => E.attest = r).catch(() => E.attest = E.attest || []));
     if (a('prospection')) att.push(api('p_mba?select=data,maj').then(r => { E.mba = r[0] || null; }).catch(() => {}));
     att.push(api('p_nouvelles?select=id,sess,par,cree&order=id.desc&limit=300').then(r => E.nouv = r).catch(() => E.nouv = E.nouv || []));
@@ -542,9 +545,18 @@
     ajout(c, h('h2', { class: 'vh2' }, 'Prochaines sessions'), tableSessions(A.slice(0, 5)));
   }
 
-  function aller(v, racine) {
+  // v55 : une étape = l'écran, le dossier ouvert, la fenêtre et la hauteur de lecture. « ← Retour » revient exactement là où l'on était.
+  function empiler() { const f = PAN.ferme || (!$('voile').hidden ? figer() : null); PAN.ferme = null; if (E.vue) E.pile.push({ v: E.vue, jm: JM.etat(), pan: f, y: scrollY }); if (E.pile.length > 60) E.pile.shift(); }
+  function reculer() {
+    const p = E.pile.pop(); fermerPanneau(); PAN.ferme = null; if (!p) return aller('accueil', true);
+    JM.remettre(p.jm); aller(p.v, false, true); if (p.pan) rouvrir(p.pan); window.scrollTo(0, p.y || 0);
+  }
+  const boutonRetour = () => E.vue === 'accueil' && !E.pile.length ? null : h('button', { type: 'button', class: 'btn btn-petit', 'data-retour': '1', title: 'Revenir à l\'écran précédent (Alt + ←)', onclick: reculer }, '← Retour');
+  function aller(v, racine, empile) {
     if (deux() && !visible(v)) { const e = SC() === 'fc' ? 'mba' : 'fc', av = E.volet; choisirVolet(e); if (!visible(v)) choisirVolet(av); } // un lien ouvre aussi son volet
-    if (!racine && E.vue && E.vue !== v) E.pile.push(E.vue);
+    const meme = E.vue === v, y0 = scrollY;
+    if (!racine && !empile && E.vue && !meme) empiler();
+    if (!empile && !meme) JM.remettre(null);
     if (racine) E.pile = [];
     E.vue = v; history.replaceState(null, '', '#' + v);
     $('ecran-portail').classList.remove('menu-ouvert');
@@ -554,10 +566,10 @@
     ({ accueil: vAccueil, choix: vChoix, evaluations: vEvaluations, journee: vJournee, monplanning: vMonPlanning, sessions: vSessions, documents: vDocuments, planning: vPlanning, taches: vTaches, messages: vMessages, prospection: vProspection, equipe: vEquipe, monrapport: vMonRapport, repertoire: vRepertoire, logistique: vLogistique, rapports: vRapports, dossiers: vDossiers, envois: vEnvois, attestations: vAttestations }[v] || vJournee)(c);
     try { if (E.profil && !EVP.dernier) presTic(); else presMaj(); } catch (e) {} // v32
     if (foc && foc.isConnected) { if (document.activeElement !== foc) try { foc.focus({ preventScroll: true }); if (sel) foc.setSelectionRange(sel[0], sel[1]); } catch (e) {} }
-    else window.scrollTo(0, 0);
+    else window.scrollTo(0, meme ? y0 : 0);
   }
   function entete(c, titre, chapo, rubrique) {
-    const ret = E.pile.length ? h('button', { class: 'btn btn-petit', onclick: () => { const p = E.pile.pop(); aller(p, !E.pile.length); } }, '← Retour') : null;
+    const ret = boutonRetour();
     ajout(c, h('div', { class: 'fil' }, ret, h('span', {}, rubrique || (SC() === 'mba' ? 'MBA Corporate' : 'Formation continue'), ' › ', h('b', {}, titre))), h('h1', {}, titre), chapo ? h('p', { class: 'chapo' }, chapo) : null);
   }
   const kpi = (n, lib, v, cls) => h('div', { class: 'kpi ' + (cls || ''), onclick: () => typeof v === 'function' ? v() : v && aller(v) }, h('b', {}, n), h('span', {}, lib));
@@ -983,7 +995,7 @@
       catch (e) { toast('Échec : ' + e.message); b.disabled = false; }
     } }, 'Ajouter à l\'historique');
     ajout(c, h('label', {}, 'Nouvelle remarque', ta), b);
-    ouvrirPanneau();
+    PAN.prochain = () => ficheSession(id); ouvrirPanneau();
   }
 
   // ---------- Suivi des documents et des envois ----------
@@ -2275,35 +2287,7 @@ function bilanCalc(ev, rets, a, b, jourDe){
   }
 
   // ---------- Rapports des intervenants ----------
-  async function vRapports(c) {
-    if (!E.rapports) { ajout(c, h('p', { class: 'vide' }, 'Chargement…')); E.rapports = await api('rapports?select=*&order=created_at.desc&limit=200'); return aller('rapports', !E.pile.length); }
-    const L = E.rapports, aj = auj();
-    const attendus = E.sessions.filter(s => s.esp === 'fc' && !exclue(s) && s.data.form !== 'N/A' && !s.data.rprecu && (s.fin || s.debut) <= aj && (s.data.rpenv || (s.fin || s.debut) >= ajoutJours(aj, -21)))
-      .sort((x, y) => (x.fin || x.debut).localeCompare(y.fin || y.debut));
-    const prochains = E.sessions.filter(s => s.esp === 'fc' && !exclue(s) && s.data.form !== 'N/A' && (s.fin || s.debut) > aj && (s.fin || s.debut) <= ajoutJours(aj, 7));
-    const mois = L.filter(r => String(r.created_at).slice(0, 7) === aj.slice(0, 7)).length;
-    entete(c, 'Rapport post-formation', 'Deux rapports, deux couleurs. En bleu ciel, le rapport de l\'intervenant, reçu en ligne. En bleu nuit, le rapport final, conçu et contrôlé automatiquement, à confirmer avant l\'envoi au partenaire.', 'Qualité');
-    ajout(c, h('div', { class: 'kpis' }, kpi(L.length, 'rapports reçus au total', null), kpi(mois, 'reçus ce mois-ci', null, 'ok'),
-      kpi(rfFinaux().filter(f => rfEtat(f) === 'val').length, 'rapports finaux à confirmer', () => document.getElementById('b-rf') && document.getElementById('b-rf').scrollIntoView({ behavior: 'smooth' })),
-      kpi(attendus.length, 'rapports attendus', () => document.getElementById('b-att') && document.getElementById('b-att').scrollIntoView({ behavior: 'smooth' }), attendus.length ? 'urgent' : 'ok'),
-      kpi(prochains.length, 'sessions qui finissent dans les 7 jours', null)));
-    ajout(c, blocFinaux());
-    const ligneAtt = s => { const r = D(s), retard = ecart(s.fin || s.debut) < -2;
-      return h('div', { class: 'ls ls2', style: { borderLeftColor: coulSession(s) }, onclick: () => ficheSession(s.id) },
-        h('div', { class: 'dt' }, dCourt(s.fin || s.debut), h('small', {}, 'fin de session')), logo(s.data.client),
-        h('div', { class: 'ti' }, h('div', {}, h('b', {}, s.data.client || '—'), ' · ', s.data.titre || s.id), h('div', { class: 'sous-t' }, r.R.rp.txt)),
-        h('div', { class: 'fo' }, s.data.formateur ? '👤 ' + s.data.formateur : 'intervenant à renseigner'),
-        h('div', { class: 'et' }, h('span', { class: 'etat ' + (retard ? 'rouge' : 'orange') }, h('i'), retard ? 'À relancer' : 'Attendu', h('small', {}, ' ' + jx(ecart(s.fin || s.debut)))),
-          dansPerim(s) ? h('div', { class: 'acts-ligne' }, boutonMarquer(s, 'rp'), h('button', { class: 'btn btn-petit', onclick: e => { e.stopPropagation(); renvoyer(s, 'rp'); } }, s.data.rpenv ? '↻ Relancer' : '↻ Envoyer le lien')) : null)); };
-    ajout(c, h('div', { class: 'bloc', id: 'b-att' }, h('div', { class: 'bloc-titre' }, h('h3', {}, 'Rapports attendus', h('span', { class: 'nb' }, attendus.length))),
-      attendus.length ? h('div', { class: 'tab-sessions' }, attendus.map(ligneAtt)) : h('p', { class: 'vide-ok' }, '✓ Aucun rapport en attente.')));
-    if (prochains.length) ajout(c, h('div', { class: 'bloc' }, h('div', { class: 'bloc-titre' }, h('h3', {}, 'À venir (lien envoyé le dernier jour)', h('span', { class: 'nb' }, prochains.length))), tableSessions(prochains)));
-    ajout(c, h('div', { class: 'bloc' }, h('div', { class: 'bloc-titre' }, h('h3', {}, h('i', { class: 'rf-p int' }), 'Rapports des intervenants reçus', h('span', { class: 'nb' }, L.length))), L.length ? h('div', { class: 'tab-sessions' }, L.map(r => h('div', { class: 'ls ls2', onclick: () => ficheRapport(r) },
-      h('div', { class: 'dt' }, dCourt(r.created_at), h('small', {}, 'reçu')), logo(r.client),
-      h('div', { class: 'ti' }, h('div', {}, h('b', {}, r.client || '—'), ' · ', r.formation || r.session || ''), h('div', { class: 'sous-t' }, [r.atteinte ? 'Objectifs : ' + r.atteinte : '', r.qcm ? 'QCM : ' + r.qcm : ''].filter(Boolean).join(' · ') || r.session || '')),
-      h('div', { class: 'fo' }, r.formateur ? '👤 ' + r.formateur : ''), h('div', { class: 'et' }, h('span', { class: 'etat vert' }, '✓ Reçu'), rfPuce(r.session), boutonTransmis(sessionDe(r.session)))))) :
-      h('p', { class: 'vide' }, 'Aucun rapport pour le moment.')));
-  }
+  function vRapports(c) { JM.vue(c, 'rapports'); } // v55 : même écran que l'application de la direction
 
   // ---------- Évaluations à chaud (taux de satisfaction = moyenne des 5 critères sur 5, ramenée en %) ----------
   const CRIT = [['q1', 'Appréciation globale de la formation'], ['q2', 'Réponse à vos attentes'], ['q3', 'Pédagogie de l\'animateur'], ['q4', 'Exemples utilisés'], ['q5', 'Interaction et participation']];
@@ -2319,37 +2303,8 @@ function bilanCalc(ev, rets, a, b, jourDe){
     for (const r of E.evals || []) (G[r.session || '?'] = G[r.session || '?'] || []).push(r);
     return Object.entries(G).map(([sid, L]) => ({ sid, L, s: E.sessions.find(x => x.id === sid), st: statsEval(L), der: L[0].created_at })).sort((x, y) => String(y.der).localeCompare(String(x.der)));
   }
-  async function vEvaluations(c) {
-    if (!E.evals) { ajout(c, h('p', { class: 'vide' }, 'Chargement…')); E.evals = await api('evaluations?select=*&order=created_at.desc&limit=2000'); return aller('evaluations', !E.pile.length); }
-    const G = groupesEval(), tot = statsEval(E.evals);
-    entete(c, 'Évaluations à chaud', 'Une tuile par session, avec le logo du partenaire. Taux de satisfaction = moyenne des cinq critères sur 5, ramenée en pourcentage. Cliquez pour voir le détail et les commentaires.', 'Qualité');
-    ajout(c, h('div', { class: 'kpis' }, kpi(G.length, 'sessions évaluées', null), kpi(tot.n, 'réponses d\'apprenants', null), kpi(tot.n ? fr1(tot.moy) + ' / 5' : '—', 'note moyenne', null, 'ok'), kpi(tot.n ? tot.taux + ' %' : '—', 'taux de satisfaction', null, 'ok')));
-    ajout(c, h('div', { class: 'tuiles-eval' }, G.length ? G.map(g => { const d = g.L[0];
-      return h('div', { class: 'tuile-eval', onclick: () => ficheEval(g.sid) }, h('div', { class: 'te-logo' }, logo(d.client)),
-        h('div', { class: 'te-txt' }, h('b', {}, d.client || '—'), h('small', {}, d.formation || g.sid), h('small', {}, (d.formateur ? '👤 ' + d.formateur + ' · ' : '') + dateFr(g.der))),
-        h('div', { class: 'te-chiffres' }, h('span', { class: 'etat ' + (g.st.taux >= 80 ? 'vert' : g.st.taux >= 60 ? 'orange' : 'rouge') }, g.st.taux + ' %'), h('small', {}, fr1(g.st.moy) + ' / 5 · ' + g.st.n + ' rép.'))); }) : h('p', { class: 'vide' }, 'Aucune évaluation pour le moment.')));
-  }
-  function ficheEval(sid) {
-    if (!E.evals) return;
-    const L = (E.evals || []).filter(r => (r.session || '?') === sid); if (!L.length) return;
-    const st = statsEval(L), d = L[0], s = E.sessions.find(x => x.id === sid), c = vider($('p-corps'));
-    const nbApp = s && parseInt(s.data.nbapp, 10) > 0 ? parseInt(s.data.nbapp, 10) : 0;
-    ajout(c, h('div', { class: 'tete-fiche' }, logo(d.client), h('div', {}, h('small', {}, [d.client, d.dates, d.formateur].filter(Boolean).join(' · ')), h('h2', {}, d.formation || sid))),
-      h('div', { class: 'kpis' }, h('div', { class: 'kpi' }, h('b', {}, st.n + (nbApp ? ' / ' + nbApp : '')), h('span', {}, 'réponses')), h('div', { class: 'kpi' }, h('b', {}, fr1(st.moy)), h('span', {}, 'note moyenne / 5')),
-        h('div', { class: 'kpi ok' }, h('b', {}, st.taux + ' %'), h('span', {}, 'taux de satisfaction'))),
-      h('h3', {}, 'Les cinq critères'),
-      st.crit.map(x => h('div', { class: 'crit' }, h('div', { class: 'crit-t' }, h('span', {}, x.l), h('b', {}, x.moy ? fr1(x.moy) : '—')),
-        h('div', { class: 'barre' }, x.nb.filter(([, n]) => n).map(([note, n]) => h('span', { style: { flex: String(n), background: NOTE_C[note] }, title: 'note ' + note }, n))))),
-      h('div', { class: 'legende' }, [5, 4, 3, 2, 1].map(n => h('span', {}, h('i', { style: { background: NOTE_C[n] } }), 'note ' + n))));
-    const bloc = (titre, k) => { const T = L.map(r => String(r[k] || '').trim()).filter(t => t && !/^(ras|rien|néant|neant|-|\.)$/i.test(t));
-      return h('div', {}, h('h3', { style: { marginTop: '16px' } }, titre, h('span', { class: 'nb' }, T.length)), T.length ? T.map(t => h('div', { class: 'histo' }, t)) : h('p', { class: 'vide' }, 'Aucun.')); };
-    ajout(c, bloc('Suggestions d\'amélioration', 'suggestions'), bloc('Formations souhaitées', 'souhaits'), bloc('Commentaires', 'commentaires'),
-      h('div', { class: 'puces', style: { marginTop: '14px' } }, h('button', { class: 'btn', onclick: () => pdfEval(sid) }, '⬇ Télécharger en PDF'), h('button', { class: 'btn btn-petit', onclick: () => csvEval(sid) }, '⬇ Excel (CSV)'),
-        s ? h('button', { class: 'btn btn-petit', onclick: () => ficheSession(s.id) }, 'Ouvrir la fiche session') : null,
-        s && peutRenvoyer(s, 'ev') ? h('button', { class: 'btn btn-petit', onclick: () => renvoyer(s, 'ev') }, '↻ Renvoyer le QR à l\'intervenant') : null));
-    if (s && dansPerim(s)) ajout(c, blocEtapes(s));
-    ouvrirPanneau();
-  }
+  function vEvaluations(c) { JM.vue(c, 'evaluations'); }
+  function ficheEval(sid) { JM.evGo(sid); }
   // « Rapport final transmis au client » = étape « rapport » de la session (comme la case de l'appli)
   function boutonTransmis(s) {
     if (!s || !dansPerim(s) || exclue(s)) return null;
@@ -2360,11 +2315,11 @@ function bilanCalc(ev, rets, a, b, jourDe){
       : h('button', { class: 'btn btn-petit btn-plein', onclick: e => { e.stopPropagation(); const b = e.currentTarget; if (b.dataset.ok) return go('Oui', b); b.dataset.ok = '1'; b.textContent = 'Confirmer : transmis au client ?'; } }, '📤 Marquer transmis au client');
   }
   function ficheRapport(r) {
+    { const d = JM.dernier(r.session); if (d && d._r.id === r.id) return JM.ri2Go(r.session, 'int'); } // une version plus ancienne reste en fenêtre
     const c = vider($('p-corps'));
     const ch = [['Session', r.session], ['Intervenant', r.formateur], ['Dates', [r.date_debut, r.date_fin].filter(Boolean).join(' → ') || r.dates_prevues],
       ['Objectifs', r.objectifs], ['Atteinte des objectifs', r.atteinte], ['Ateliers', r.ateliers], ['Approche', r.approche], ['Outils', r.outils],
       ['QCM', [r.qcm, r.qcm_detail].filter(Boolean).join(' · ')], ['Commentaires', r.commentaires], ['Recommandations', r.recommandations]];
-    ajout(c, rfOnglets(r.session, 'int'));
     ajout(c, h('div', { class: 'tete-fiche' }, logo(r.client), h('div', {}, h('small', {}, (r.client || '') + ' · reçu le ' + dateFr(r.created_at, true)), h('h2', {}, r.formation || 'Rapport'))),
       h('dl', { class: 'champs' }, ch.filter(x => x[1]).map(([k, v]) => [h('dt', {}, k), h('dd', {}, String(v))])),
       h('div', { class: 'puces', style: { marginTop: '14px' } }, h('button', { class: 'btn', onclick: () => pdfRapport(r) }, '⬇ Télécharger en PDF'),
@@ -2385,20 +2340,6 @@ function bilanCalc(ev, rets, a, b, jourDe){
   const rfTag = f => { const [t, k] = RF_L[rfEtat(f)]; return h('span', { class: 'etat ' + k }, h('i'), t); };
   const rfPuce = sid => { const f = rfDe(sid); return f ? h('button', { class: 'btn btn-petit rf-b', onclick: e => { e.stopPropagation(); ficheFinal(sid); } }, 'Rapport final') : null; };
   const rfCase = f => h('span', { class: 'rf-tr' }, h('span', { class: 'rf-ck' + (f.mail_le ? ' on' : '') }, f.mail_le ? '✓' : ''), f.mail_le ? 'Transmis à Loudmila et à Hafida' : 'Envoi à Loudmila et à Hafida en cours');
-  function blocFinaux() {
-    const L = rfFinaux().slice().sort((x, y) => (rfEtat(y) === 'val') - (rfEtat(x) === 'val') || String(y.mail_le || y.maj).localeCompare(String(x.mail_le || x.maj)));
-    return h('div', { class: 'bloc', id: 'b-rf' }, h('div', { class: 'bloc-titre' }, h('h3', {}, h('i', { class: 'rf-p fin' }), 'Rapports finaux', h('span', { class: 'nb' }, L.length))),
-      L.length ? h('div', { class: 'tab-sessions' }, L.map(f => h('div', { class: 'ls ls2 rf-l', onclick: () => ficheFinal(f.sid) },
-        h('div', { class: 'dt' }, dCourt(f.meta.faitLe || f.maj), h('small', {}, 'conçu')), logo(f.meta.client),
-        h('div', { class: 'ti' }, h('div', {}, h('b', {}, f.meta.client || '—'), ' · ', f.meta.titre || f.sid), rfCase(f)),
-        h('div', { class: 'fo' }, f.meta.intervenant ? '👤 ' + f.meta.intervenant : ''), h('div', { class: 'et' }, rfTag(f), h('small', {}, rfVirg(f.meta.taux) + ' % de satisfaction'))))) :
-      h('p', { class: 'vide' }, 'Aucun rapport final pour le moment.'));
-  }
-  function rfOnglets(sid, vue) {
-    const f = rfDe(sid), r = rapportsDe(sid)[0]; if (!f) return null;
-    return h('div', { class: 'rf-tabs' }, h('button', { class: 'rf-tab int', 'aria-pressed': String(vue === 'int'), disabled: r ? null : 'disabled', onclick: () => r && ficheRapport(r) }, h('b', {}, '1. Rapport de l\'intervenant'), h('span', {}, r ? 'Reçu le ' + dateFr(r.created_at) : 'Reçu hors de l\'application')),
-      h('button', { class: 'rf-tab fin', 'aria-pressed': String(vue === 'fin'), onclick: () => ficheFinal(sid) }, h('b', {}, '2. Rapport final'), h('span', {}, RF_L[rfEtat(f)][0] + (f.version > 1 ? ' · version ' + f.version : ''))));
-  }
   async function rfPdf(f, b) {
     if (b) b.disabled = true;
     try {
@@ -2408,36 +2349,7 @@ function bilanCalc(ev, rets, a, b, jourDe){
     } catch (e) { toast('Téléchargement impossible : ' + e.message); }
     if (b) b.disabled = false;
   }
-  async function rfAvis(f, avis, note, b) {
-    b.disabled = true;
-    try { const x = await api('rpc/rapfinal_avis', { method: 'POST', body: JSON.stringify({ p_sid: f.sid, p_version: f.version, p_avis: avis, p_note: note || '' }) });
-      E.rf = E.rf.map(y => y.sid === f.sid ? Object.assign({}, y, x) : y); toast(avis === 'conforme' ? 'Rapport confirmé conforme.' : avis ? 'C\'est noté : une nouvelle version sera préparée.' : 'Décision annulée.');
-      aller(E.vue, !E.pile.length); ficheFinal(f.sid); }
-    catch (e) { toast('Échec : ' + e.message); b.disabled = false; }
-  }
-  function ficheFinal(sid) {
-    const f = rfDe(sid); if (!f) return;
-    const m = f.meta, s = sessionDe(sid), e = rfEtat(f), r = rapportsDe(sid)[0], c = vider($('p-corps'));
-    const pas = (ok, t, d) => h('li', {}, h('span', { class: 'rf-ck' + (ok ? ' on' : '') }, ok ? '✓' : ''), h('span', {}, t, d ? h('small', {}, d) : null));
-    ajout(c, rfOnglets(sid, 'fin'), h('div', { class: 'tete-fiche' }, logo(m.client), h('div', {}, h('small', {}, [m.client, m.dates, m.intervenant].filter(Boolean).join(' · ')), h('h2', {}, m.titre || 'Rapport final'))),
-      h('div', { class: 'kpis rf-k' }, h('div', { class: 'kpi' }, h('b', {}, rfVirg(m.taux) + ' %'), h('span', {}, 'taux de satisfaction')), m.evals ? h('div', { class: 'kpi' }, h('b', {}, m.evals), h('span', {}, 'évaluations à chaud')) : null, m.pages ? h('div', { class: 'kpi' }, h('b', {}, m.pages), h('span', {}, 'pages')) : null),
-      h('div', { class: 'puces' }, h('button', { class: 'btn btn-plein', onclick: ev => rfPdf(f, ev.currentTarget) }, '⬇ Télécharger le rapport final (PDF)'), s ? h('button', { class: 'btn btn-petit', onclick: () => ficheSession(sid) }, 'Ouvrir la fiche session') : null),
-      h('ul', { class: 'rf-st' }, pas(true, 'Rapport de l\'intervenant reçu', r ? 'le ' + dateFr(r.created_at, true) : ''), pas(true, 'Rapport final conçu et contrôlé', 'le ' + dateFr(m.faitLe || f.maj, true) + (f.version > 1 ? ' · version ' + f.version : '')),
-        pas(!!f.mail_le, f.mail_le ? 'Transmis à Loudmila et à Hafida' : 'Envoi à Loudmila et à Hafida en cours', f.mail_le ? 'par e-mail le ' + dateFr(f.mail_le, true) : 'la case se coche quand l\'e-mail est réellement parti'),
-        pas(e === 'conf' || e === 'trans', e === 'corr' ? 'Correction demandée' : e === 'conf' ? 'Confirmé conforme' : e === 'trans' ? 'Validé' : 'À confirmer par Loudmila ou Hafida', f.avis && f.avis_le ? 'par ' + f.avis_par + ' le ' + dateFr(f.avis_le, true) : ''),
-        pas(e === 'trans', e === 'trans' ? 'Transmis au partenaire' : 'À transmettre au partenaire', e === 'trans' ? '' : 'par vos soins, après confirmation')));
-    if ((m.points || []).length) ajout(c, h('h3', {}, 'À vérifier à la lecture'), m.points.map(t => h('div', { class: 'histo' }, String(t))));
-    const annuler = () => rfJuge() ? h('button', { class: 'btn btn-petit', onclick: ev => rfAvis(f, '', '', ev.currentTarget) }, 'Annuler cette décision') : null;
-    if (e === 'val' && rfJuge()) {
-      const z = h('textarea', { rows: '4', maxlength: '2000', placeholder: 'Ce qui est à corriger : page, phrase, chiffre…', 'aria-label': 'Ce qui est à corriger' }), zone = h('div', { class: 'rf-note', hidden: 'hidden' }, z,
-        h('button', { class: 'btn btn-plein', onclick: ev => { const t = z.value.trim(); if (t.length < 3) return toast('Précisez ce qui est à corriger.'); rfAvis(f, 'corriger', t, ev.currentTarget); } }, 'Demander la correction'));
-      ajout(c, h('div', { class: 'rf-av' }, h('h3', {}, 'Ce rapport est-il bon pour le partenaire ?'), h('div', { class: 'puces' }, h('button', { class: 'btn btn-plein', onclick: ev => rfAvis(f, 'conforme', '', ev.currentTarget) }, '✓ Conforme'),
-        h('button', { class: 'btn', onclick: () => { zone.hidden = false; z.focus(); } }, '✎ À corriger')), zone));
-    } else if (e === 'val') ajout(c, h('p', { class: 'aide' }, 'Loudmila ou Hafida confirme ce rapport avant son envoi au partenaire.'));
-    else if (e === 'corr') ajout(c, h('div', { class: 'rf-av' }, h('h3', {}, 'Correction demandée'), h('div', { class: 'histo' }, f.avis_note || ''), h('p', { class: 'aide' }, 'Une nouvelle version est préparée, contrôlée, puis envoyée à Loudmila et à Hafida.'), annuler()));
-    else if (e === 'conf') ajout(c, h('div', { class: 'rf-av' }, h('h3', {}, 'Le rapport est conforme'), h('p', { class: 'aide' }, 'Téléchargez-le, transmettez-le au partenaire, puis cochez l\'étape.'), h('div', { class: 'puces' }, boutonTransmis(s), annuler())));
-    ouvrirPanneau();
-  }
+  function ficheFinal(sid) { if (rfDe(sid)) JM.ri2Go(sid, 'fin'); }
 
   // ---------- Résultats de la session : rapport, évaluations, présence en ligne (consulter et télécharger) ----------
   const CHAMPS_RAP = r => [['Session', r.session], ['Intervenant', r.formateur], ['Type de session', r.type_session], ['Dates', [r.date_debut, r.date_fin].filter(Boolean).join(' → ') || r.dates_prevues], ['Nombre de jours', r.nb_jours],
@@ -2481,7 +2393,7 @@ function bilanCalc(ev, rets, a, b, jourDe){
     let P; try { P = await presencesDe(s.id, true); } catch (e) { vider(c).append(h('p', { class: 'vide' }, 'Lecture impossible : ' + e.message)); return; }
     const J = [...new Set(P.map(p => p.jour))].sort();
     vider(c); ajout(c, h('div', { class: 'tete-fiche' }, logo(s.data.client), h('div', {}, h('small', {}, [s.data.client, periode(s), s.data.formateur].filter(Boolean).join(' · ')), h('h2', {}, 'Feuille de présence en ligne'))),
-      h('div', { class: 'puces' }, h('button', { class: 'btn', onclick: () => pdfPresence(s) }, '⬇ Télécharger la feuille signée (PDF)'), h('button', { class: 'btn btn-petit', onclick: () => csvPresence(s) }, '⬇ Excel (CSV)'), h('button', { class: 'btn btn-petit', onclick: () => ficheSession(s.id) }, 'Retour à la fiche session')),
+      h('div', { class: 'puces' }, h('button', { class: 'btn', onclick: () => pdfPresence(s) }, '⬇ Télécharger la feuille signée (PDF)'), h('button', { class: 'btn btn-petit', onclick: () => csvPresence(s) }, '⬇ Excel (CSV)'), h('button', { class: 'btn btn-petit', onclick: () => ficheSession(s.id) }, 'Ouvrir la fiche session')),
       J.map(j => { const L = P.filter(p => p.jour === j);
         return [h('h3', { style: { marginTop: '16px' } }, 'Jour ' + j, h('span', { class: 'nb' }, L.length + ' signature' + (L.length > 1 ? 's' : ''))),
           h('table', { class: 'tab-pres' }, h('thead', {}, h('tr', {}, ['N°', 'Nom', 'Prénom', 'Poste', 'Signé le', 'Signature'].map(t => h('th', {}, t)))),
@@ -2817,9 +2729,601 @@ function bilanCalc(ev, rets, a, b, jourDe){
     ouvrirPanneau();
   }
 
+  // ---------- v55 : écrans jumeaux de l'application de la direction (Évaluations à chaud, Rapport post-formation) ----------
+  // Le code d'affichage entre les deux repères est REPRIS TEL QUEL de l'application par patch_v55.py : ne pas le modifier ici, corriger l'application puis relancer le script.
+  const JM = (() => {
+    let S = [], EVAL = {}, RI = {}, RF = {};
+    const ROLE = { own: true }, REF = { logos: Object.fromEntries(Object.entries(LOGO_EXT).map(([k, x]) => [k, 'logos/' + k + '.' + x])) };
+    const logoKey = c => { const k = logoCle(c); return k && LOGO_EXT[k] ? k : null; };
+    const PERF_REL = '2026-12-12T21:00:00Z', RFV = { tab: '', corr: false, busy: false, note: '' }, EVQ = { sel: '', busy: false, err: '', last: '' };
+    const iso = x => { const d = new Date(x); return isNaN(d) ? '' : d.toISOString(); };
+    const peutTrans = s => !!(s && s._s && dansPerim(s._s) && !exclue(s._s));
+    const closeD = () => fermerPanneau();
+    // Données du portail → même forme que dans l'application
+    function lire() {
+      S = (E.brut || []).filter(s => s.esp === 'fc').map(s => ({ ...s.data, id: s.id, debut: s.debut, fin: s.fin, statut: s.data.statut || '', rapport: valEtape(s, 'rapport').v, _s: s }));
+      const par = id => S.find(s => s.id === id);
+      EVAL = {}; for (const r of (E.evals || []).slice().reverse()) { const k = r.session; if (!k) continue; const q = [1, 2, 3, 4, 5].map(i => +r['q' + i]); if (q.some(v => !(v >= 1 && v <= 5))) continue;
+        const e = EVAL[k] = EVAL[k] || { sid: k, client: r.client, formation: r.formation, formateur: r.formateur, dates: r.dates, rep: {} }; e.rep['e' + r.id] = { t: iso(r.created_at), q, sug: r.suggestions || '', sou: r.souhaits || '', com: r.commentaires || '' }; }
+      RI = {}; for (const r of (E.rapports || []).slice().reverse()) { const k = r.session; if (!k) continue; const s = par(k), x = RI[k] = RI[k] || { sid: k, client: r.client, formation: r.formation, formateur: r.formateur, type: r.type_session, debut: s ? s.debut : '', fin: s ? s.fin || s.debut : '', rep: {} };
+        x.rep['r' + r.id] = { t: iso(r.created_at), d1: riIso(r.date_debut), d2: riIso(r.date_fin), nj: r.nb_jours || '', mail: 'relais', _r: r, ...Object.fromEntries(RF_RUB.concat('qcm_detail').map(c => [c, r[c] || ''])) }; }
+      RF = {}; for (const f of E.rf || []) RF[f.sid] = { ...(f.meta || {}), sid: f.sid, version: f.version, blocage: f.blocage || '', mailLe: f.mail_le ? iso(f.mail_le) : '', avis: f.avis || '', avisNote: f.avis_note || '', avisPar: f.avis_par || '', avisLe: f.avis_le ? iso(f.avis_le) : '' };
+    }
+    // ==== DÉBUT DU CODE REPRIS DE L'APPLICATION ====
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today = () => { const d = new Date(); d.setHours(0,0,0,0); return d; };
+const pd = s => { if (!s || typeof s !== 'string') return null; const [y,m,d] = s.split('-').map(Number); if (!y || !m || !d) return null; return new Date(y, m-1, d); };
+const fd = s => { const d = pd(s); return d ? d.toLocaleDateString('fr-FR',{day:'2-digit',month:'short',year:'numeric'}) : '—'; };
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const addD = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const tnD = x => { const d = pd(x); return d ? d.toLocaleDateString('fr-FR', {day: 'numeric', month: 'short'}) : '—'; };
+const qrDates = s => { const a = pd(s.debut), b = pd(s.fin || s.debut); if (!a) return ''; const f = d => d.toLocaleDateString('fr-FR', {day: 'numeric', month: 'long', year: 'numeric'}); return b && +b !== +a ? `du ${a.toLocaleDateString('fr-FR', {day: 'numeric', month: 'long'})} au ${f(b)}` : `le ${f(a)}`; };
+const EV_ITEMS = ['Appréciation globale de la formation', 'Réponse aux attentes', "Pédagogie de l'animateur", 'Exemples utilisés', 'Interaction et participation'];
+function evStat(sid){
+  const e = EVAL[sid]; if (!e) return null;
+  const reps = Object.entries(e.rep).map(([id, r]) => ({id, ...r})).filter(r => Array.isArray(r.q) && r.q.length === 5).sort((a, b) => String(b.t).localeCompare(String(a.t)));
+  const n = reps.length; if (!n) return {n: 0, reps, e};
+  const moy = [0, 1, 2, 3, 4].map(i => reps.reduce((a, r) => a + (+r.q[i] || 0), 0) / n);
+  const all = reps.flatMap(r => r.q.map(Number)), glob = all.reduce((a, b) => a + b, 0) / all.length;
+  const sat = Math.round(100 * all.filter(v => v >= 4).length / all.length);
+  return {n, reps, e, moy, glob, sat, last: reps[0].t};
+}
+function evSynth(sid){
+  const st = evStat(sid), s = S.find(x => x.id === sid), e = st.e;
+  const head = s ? `${s.titre} · ${s.client} · ${s.formateur || ''} · ${qrDates(s)}` : `${e.formation} · ${e.client} · ${e.formateur} · ${e.dates}`;
+  const f1 = v => v.toFixed(1).replace('.', ',');
+  const coms = (k, lib) => { const l = st.reps.map(r => r[k]).filter(v => evPlein(v)); return l.length ? `\n${lib} :\n` + l.map(x => '- ' + x).join('\n') : ''; };
+  return `ÉVALUATION À CHAUD\n${head}\nRépondants : ${st.n}${s?.nbapp ? ' sur ' + s.nbapp + ' apprenants (' + Math.round(100 * st.n / s.nbapp) + ' %)' : ''}\nNote moyenne : ${f1(st.glob)} / 5 · Satisfaction (notes 4 et 5) : ${st.sat} %\n`
+    + EV_ITEMS.map((l, i) => `- ${l} : ${f1(st.moy[i])} / 5`).join('\n')
+    + coms('sug', 'Suggestions d\'amélioration') + coms('sou', 'Formations souhaitées') + coms('com', 'Commentaires');
+}
+const EV2_VIDE = /^(ras|r\.a\.s|rien|non|aucun|aucune|néant|neant|bien|all|ok|merci|nr|n\/a|\/|-|\.|…)?$/i;
+const evClean = t => String(t || '').trim().replace(/[\s.!…🙏]+$/u, '').trim();
+const evPlein = t => { const v = evClean(t); return v.length > 2 && !EV2_VIDE.test(v); };
+const evF1 = v => v.toFixed(1).replace('.', ',');
+const EV2_ETATS = {res: ['Résultats disponibles', 'Cliquez sur une session pour voir le détail'], cours: ['Collecte en cours', 'QR envoyé, session en cours'],
+  relance: ['À relancer', 'QR envoyé, session terminée, aucune réponse reçue'], avenir: ['À venir', 'Sessions des 14 prochains jours : le QR part avec l’e-mail J-7']};
+const EV2_LAB = {res: 'Résultats', cours: 'En cours', relance: 'À relancer', avenir: 'À venir'};
+const EV2_THEMES = [['Durée', /jour|durée|dure\b|temps|longue|période|court/i], ['Moyens et outils', /moyen|compte|payant|\bpro\b|prise|outil|matériel|salle/i],
+  ['Groupes et échanges', /groupe|table ronde|échange|partage/i], ['Pratique et exercices', /exercice|pratique|cas |atelier|exemple/i]];
+const EV2_COLS = ['var(--ev5)', '#1F5FA8', '#38B6FF', '#e0a040', '#c0362c'];
+Object.assign(EVQ, {cli: '', etat: '', tests: false, show: false, slide: 0, play: true, t0: 0, tab: 'sug', fs: false, tmr: null, kb: false});
+const evIsTest = (sid, s) => /^TEST/i.test(sid) || /\btest\b/i.test(s?.titre || '');
+function evDt(s){ const a = pd(s?.debut), b = pd(s?.fin || s?.debut); if (!a) return '';
+  const m = d => d.toLocaleDateString('fr-FR', {month: 'short'}), y = d => d.getFullYear();
+  if (!b || +a === +b) return `${a.getDate()} ${m(a)} ${y(a)}`;
+  return a.getMonth() === b.getMonth() ? `${a.getDate()}-${b.getDate()} ${m(b)} ${y(b)}` : `${a.getDate()} ${m(a)} - ${b.getDate()} ${m(b)} ${y(b)}`; }
+function evLg(c, cls){ const k = typeof logoKey === 'function' ? logoKey(c) : null;
+  if (k) return `<span class="ev2-lg ${cls || ''}"><img src="${REF.logos[k]}" alt="Logo ${esc(c)}"></span>`;
+  const ini = String(c || '?').replace(/[^A-Za-zÀ-ÿ0-9 ]/g, ' ').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || '?';
+  return `<span class="ev2-lg mono ${cls || ''}"><b>${esc(ini)}</b><small>${esc(String(c || '').slice(0, 28))}</small></span>`; }
+function evList(){
+  const t = ymd(today()), lim = new Date(today()); lim.setDate(lim.getDate() + 14); const t14 = ymd(lim);
+  const old = new Date(today()); old.setDate(old.getDate() - 21); const t21 = ymd(old);
+  const vu = evVu(), out = [];
+  for (const sid of Object.keys(EVAL)){ const st = evStat(sid); if (!st || !st.n) continue; const s = S.find(x => x.id === sid), e = st.e;
+    out.push({sid, s, st, etat: 'res', test: evIsTest(sid, s), client: s ? s.client : e.client, titre: s ? s.titre : e.formation, form: s ? s.formateur : e.formateur,
+      dates: s ? evDt(s) : e.dates, nw: st.reps.filter(r => String(r.t) > vu).length}); }
+  const has = new Set(out.map(x => x.sid));
+  for (const s of S){ if (has.has(s.id) || !s.debut || ['Annulée', 'Reportée'].includes(s.statut)) continue;
+    const deb = s.debut, fin = s.fin || deb, sent = s.qrenv || s.j7env; let etat = '';
+    if (sent && deb <= t && fin >= t) etat = 'cours'; else if (sent && fin < t && fin >= t21) etat = 'relance'; else if (deb > t && deb <= t14) etat = 'avenir';
+    if (etat) out.push({sid: s.id, s, st: null, etat, test: evIsTest(s.id, s), client: s.client, titre: s.titre, form: s.formateur, dates: evDt(s), nw: 0, sent}); }
+  const ord = {res: 0, cours: 1, relance: 2, avenir: 3};
+  return out.sort((a, b) => ord[a.etat] - ord[b.etat] || (a.etat === 'avenir' ? String(a.s?.debut).localeCompare(String(b.s?.debut)) : String(b.st?.last || b.s?.fin || '').localeCompare(String(a.st?.last || a.s?.fin || ''))));
+}
+const evVis = L => L.filter(x => EVQ.tests || !x.test);
+const evCliKey = x => (typeof logoKey === 'function' && logoKey(x.client)) || String(x.client || '').toLowerCase().trim();
+function evTile(x){
+  const {st, s} = x, nb = s?.nbapp ? +s.nbapp : 0, pct = st && nb ? Math.min(100, Math.round(100 * st.n / nb)) : null;
+  const ft = st ? `<span class="ev2-sc">${evF1(st.glob)}<small> / 5</small></span><span class="ev2-pg">${st.n} réponse${st.n > 1 ? 's' : ''}${nb ? ' sur ' + nb : ''}${pct != null ? `<i><em style="width:${pct}%"></em></i>` : ''}</span>`
+    : x.etat === 'avenir' ? `<span class="ev2-pg">${x.sent ? 'QR déjà envoyé' : 'QR prévu à J-7'} · ${esc(x.form || 'intervenant à préciser')}</span>`
+    : `<span class="ev2-pg">0 réponse${nb ? ' sur ' + nb : ''}${s?.qrenv ? ' · QR envoyé le ' + esc(fd(s.qrenv)) : ''}</span>`;
+  return `<button type="button" class="ev2-tile ${x.etat}${x.nw ? ' nw' : ''}" data-evsel="${esc(x.sid)}" aria-label="${esc((x.client || '') + ' · ' + (x.titre || ''))}">
+    <span class="ev2-st ${x.etat}">${x.nw ? x.nw + ' nouvelle' + (x.nw > 1 ? 's' : '') : EV2_LAB[x.etat]}</span>${x.test ? '<span class="ev2-test">Test</span>' : ''}
+    <span class="ev2-tl">${evLg(x.client)}</span>
+    <span class="ev2-bd"><b class="ev2-ti">${esc(x.titre || 'Session')}</b><span class="note">${esc(x.client || '')} · ${esc(x.dates || '')}${s ? '' : ` · <em>session non reconnue (${esc(x.sid)})</em>`}</span><span class="ev2-ft">${ft}</span></span></button>`;
+}
+function evGrid(L){
+  const V = evVis(L), R = V.filter(x => x.etat === 'res'), nT = L.filter(x => x.test).length;
+  const clis = [...new Map(V.map(x => [evCliKey(x), x])).values()].sort((a, b) => String(a.client).localeCompare(String(b.client)));
+  const F = V.filter(x => (!EVQ.cli || evCliKey(x) === EVQ.cli) && (!EVQ.etat || x.etat === EVQ.etat));
+  const reps = R.flatMap(x => x.st.reps.flatMap(r => r.q.map(Number))), tot = R.reduce((a, x) => a + x.st.n, 0);
+  const groups = Object.keys(EV2_ETATS).map(k => [k, F.filter(x => x.etat === k)]).filter(g => g[1].length);
+  const nNew = R.reduce((a, x) => a + x.nw, 0), nRel = V.filter(x => x.etat === 'relance').length;
+  return `<div class="ev2-kpi"><div><b>${tot}</b><span>réponses reçues</span></div><div><b>${R.length}</b><span>session${R.length > 1 ? 's' : ''} évaluée${R.length > 1 ? 's' : ''}</span></div>
+    <div><b>${reps.length ? evF1(reps.reduce((a, b) => a + b, 0) / reps.length) : '—'}</b><span>note moyenne / 5</span></div>
+    <div><b>${reps.length ? Math.round(100 * reps.filter(v => v >= 4).length / reps.length) + ' %' : '—'}</b><span>notes 4 et 5</span></div>
+    <div class="${nRel ? 'hot' : ''}"><b>${nRel}</b><span>à relancer</span></div>${nNew ? `<div class="new"><b>${nNew}</b><span>nouvelles réponses</span></div>` : ''}</div>
+  <div class="ev2-chips" role="group" aria-label="Filtrer par client"><button type="button" class="ev2-chip" data-evcli="" aria-pressed="${!EVQ.cli}">Tous les clients <small>${V.length}</small></button>
+    ${clis.map(x => { const k = evCliKey(x); return `<button type="button" class="ev2-chip" data-evcli="${esc(k)}" aria-pressed="${EVQ.cli === k}">${evLg(x.client, 's')}${esc(String(x.client || '').slice(0, 26))} <small>${V.filter(y => evCliKey(y) === k).length}</small></button>`; }).join('')}</div>
+  <div class="ev2-seg" role="group" aria-label="Filtrer par état"><button type="button" data-evetat="" aria-pressed="${!EVQ.etat}">Toutes</button>${Object.keys(EV2_ETATS).map(k => `<button type="button" data-evetat="${k}" aria-pressed="${EVQ.etat === k}">${EV2_LAB[k]} (${V.filter(x => x.etat === k).length})</button>`).join('')}
+    ${nT ? `<button type="button" class="ev2-tg" data-evtests="1" aria-pressed="${EVQ.tests}">${EVQ.tests ? 'Masquer' : 'Afficher'} les tests (${nT})</button>` : ''}</div>
+  ${groups.length ? groups.map(([k, l]) => `<div class="ev2-grp"><h3>${EV2_ETATS[k][0]}</h3><span class="note">${EV2_ETATS[k][1]}</span></div><div class="ev2-grid">${l.map(evTile).join('')}</div>`).join('')
+    : `<div class="card"><p>${V.length ? 'Aucune session pour ce filtre.' : "Aucune réponse pour le moment. Dès qu'un apprenant remplit le questionnaire du QR code, sa session apparaît ici."}</p></div>`}`;
+}
+function evDetail(L, x){
+  const V = evVis(L), i = V.findIndex(y => y.sid === x.sid), {st, s} = x, nb = s?.nbapp ? +s.nbapp : 0;
+  const prev = V[i - 1], next = V[i + 1];
+  const nav = `<div class="ev2-nav"><button type="button" class="jbtn sm alt" id="ev-all">← Toutes les sessions</button><span class="sp"></span>
+    <button type="button" class="jbtn sm alt" ${prev ? `data-evsel="${esc(prev.sid)}"` : 'disabled'} aria-label="Session précédente">‹ Précédente</button>${i >= 0 ? `<span class="note">${i + 1} / ${V.length}</span>` : ''}
+    <button type="button" class="jbtn sm alt" ${next ? `data-evsel="${esc(next.sid)}"` : 'disabled'} aria-label="Session suivante">Suivante ›</button>
+    ${st ? '<button type="button" class="jbtn sm sky" data-evshow="1">▶ Mode défilé</button>' : ''}</div>`;
+  const pct = st && nb ? Math.round(100 * st.n / nb) : null;
+  const hero = `<div class="ev2-hero"><div class="ev2-hl">${evLg(x.client, 'xl')}</div><div><h2>${esc(x.titre || 'Session')}</h2>
+    <div class="ev2-hm">${esc(x.client || '')} · ${esc(x.dates || '')} · ${esc(x.form || 'intervenant à préciser')}${s ? '' : ` · session non reconnue (${esc(x.sid)})`}${x.test ? ' · session de test' : ''}</div>
+    <div class="ev2-hk">${st ? `<div><b>${st.n}${nb ? '<small> / ' + nb + '</small>' : ''}</b><span>réponses${pct != null ? ' · ' + pct + ' %' : ''}</span></div><div><b>${evF1(st.glob)}</b><span>note moyenne / 5</span></div><div><b>${st.sat} %</b><span>notes 4 et 5</span></div>`
+      : `<div><b>0</b><span>réponse</span></div><div><b>${EV2_LAB[x.etat]}</b><span>état</span></div>`}</div></div></div>`;
+  if (!st){
+    const msg = x.etat === 'relance' ? `Le QR a été envoyé le ${esc(fd(s.qrenv || s.j7env))} et la session s'est terminée le ${esc(fd(s.fin || s.debut))}, sans aucune réponse. Pensez à relancer l'intervenant.`
+      : x.etat === 'cours' ? `Le QR a été envoyé le ${esc(fd(s.qrenv || s.j7env))}. Les réponses s'afficheront ici dès qu'un apprenant remplit le questionnaire.`
+      : x.etat === 'passe' ? (x.sent ? "Le QR a été envoyé, mais aucune réponse n'a été reçue pour cette session." : "Aucun QR d'évaluation n'a été envoyé pour cette session : il n'y a donc pas de réponses.")
+      : x.sent ? 'Le QR est déjà parti. Les résultats apparaîtront ici après la session.' : "Le QR partira automatiquement avec l'e-mail J-7. Les résultats apparaîtront ici après la session.";
+    return nav + hero + `<div class="card ev2-box"><h3>${x.etat === 'relance' ? 'À relancer' : 'En attente de réponses'}</h3><p>${msg}</p><div class="ev2-acts"><button type="button" class="jbtn sm alt" data-open="${esc(x.sid)}">Ouvrir la fiche session</button><span data-evx="1"></span></div></div>`;
+  }
+  const dist = k => [5, 4, 3, 2, 1].map(v => st.reps.filter(r => +r.q[k] === v).length);
+  const items = EV_ITEMS.map((l, k) => `<div class="ev2-it"><span>${l}</span><b>${evF1(st.moy[k])}</b><div class="ev2-dist">${dist(k).map((c, j) => c ? `<i style="width:${100 * c / st.n}%;background:${EV2_COLS[j]}" title="Note ${5 - j} : ${c}"></i>` : '').join('')}</div></div>`).join('');
+  const vu = evVu(), cnt = k => st.reps.filter(r => evPlein(r[k])).length;
+  const Q = st.reps.filter(r => evPlein(r[EVQ.tab])), vides = st.n - Q.length;
+  const th = EVQ.tab === 'sug' ? EV2_THEMES.map(([n, re]) => [n, Q.filter(r => re.test(r.sug)).length]).filter(t => t[1] > 1).sort((a, b) => b[1] - a[1]) : [];
+  const hm = t => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleString('fr-FR', {day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'}); };
+  const rows = st.reps.map(r => `<tr class="${String(r.t) > vu ? 'new' : ''}"><td>${esc(hm(r.t))}</td>${r.q.map(v => `<td class="n">${esc(v)}</td>`).join('')}<td>${esc(evClean(r.sug) || '—')}</td></tr>`).join('');
+  return nav + hero + `<div class="ev2-cols"><div class="card ev2-box"><h3>Les cinq critères</h3>${items}
+      <div class="ev2-leg">${[5, 4, 3, 2, 1].map((v, j) => `<span><i style="background:${EV2_COLS[j]}"></i>${v}</span>`).join('')}<span>répartition des notes</span></div></div>
+    <div class="card ev2-box"><h3>Ce que disent les apprenants</h3>
+      <div class="ev2-tabs" role="group" aria-label="Type de commentaire">${[['sug', 'Suggestions'], ['sou', 'Formations souhaitées'], ['com', 'Commentaires']].map(([k, l]) => `<button type="button" data-evtab="${k}" aria-pressed="${EVQ.tab === k}">${l} (${cnt(k)})</button>`).join('')}</div>
+      ${th.length ? `<div class="ev2-th">Ce qui revient : ${th.map(t => `<span>${t[0]} <b>${t[1]}</b></span>`).join('')}</div>` : ''}
+      ${Q.length ? `<div class="ev2-qs" id="ev2-qs">${Q.map(r => `<div class="ev2-q${String(r.t) > vu ? ' new' : ''}">${esc(r[EVQ.tab])}<small>${esc(hm(r.t))}</small></div>`).join('')}</div>
+      <div class="ev2-qn"><button type="button" class="jbtn sm alt" data-evq="-1" aria-label="Commentaires précédents">‹</button><button type="button" class="jbtn sm alt" data-evq="1" aria-label="Commentaires suivants">›</button><span class="sp"></span><span class="note">${vides ? `${vides} réponse${vides > 1 ? 's' : ''} vide${vides > 1 ? 's' : ''} (« Ras », « / »…) masquée${vides > 1 ? 's' : ''}` : ''}</span></div>`
+      : '<p class="note">Aucun commentaire écrit dans cette rubrique.</p>'}</div></div>
+  <details class="card ev2-box ev2-all"><summary>Vérifier les ${st.n} réponses une par une</summary><div class="tw"><table><thead><tr><th>Reçue le</th>${EV_ITEMS.map((l, k) => `<th class="n" title="${esc(l)}">C${k + 1}</th>`).join('')}<th>Suggestion</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="note">C1 à C5 : ${EV_ITEMS.map((l, k) => `C${k + 1} ${l.toLowerCase()}`).join(' · ')}. Les lignes en bleu sont les nouvelles réponses.</p></details>
+  <div class="ev2-acts"><button type="button" class="jbtn sm" data-evcopy="${esc(x.sid)}">📋 Copier la synthèse pour le rapport</button><button type="button" class="jbtn sm sky" data-evpdf="${esc(x.sid)}">⇩ PDF</button>${s ? `<button type="button" class="jbtn sm alt" data-open="${esc(x.sid)}">Ouvrir la fiche session</button>` : ''}<span data-evx="1"></span><span class="note">Dernière réponse : ${esc(hm(st.last))}</span></div>`;
+}
+function evShow(L){
+  const R = evVis(L).filter(x => x.etat === 'res' && (!EVQ.cli || evCliKey(x) === EVQ.cli));
+  if (!R.length) return `<div class="card"><p>Aucune session avec des résultats à présenter.</p><button type="button" class="jbtn sm alt" data-evgrid="1">← Retour aux sessions</button></div>`;
+  if (EVQ.slide >= R.length) EVQ.slide = 0;
+  const quote = x => { const l = x.st.reps.map(r => evPlein(r.com) ? evClean(r.com) : evPlein(r.sug) ? evClean(r.sug) : '').filter(v => v.length > 12); return l.length ? '« ' + l[Math.floor(Date.now() / 8000) % l.length] + ' »' : ''; };
+  return `<div class="ev2-show${EVQ.fs ? ' fs' : ''}" id="ev2-show"><div class="ev2-slides" id="ev2-slides">${R.map((x, k) => `<div class="ev2-slide" aria-roledescription="diapositive" aria-label="${k + 1} sur ${R.length}">
+      <div>${evLg(x.client, 'xl')}<h2>${esc(x.titre || '')}</h2><div class="ev2-hm">${esc(x.client || '')} · ${esc(x.dates || '')} · ${esc(x.form || '')}</div></div>
+      <div><div class="ev2-big">${evF1(x.st.glob)}<small> / 5 · ${x.st.n} réponse${x.st.n > 1 ? 's' : ''} · ${x.st.sat} % de 4 et 5</small></div>
+        ${EV_ITEMS.map((l, j) => `<div class="ev2-sb"><span>${l}</span><b>${evF1(x.st.moy[j])}</b><i><em style="width:${x.st.moy[j] / 5 * 100}%"></em></i></div>`).join('')}
+        ${quote(x) ? `<div class="ev2-sq">${esc(quote(x))}</div>` : ''}</div></div>`).join('')}</div>
+    <div class="ev2-tm"><em id="ev2-tm" class="${EVQ.play ? '' : 'pause'}"></em></div>
+    <div class="ev2-sc2"><button type="button" class="jbtn sm" data-evgrid="1">← Sessions</button><button type="button" class="jbtn sm" data-evs="-1" aria-label="Diapositive précédente">‹</button>
+      <div class="ev2-dots">${R.map((x, k) => `<button type="button" data-evdot="${k}" aria-label="${esc(x.client || '')}" aria-current="${k === EVQ.slide}">${evLg(x.client, 's')}</button>`).join('')}</div>
+      <button type="button" class="jbtn sm" data-evs="1" aria-label="Diapositive suivante">›</button><button type="button" class="jbtn sm" id="ev2-play">${EVQ.play ? '❚❚ Pause' : '▶ Lecture'}</button><button type="button" class="jbtn sm" id="ev2-fs">${EVQ.fs ? '✕ Quitter le plein écran' : '⛶ Plein écran'}</button></div></div>`;
+}
+Object.assign(EVQ, {q: '', rp: false, rx: null, rt: null, rh: false});
+EV2_LAB.passe = 'Sans évaluation';
+const evNorm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function evFromS(sid){ const s = S.find(x => x.id === sid); if (!s) return null;
+  const t = ymd(today()), deb = s.debut || '', fin = s.fin || deb, sent = s.qrenv || s.j7env;
+  const etat = deb > t ? 'avenir' : (deb && deb <= t && fin >= t) ? 'cours' : 'passe';
+  return {sid, s, st: null, etat, test: evIsTest(sid, s), client: s.client, titre: s.titre, form: s.formateur, dates: evDt(s), nw: 0, sent}; }
+function evHay(x){ const s = x.s || {}, d = pd(s.debut), f = pd(s.fin || s.debut);
+  const lg = d => d ? d.toLocaleDateString('fr-FR', {day: 'numeric', month: 'long', year: 'numeric'}) + ' ' + d.toLocaleDateString('fr-FR') : '';
+  return evNorm([x.client, x.titre, x.form, x.sid, x.dates, lg(d), lg(f), s.lieu, s.statut].join(' ')); }
+function evMatch(x, q){ const h = evHay(x); return evNorm(q).split(/\s+/).filter(Boolean).every(w => h.includes(w)); }
+function evRibItems(L){
+  const t = ymd(today()), a = new Date(today()); a.setDate(a.getDate() - 7); const t7 = ymd(a);
+  const b = new Date(today()); b.setDate(b.getDate() + 7); const t7b = ymd(b);
+  const byId = new Map(L.map(x => [x.sid, x])), out = [];
+  for (const s of S){ if (!s.debut || ['Annulée', 'Reportée'].includes(s.statut)) continue; const fin = s.fin || s.debut;
+    if (fin < t7 || s.debut > t7b) continue; const x = byId.get(s.id) || evFromS(s.id); if (!x || (x.test && !EVQ.tests)) continue; out.push(x); }
+  for (const x of L) if (x.st && !x.s) { const l = String(x.st.last || ''); if (l.slice(0, 10) >= t7 && (!x.test || EVQ.tests)) out.push(x); }
+  // Ordre : sessions du jour, puis à venir (chronologique), puis terminées (la plus récente d'abord).
+  const rk = x => { const d = x.s?.debut || '', f = x.s?.fin || d; return d && d <= t && f >= t ? 0 : d > t ? 1 : 2; };
+  const k = x => String(x.s?.fin || x.s?.debut || x.st?.last || '');
+  return out.sort((x, y) => rk(x) - rk(y) || (rk(x) === 2 ? k(y).localeCompare(k(x)) : String(x.s?.debut).localeCompare(String(y.s?.debut))) || (y.st ? 1 : 0) - (x.st ? 1 : 0) || String(x.client).localeCompare(String(y.client)));
+}
+function evRibCard(x){
+  const t = ymd(today()), s = x.s || {}, deb = s.debut || '', fin = s.fin || deb, d = pd(deb);
+  const jour = d ? d.toLocaleDateString('fr-FR', {weekday: 'short', day: 'numeric', month: 'short'}) : (x.dates || '');
+  let cls = 'passe', pill = 'Terminée';
+  if (deb && deb <= t && fin >= t){ cls = 'auj'; pill = fin === t && deb !== t ? 'Dernier jour' : 'Aujourd’hui'; }
+  else if (deb > t){ cls = 'avenir'; const n = Math.round((pd(deb) - today()) / 864e5); pill = n === 1 ? 'Demain' : `Dans ${n} jours`; }
+  const res = x.st ? `<span class="ev3-r"><b>${evF1(x.st.glob)}</b>/5 · ${x.st.n} réponse${x.st.n > 1 ? 's' : ''}${x.nw ? ` · <em>${x.nw} nouvelle${x.nw > 1 ? 's' : ''}</em>` : ''}</span>`
+    : `<span class="ev3-r mut">${cls === 'avenir' ? (x.sent ? 'QR déjà envoyé' : 'QR prévu à J-7') : x.sent ? 'QR envoyé · 0 réponse' : 'Pas de QR envoyé'}</span>`;
+  return `<button type="button" class="ev3-card ${cls}${x.st ? ' res' : ''}${x.nw ? ' nw' : ''}" data-evsel="${esc(x.sid)}" data-evfin="${esc(fin)}" aria-label="${esc((x.client || '') + ' · ' + (x.titre || '') + ' · ' + jour)}">
+    <span class="ev3-top"><span class="ev3-p ${cls}">${pill}</span><span class="ev3-d">${esc(jour)}</span></span>
+    <span class="ev3-lg">${evLg(x.client)}</span><b class="ev3-ti">${esc(x.titre || 'Session')}</b><span class="ev3-cl">${esc(x.client || '')}${x.form ? ' · ' + esc(x.form) : ''}</span>${res}</button>`;
+}
+function evRib(L){
+  const R = evRibItems(L); if (!R.length) return '';
+  const nr = R.filter(x => x.st).length;
+  return `<section class="ev3-rib" aria-label="Sessions de la semaine"><div class="ev3-hd"><div><h2>Cette semaine</h2><span class="note">${R.length} session${R.length > 1 ? 's' : ''} : d'abord celles du jour, puis les 7 prochains jours, puis celles terminées depuis 7 jours${nr ? ` · ${nr} avec des réponses` : ''}. Cliquez pour ouvrir l'évaluation.</span></div>
+    <span class="sp"></span><button type="button" class="jbtn sm alt" data-evr="-1" aria-label="Sessions précédentes">‹</button><button type="button" class="jbtn sm alt" id="ev3-play" aria-pressed="${!EVQ.rp}">${EVQ.rp ? '▶ Défiler' : '❚❚ Pause'}</button><button type="button" class="jbtn sm alt" data-evr="1" aria-label="Sessions suivantes">›</button></div>
+    <div class="ev3-trk" id="ev3-trk" tabindex="0">${R.map(evRibCard).join('')}</div></section>`;
+}
+function evSearchBar(){
+  return `<div class="ev3-sr" role="search"><span aria-hidden="true">🔍</span><input type="search" id="ev3-q" value="${esc(EVQ.q)}" placeholder="Rechercher une évaluation : client, formation, intervenant, mois (ex. « afia », « novembre », « Ferhane »)…" aria-label="Rechercher une évaluation" autocomplete="off">${EVQ.q ? '<button type="button" class="jbtn sm alt" id="ev3-qx">✕ Effacer</button>' : ''}</div>`;
+}
+function evResults(L){
+  const q = EVQ.q.trim(), V = evVis(L), has = new Set(L.map(x => x.sid));
+  const A = V.filter(x => evMatch(x, q));
+  const t = ymd(today()), B = S.filter(s => !has.has(s.id) && s.debut && s.debut <= t).map(s => evFromS(s.id)).filter(x => x && (EVQ.tests || !x.test) && evMatch(x, q))
+    .sort((a, b) => String(b.s.debut).localeCompare(String(a.s.debut)));
+  const nB = B.length, Bv = B.slice(0, 24);
+  const tile = x => evTile(Object.assign({}, x, {etat: 'relance'})).replace('class="ev2-tile relance', 'class="ev2-tile passe').replace('class="ev2-st relance">' + EV2_LAB.relance, 'class="ev2-st passe">' + EV2_LAB.passe);
+  return `<div class="ev2-grp"><h3>${A.length} évaluation${A.length > 1 ? 's' : ''} trouvée${A.length > 1 ? 's' : ''} pour « ${esc(q)} »</h3><span class="note">Sessions avec réponses, en cours, à relancer ou à venir</span></div>
+    ${A.length ? `<div class="ev2-grid">${A.map(evTile).join('')}</div>` : '<div class="card"><p class="note">Aucune évaluation ne correspond. Essayez le nom du client, un mot du titre, l’intervenant ou le mois.</p></div>'}
+    ${nB ? `<div class="ev2-grp"><h3>${nB} autre${nB > 1 ? 's' : ''} session${nB > 1 ? 's' : ''} passée${nB > 1 ? 's' : ''} sans évaluation</h3><span class="note">Aucune réponse reçue pour ces sessions${nB > Bv.length ? ` · les ${Bv.length} plus récentes affichées, précisez la recherche` : ''}</span></div><div class="ev2-grid">${Bv.map(tile).join('')}</div>` : ''}`;
+}
+function evGrid2(L){ return evSearchBar() + (EVQ.q.trim() ? evResults(L) : evRib(L) + evGrid(L)); }
+function bindEvDefile(m){
+  const q = m.querySelector('#ev3-q');
+  if (q){ if (EVQ.qt && Date.now() - EVQ.qt < 15000){ q.focus(); const l = q.value.length; try { q.setSelectionRange(l, l); } catch(e){} }
+    q.addEventListener('blur', () => { EVQ.qt = 0; });
+    let to; q.addEventListener('input', () => { EVQ.qt = Date.now(); clearTimeout(to); to = setTimeout(() => { EVQ.q = q.value; EVQ.rx = null; render();
+      const n = document.getElementById('ev3-q'); if (n){ n.focus(); const l = n.value.length; try { n.setSelectionRange(l, l); } catch(e){} } }, 250); });
+    q.addEventListener('keydown', e => { if (e.key === 'Escape' && q.value){ e.preventDefault(); EVQ.q = ''; render(); document.getElementById('ev3-q')?.focus(); } }); }
+  const qx = m.querySelector('#ev3-qx'); if (qx) qx.onclick = () => { EVQ.q = ''; render(); document.getElementById('ev3-q')?.focus(); };
+  const tr = m.querySelector('#ev3-trk'); if (!tr) return;
+  const step = () => (tr.querySelector('.ev3-card')?.offsetWidth || 260) + 14;
+  if (EVQ.rx) requestAnimationFrame(() => { tr.scrollLeft = EVQ.rx; });
+  tr.addEventListener('scroll', () => { EVQ.rx = tr.scrollLeft; }, {passive: true});
+  const hold = v => () => { EVQ.rh = v; };
+  ['mouseenter', 'focusin', 'touchstart'].forEach(e => tr.addEventListener(e, hold(true), {passive: true}));
+  ['mouseleave', 'focusout'].forEach(e => tr.addEventListener(e, hold(false)));
+  tr.addEventListener('touchend', () => setTimeout(() => { EVQ.rh = false; }, 4000), {passive: true});
+  m.querySelectorAll('[data-evr]').forEach(b => b.addEventListener('click', () => tr.scrollBy({left: +b.dataset.evr * step() * 2, behavior: 'smooth'})));
+  const pl = m.querySelector('#ev3-play'); if (pl) pl.onclick = () => { EVQ.rp = !EVQ.rp; pl.textContent = EVQ.rp ? '▶ Défiler' : '❚❚ Pause'; pl.setAttribute('aria-pressed', String(!EVQ.rp)); };
+  EVQ.rh = false;
+  if (!EVQ.rt) EVQ.rt = setInterval(() => {
+    const k = document.getElementById('ev3-trk'); if (E.vue !== 'evaluations' || !k || EVQ.rp || EVQ.rh || document.hidden) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const st = (k.querySelector('.ev3-card')?.offsetWidth || 260) + 14;
+    if (k.scrollLeft + k.clientWidth >= k.scrollWidth - 8) k.scrollTo({left: 0, behavior: 'smooth'}); else k.scrollBy({left: st, behavior: 'smooth'});
+  }, 3500);
+}
+function vEvals(){
+  const own = ROLE?.own, L = evList(), nNew = evNb();
+  const x = EVQ.sel ? (L.find(y => y.sid === EVQ.sel) || evFromS(EVQ.sel)) : null; if (EVQ.sel && !x) EVQ.sel = '';
+  const body = EVQ.show ? evShow(L) : x ? evDetail(L, x) : evGrid2(L);
+  return `<div class="ev2"><div class="hd"><h1>Évaluations à chaud</h1><p class="note">Les sessions de la semaine défilent en haut : cliquez pour ouvrir l'évaluation. La recherche retrouve les plus anciennes. ${own ? 'Lecture automatique des réponses chaque minute.' : 'Mise à jour automatique depuis le compte de la direction.'}</p></div>
+  ${EVQ.show ? '' : `<div class="bar">${own ? `<button type="button" class="jbtn sm sky" id="ev-sync" ${EVQ.busy ? 'disabled' : ''}>${EVQ.busy ? 'Lecture…' : '⟳ Lire les réponses'}</button>` : ''}${nNew ? `<button type="button" class="jbtn sm" id="ev-vu">✓ Marquer les ${nNew} nouvelles comme vues</button>` : ''}${!x ? '<button type="button" class="jbtn sm alt" data-evshow="1">▶ Mode défilé</button>' : ''}
+  <span class="note">${EVQ.last ? 'Dernière lecture : ' + new Date(EVQ.last).toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'}) : ''}</span></div>
+  ${EVQ.err && own ? `<div class="notif">${esc(EVQ.err)}</div>` : ''}`}${body}</div>`;
+}
+function evSlides(){ return document.getElementById('ev2-slides'); }
+function evGoSlide(k, smooth){ const sl = evSlides(); if (!sl) return; const n = sl.children.length; if (!n) return;
+  EVQ.slide = ((k % n) + n) % n; sl.scrollTo({left: EVQ.slide * sl.clientWidth, behavior: smooth ? 'smooth' : 'auto'});
+  document.querySelectorAll('[data-evdot]').forEach(b => b.setAttribute('aria-current', +b.dataset.evdot === EVQ.slide)); EVQ.t0 = Date.now();
+  const tm = document.getElementById('ev2-tm'); if (tm){ tm.style.animation = 'none'; void tm.offsetWidth; tm.style.animation = ''; } }
+function evStopShow(){ EVQ.show = false; if (EVQ.fs){ EVQ.fs = false; try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch(e){} } }
+function bindEvals(m){
+  bindEvDefile(m);
+  const b = m.querySelector('#ev-sync'); if (b) b.onclick = () => evSync(true);
+  const v = m.querySelector('#ev-vu'); if (v) v.onclick = () => { try { localStorage.setItem(evVuKey + ':' + E.profil.cle, new Date().toISOString()); } catch(e){} render(); };
+  const a = m.querySelector('#ev-all'); if (a) a.onclick = () => { EVQ.sel = ''; render(); };
+  const on = (sel, f) => m.querySelectorAll(sel).forEach(x => x.addEventListener('click', ev => { ev.stopPropagation(); f(x, ev); }));
+  on('[data-evsel]', x => { EVQ.sel = x.dataset.evsel; EVQ.tab = 'sug'; evStopShow(); render(); m.scrollIntoView?.({block: 'start'}); });
+  on('[data-evcli]', x => { EVQ.cli = x.dataset.evcli; render(); });
+  on('[data-evetat]', x => { EVQ.etat = x.dataset.evetat; render(); });
+  on('[data-evtests]', () => { EVQ.tests = !EVQ.tests; render(); });
+  on('[data-evtab]', x => { EVQ.tab = x.dataset.evtab; render(); });
+  on('[data-evq]', x => { const q = m.querySelector('#ev2-qs'); if (q) q.scrollBy({left: +x.dataset.evq * q.clientWidth * .9, behavior: 'smooth'}); });
+  on('[data-evshow]', () => { const R = evVis(evList()).filter(y => y.etat === 'res' && (!EVQ.cli || evCliKey(y) === EVQ.cli)); const k = R.findIndex(y => y.sid === EVQ.sel); EVQ.slide = k < 0 ? 0 : k; EVQ.show = true; EVQ.play = true; render(); });
+  on('[data-evgrid]', () => { evStopShow(); EVQ.sel = ''; render(); });
+  on('[data-evs]', x => evGoSlide(EVQ.slide + +x.dataset.evs, true));
+  on('[data-evdot]', x => evGoSlide(+x.dataset.evdot, true));
+  const pl = m.querySelector('#ev2-play'); if (pl) pl.onclick = () => { EVQ.play = !EVQ.play; EVQ.t0 = Date.now(); pl.textContent = EVQ.play ? '❚❚ Pause' : '▶ Lecture'; m.querySelector('#ev2-tm')?.classList.toggle('pause', !EVQ.play); evGoSlide(EVQ.slide, false); };
+  const fs = m.querySelector('#ev2-fs'); if (fs) fs.onclick = async () => { EVQ.fs = !EVQ.fs;
+    try { if (EVQ.fs && !document.fullscreenElement) await document.documentElement.requestFullscreen(); else if (!EVQ.fs && document.fullscreenElement) await document.exitFullscreen(); } catch(e){}
+    render(); };
+  m.querySelectorAll('[data-evpdf]').forEach(x => x.addEventListener('click', () => evPdf(x.dataset.evpdf)));
+  m.querySelectorAll('[data-evcopy]').forEach(x => x.addEventListener('click', async () => { try { await navigator.clipboard.writeText(evSynth(x.dataset.evcopy)); toast('Synthèse copiée : collez-la dans le rapport'); } catch(e){ toast('Copie impossible sur cet appareil'); } }));
+  const sl = m.querySelector('#ev2-slides');
+  if (sl){ requestAnimationFrame(() => { sl.scrollTo({left: EVQ.slide * sl.clientWidth}); document.querySelectorAll('[data-evdot]').forEach(d => d.setAttribute('aria-current', +d.dataset.evdot === EVQ.slide)); });
+    if (!EVQ.t0) EVQ.t0 = Date.now();
+    let to; sl.addEventListener('scroll', () => { clearTimeout(to); to = setTimeout(() => { const k = Math.round(sl.scrollLeft / sl.clientWidth); if (k !== EVQ.slide){ EVQ.slide = k; EVQ.t0 = Date.now(); document.querySelectorAll('[data-evdot]').forEach(d => d.setAttribute('aria-current', +d.dataset.evdot === k)); } }, 150); });
+    if (!EVQ.tmr) EVQ.tmr = setInterval(() => { if (E.vue !== 'evaluations' || !EVQ.show || !evSlides()){ return; } if (EVQ.play && Date.now() - EVQ.t0 >= 8000) evGoSlide(EVQ.slide + 1, true); }, 300); }
+  if (!EVQ.kb){ EVQ.kb = true;
+    document.addEventListener('keydown', e => { if (E.vue !== 'evaluations' || !EVQ.show || /INPUT|TEXTAREA|SELECT/.test(e.target?.tagName || '')) return;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft'){ e.preventDefault(); evGoSlide(EVQ.slide + (e.key === 'ArrowRight' ? 1 : -1), true); }
+      else if (e.key === 'Escape' && EVQ.fs){ EVQ.fs = false; render(); } });
+    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && EVQ.fs){ EVQ.fs = false; if (E.vue === 'evaluations') render(); } }); }
+}
+const riConf = s => /^\s*conf[ée]rence/i.test(String(s?.titre || s?.formation || '')) || s?.type === 'conference';
+const riLib = s => riConf(s) ? 'post-conférence' : 'post-formation';
+const riIso = x => /^\d{4}-\d\d-\d\d$/.test(x || '') ? x : '';
+const riDj = x => { const d = pd(x); return d ? d.toLocaleDateString('fr-FR', {day: '2-digit', month: '2-digit', year: 'numeric'}) : ''; };
+const riPeriode = (a, b) => !a ? '' : (!b || a === b ? 'du ' + riDj(a) : `du ${riDj(a)} au ${riDj(b)}`);
+const riLast = sid => { const r = RI[sid]; if (!r) return null; const L = Object.entries(r.rep).map(([id, x]) => ({id, ...x})).filter(x => x && x.t).sort((a, b) => String(b.t).localeCompare(String(a.t))); return L.length ? {...L[0], n: L.length, doc: r} : null; };
+const riAll = () => Object.keys(RI).map(sid => ({sid, r: riLast(sid)})).filter(x => x.r);
+const riDh = x => { const d = new Date(x); return isNaN(d) ? '' : d.toLocaleString('fr-FR', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}).replace(' ', ' à '); };
+const rfHex = x => /^[a-f0-9]{16,64}$/.test(String(x || '')) ? String(x) : '';
+const rfN = n => String(n ?? '').replace('.', ',');
+const rfDe = sid => RF[sid] && +RF[sid].version > 0 ? RF[sid] : null;
+const RF_L = {trans: 'Transmis au partenaire', conf: 'Conforme', corr: 'À corriger', val: 'À valider', bloc: "Rapport de l'intervenant à compléter", evals: 'Évaluations attendues', prep: 'En préparation'};
+function rfEtat(sid, s, r){
+  const f = rfDe(sid);
+  if (s && s.rapport === 'Oui') return 'trans';
+  if (f) return f.avis === 'conforme' ? 'conf' : f.avis === 'corriger' ? 'corr' : 'val';
+  if (RF[sid]?.blocage) return 'bloc';
+  if (!r) return '';
+  return evStat(sid)?.n ? 'prep' : 'evals';
+}
+const rfAVal = () => Object.keys(RF).filter(k => { const s = S.find(x => x.id === k); return rfDe(k) && !ri2Test(k, s) && rfEtat(k, s, true) === 'val'; }).length;
+function rfTuile(x){ // les deux rapports sur la tuile, chacun sa couleur
+  const f = rfDe(x.sid), e = rfEtat(x.sid, x.s, x.r), a = x.r ? ri2Att(x.r.atteinte) : '';
+  const int = x.r ? `<span class="jf-b int"><i>✓</i><span>Rapport de l'intervenant<small>reçu le ${esc(riDj(String(x.r.t).slice(0, 10)))}${a === 'oui' ? ' · objectifs atteints' : ''}</small></span></span>`
+    : `<span class="jf-b jvide"><i>1</i><span>Rapport de l'intervenant<small>${x.etat === 'cours' ? 'attendu en fin de session' : 'pas encore reçu'}</small></span></span>`;
+  const fin = f ? `<span class="jf-b fin"><i>✓</i><span>Rapport final · ${esc(RF_L[e] || '')}<small>${rfN(f.taux)} % de satisfaction</small></span></span>`
+    : e ? `<span class="jf-b jvide"><i>2</i><span>Rapport final<small>${esc(RF_L[e])}</small></span></span>` : '';
+  const tr = f ? `<span class="jf-tr"><span class="jf-ck${f.mailLe ? ' on' : ''}" aria-hidden="true">${f.mailLe ? '✓' : ''}</span><span>${f.mailLe ? 'Transmis à Loudmila et à Hafida' : 'Envoi à Loudmila et à Hafida en cours'}</span></span>` : '';
+  return `<span class="jf-duo">${int}${fin}${tr}</span>`;
+}
+function rfOnglets(x){
+  const f = rfDe(x.sid), e = rfEtat(x.sid, x.s, x.r), t = rfTab(x);
+  return `<div class="jf-tabs t3" role="group" aria-label="Choisir le rapport"><button type="button" class="jf-tab duo" data-rftab="duo" aria-pressed="${t === 'duo'}"><b>Les deux rapports</b><span>côte à côte</span></button><button type="button" class="jf-tab int" data-rftab="int" aria-pressed="${t === 'int'}"><b>1. Rapport en ligne de l'intervenant</b><span>${rfBloc(x.sid) ? 'À compléter' : x.r ? 'Reçu le ' + esc(riDj(String(x.r.t).slice(0, 10))) : 'Pas encore reçu'}</span></button>
+    <button type="button" class="jf-tab fin" data-rftab="fin" aria-pressed="${t === 'fin'}"><b>2. Rapport final EVIDENCIA</b><span>${esc(e ? rfLib(x.sid, e) : 'Après le rapport de l\'intervenant')}${f && f.version > 1 ? ' · version ' + esc(f.version) : ''}</span></button></div>`;
+}
+const rfTab = x => RFV.tab || 'duo';
+function rfPanneau(x){
+  const f = rfDe(x.sid), s = x.s, e = rfEtat(x.sid, s, x.r), own = rfJuge();
+  if (!f){
+    const m = e === 'bloc' ? esc(RF[x.sid].blocage) : e === 'trans' ? 'Ce dossier est déjà marqué « transmis au partenaire ». Aucun rapport final n\'est enregistré dans l\'application pour cette session.'
+      : e === 'evals' ? 'Le rapport de l\'intervenant est bien reçu. Il manque les évaluations à chaud des participants : sans elles, le taux de satisfaction ne peut pas être calculé. Le rapport final sera conçu dès leur arrivée.'
+      : e === 'prep' ? 'Tout est reçu. Le rapport final est conçu et contrôlé automatiquement, puis déposé ici et envoyé à Loudmila et à Hafida.'
+      : 'Le rapport final est conçu dès que l\'intervenant a rempli son rapport et que les participants ont répondu aux évaluations.';
+    return `<div class="jf-pan"><h3>${esc(e ? RF_L[e] : 'Rapport final à venir')}</h3><p>${m}</p></div>`;
+  }
+  const li = (ok, t, d, c) => `<li class="${c || ''}"><span class="jf-ck${ok ? ' on' : ''}" aria-hidden="true">${ok ? '✓' : ''}</span><span>${t}${d ? `<small>${d}</small>` : ''}</span></li>`;
+  const conf = f.avis === 'conforme', trans = s && s.rapport === 'Oui', cov = f.sid, pts = Array.isArray(f.points) ? f.points : [];
+  const etapes = `<ul class="jf-st">${li(!!x.r, "Rapport de l'intervenant reçu", x.r ? 'le ' + esc(riDh(x.r.t)) : '')}${li(true, 'Rapport final conçu et contrôlé', `le ${esc(riDh(f.faitLe))}${f.version > 1 ? ' · version ' + esc(f.version) : ''}`)}
+    ${li(!!f.mailLe, f.mailLe ? 'Transmis à Loudmila et à Hafida' : 'Envoi à Loudmila et à Hafida en cours', f.mailLe ? 'par e-mail le ' + esc(riDh(f.mailLe)) : 'la case se coche dès que l\'e-mail est réellement parti', 'env')}
+    ${li(conf || trans, conf ? 'Confirmé conforme' : f.avis === 'corriger' ? (rfAttRap(x.sid) ? "En attente d'un nouveau rapport" : 'Correction demandée') : trans ? 'Validé' : 'À confirmer par Loudmila ou Hafida', f.avisLe ? `${rfAttRap(x.sid) ? '' : 'par ' + esc(f.avisPar) + ' '}le ${esc(riDh(f.avisLe))}` : '')}
+    ${li(trans, trans ? 'Transmis au partenaire' : 'À transmettre au partenaire', trans && s.daterap ? 'le ' + esc(tnD(s.daterap)) : 'par vos soins, après confirmation')}</ul>`;
+  let av = '';
+  if (trans) av = '';
+  else if (f.avis === 'corriger') av = `<div class="jf-av"><h4>${rfAttRap(x.sid) ? "En attente d'un nouveau rapport" : 'Correction demandée'}</h4><p>${ri2Txt(f.avisNote)}</p>${rfAttRap(x.sid) ? '' : '<p class="note">Une nouvelle version est préparée, contrôlée, puis envoyée à Loudmila et à Hafida.</p>'}${own ? '<button type="button" class="jbtn sm alt" data-rfavis="">Annuler la demande</button>' : ''}</div>`;
+  else if (conf) av = `<div class="jf-av"><h4>Le rapport est conforme</h4><p>Téléchargez-le et transmettez-le au partenaire, puis cochez l'étape.</p><div class="ev2-acts"><span data-trans="1"></span>${own ? '<button type="button" class="jbtn sm alt" data-rfavis="">Revenir sur ma décision</button>' : ''}</div></div>`;
+  else if (own) av = `<div class="jf-av"><h4>Ce rapport est-il bon à transmettre au partenaire ?</h4>${RFV.corr ? `<label for="jf-note">Que faut-il corriger ?</label><textarea id="jf-note" maxlength="2000">${esc(RFV.note)}</textarea><div class="ev2-acts"><button type="button" class="jbtn sm" id="jf-corr-ok">Demander la correction</button><button type="button" class="jbtn sm alt" id="jf-corr-x">Annuler</button></div>`
+    : '<div class="ev2-acts"><button type="button" class="jbtn" data-rfavis="conforme">✓ Conforme</button><button type="button" class="jbtn alt" id="jf-corr">✎ À corriger</button></div>'}</div>`;
+  return `<div class="jf-pan"><div class="jf-g"><div>${cov ? `<button type="button" class="jf-cov" data-rflire="${esc(x.sid)}" aria-label="Lire le rapport final"><img data-cov="${esc(cov)}" alt="Couverture du rapport final"></button>` : ''}
+      <div class="ev2-acts"><button type="button" class="jbtn" data-rflire="${esc(x.sid)}">👁 Lire le rapport</button><button type="button" class="jbtn alt" data-rfdl="${esc(x.sid)}">⇩ Télécharger le PDF</button></div>
+      ${pts.length ? `<h4 style="margin:12px 0 0">À vérifier en priorité</h4><ul class="jf-pts">${pts.map(p => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}</div>
+    <div><h3>Rapport post-${f.type === 'conference' ? 'conférence' : 'formation'} final</h3><p class="note">${rfN(f.taux)} % de satisfaction · ${rfN(f.moy)} / 5 · ${esc(f.evals)} évaluations · ${esc(f.pages)} pages</p>${etapes}${av}</div></div></div>`;
+}
+function bindRf(on, x){
+  on('[data-rftab]', b => { RFV.tab = b.dataset.rftab; render(); });
+  on('[data-rfavis]', b => rfAvis(x.sid, b.dataset.rfavis, ''));
+  { const n = document.getElementById('jf-note'); if (n) n.addEventListener('input', () => { RFV.note = n.value; }); }
+  on('#jf-corr', () => { RFV.corr = true; RFV.note = ''; render(); document.getElementById('jf-note')?.focus(); });
+  on('#jf-corr-x', () => { RFV.corr = false; render(); });
+  on('#jf-corr-ok', () => rfAvis(x.sid, 'corriger', document.getElementById('jf-note')?.value));
+}
+const rfBloc = sid => RF[sid] && !(+RF[sid].version > 0) && RF[sid].blocage ? String(RF[sid].blocage) : ''; // réponses reçues, mais pas celles de l'intervenant
+const rfAttRap = sid => { const f = rfDe(sid); return !!f && f.avis === 'corriger' && f.avisPar === 'EVIDENCIA'; }; // l'intervenant refait son rapport
+const rfLib = (sid, e) => rfAttRap(sid) && e === 'corr' ? "En attente d'un nouveau rapport" : RF_L[e] || '';
+const RF_RUB = ['objectifs', 'atteinte', 'ateliers', 'approche', 'outils', 'qcm', 'commentaires', 'recommandations'];
+const rfRub = r => RF_RUB.filter(k => ['atteinte', 'qcm'].includes(k) ? String(r[k] || '').trim() : ri2Ok(r[k])).length;
+const rfCourt = (v, n) => { const t = String(v || '').replace(/\s+/g, ' ').trim(); return t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, '') + '…'; };
+const rfPhr = v => ri2Ok(v) && String(v).trim().length > 14;
+function rfDocInt(x){
+  const r = x.r, bl = rfBloc(x.sid), sid = esc(x.sid), a = r ? ri2Att(r.atteinte) : '';
+  const tete = (p, c) => `<div class="jf-dh"><i>1</i><b>Rapport en ligne de l'intervenant</b><span class="jf-pl ${c || ''}">${p}</span></div>`;
+  if (bl) return `<section class="jf-doc int">${tete('À compléter', 'att')}<div class="jf-db"><p>${esc(bl)}</p></div><div class="jf-da"><button type="button" class="jbtn sm alt" data-rilire="${sid}">Voir les réponses reçues</button></div></section>`;
+  const cite = rfPhr(r.commentaires) ? r.commentaires : rfPhr(r.recommandations) ? r.recommandations : '', n = rfRub(r);
+  return `<section class="jf-doc int">${tete('Reçu le ' + esc(riDj(String(r.t).slice(0, 10))))}<div class="jf-db"><ul class="jf-fx"><li><b>${a === 'oui' ? 'Oui' : a === 'partie' ? 'En partie' : a === 'non' ? 'Non' : '—'}</b><span>objectifs atteints</span></li><li><b>${/^oui/i.test(String(r.qcm || '')) ? 'Oui' : r.qcm ? esc(rfCourt(r.qcm, 12)) : '—'}</b><span>QCM de fin</span></li><li><b>${n} / 8</b><span>rubriques remplies</span></li></ul>
+    ${cite ? `<blockquote>${esc(rfCourt(cite, 190))}</blockquote>` : '<p class="note">L\'intervenant n\'a pas laissé de commentaire.</p>'}</div>
+    <div class="jf-da"><button type="button" class="jbtn sm sky" data-rilire="${sid}">👁 Lire</button><button type="button" class="jbtn sm alt" data-ridl="${sid}">⇩ PDF</button></div></section>`;
+}
+function rfDocFin(x){
+  const f = rfDe(x.sid), e = rfEtat(x.sid, x.s, x.r), sid = esc(x.sid), l = esc(rfLib(x.sid, e));
+  const tete = (p, c) => `<div class="jf-dh"><i>2</i><b>Rapport final EVIDENCIA</b><span class="jf-pl ${c || ''}">${p}</span></div>`;
+  if (!f){
+    const m = e === 'trans' ? "Dossier déjà transmis au partenaire. Aucun rapport final n'est enregistré ici pour cette session."
+      : e === 'evals' ? "Il manque les évaluations à chaud des participants. Le rapport final sera conçu dès leur arrivée."
+      : e === 'prep' ? 'Tout est reçu : le rapport final est en cours de conception.' : "Il sera conçu dès que l'intervenant aura rempli son propre rapport.";
+    return `<section class="jf-doc fin jvide">${tete(l || 'À venir', 'att')}<div class="jf-db"><p>${m}</p></div></section>`;
+  }
+  const cov = f.sid;
+  return `<section class="jf-doc fin">${tete(l, e === 'val' ? 'val' : e === 'corr' ? 'att' : '')}<div class="jf-db jf-dbf">${cov ? `<button type="button" class="jf-cov" data-rflire="${sid}" aria-label="Lire le rapport final ${esc(x.client || '')}"><img data-cov="${esc(cov)}" alt="" loading="lazy"></button>` : ''}
+    <div><ul class="jf-fx"><li><b>${rfN(f.taux)} %</b><span>de satisfaction</span></li><li><b>${esc(f.pages)}</b><span>pages</span></li></ul><span class="jf-tr"><span class="jf-ck${f.mailLe ? ' on' : ''}" aria-hidden="true">${f.mailLe ? '✓' : ''}</span><span>${f.mailLe ? 'Transmis à Loudmila et à Hafida' : 'Envoi à Loudmila et à Hafida en cours'}</span></span></div></div>
+    ${rfAttRap(x.sid) ? '<p class="jf-al">Ne pas transmettre cette version au partenaire.</p>' : ''}
+    <div class="jf-da"><button type="button" class="jbtn sm" data-rflire="${sid}">👁 Lire</button><button type="button" class="jbtn sm alt" data-rfdl="${sid}">⇩ PDF</button>${e === 'val' && rfJuge() ? `<button type="button" class="jbtn sm alt" data-rfvoir="${sid}">Donner mon avis</button>` : ''}</div></section>`;
+}
+function rfDossier(x){
+  return `<article class="jf-dos${x.nw ? ' nw' : ''}" aria-label="${esc((x.client || '') + ' · ' + (x.titre || ''))}"><header><span class="jf-dl">${evLg(x.client)}</span><div><h3>${esc(x.titre || 'Session')}</h3><p class="note">${esc(x.client || '')} · ${esc(x.dates || '')} · ${esc(x.form || 'intervenant à préciser')}${x.test ? ' · session de test' : ''}${x.nw ? ' · <b>nouveau</b>' : ''}</p></div><button type="button" class="jbtn sm alt" data-ri2sel="${esc(x.sid)}">Ouvrir le dossier ›</button></header><div class="jf-d2">${rfDocInt(x)}${rfDocFin(x)}</div></article>`;
+}
+function rfCorps(x, corps){ // fiche d'une session : les deux rapports côte à côte, ou un seul en pleine largeur
+  const bl = rfBloc(x.sid), int = (bl ? `<p class="jf-al">${esc(bl)}</p>` : '') + corps;
+  return rfTab(x) === 'int' ? int : `<div class="jf-cote"><section aria-label="Rapport en ligne de l'intervenant"><h3 class="jf-ct int">1. Rapport en ligne de l'intervenant</h3>${int}</section><section aria-label="Rapport final EVIDENCIA"><h3 class="jf-ct fin">2. Rapport final EVIDENCIA</h3>${rfPanneau(x)}</section></div>`;
+}
+const RI2 = {sel: '', cli: '', etat: '', tests: false};
+const RI2_ETATS = {recu: ['Dossiers des sessions terminées', 'À gauche le rapport en ligne de l\'intervenant, à droite le rapport final EVIDENCIA'], cours: ['Sessions en cours', 'Le rapport est attendu à la fin de la session'],
+  attente: ['En attente', 'Lien du rapport envoyé, session terminée depuis moins de 30 jours, rapport pas encore reçu']};
+const RI2_LAB = {recu: 'Reçu', cours: 'En cours', attente: 'En attente'};
+const RI2_VU = 'ev-rapports-vu', evVuKey = 'ev-evals-vu';
+const repere = k => { let x = ''; try { x = localStorage.getItem(k + ':' + E.profil.cle) || ''; } catch (e) {} const c = iso(coupure()); return x > c ? x : c; };
+const evVu = () => repere(evVuKey), ri2Vu = () => repere(RI2_VU);
+function evNb(){ const vu = evVu(); let n = 0; for (const k in EVAL){ for (const id in EVAL[k].rep){ if (String(EVAL[k].rep[id].t) > vu) n++; } } return n; }
+const ri2Test = (sid, s) => typeof evIsTest === 'function' ? evIsTest(sid, s) : /^TEST/i.test(sid || '');
+const ri2New = () => riAll().filter(x => String(x.r.t) > ri2Vu() && !ri2Test(x.sid, S.find(y => y.id === x.sid))).length;
+function ri2List(){
+  const t = ymd(today()), t30 = ymd(addD(today(), -30)), vu = ri2Vu(), out = [], has = new Set();
+  for (const {sid, r} of riAll()){ const s = S.find(x => x.id === sid), d = r.doc || {};
+    out.push({sid, s, r, etat: 'recu', test: ri2Test(sid, s), client: s ? s.client : d.client, titre: s ? s.titre : d.formation, form: s ? s.formateur : d.formateur,
+      dates: riPeriode(r.d1 || d.debut || s?.debut, r.d2 || d.fin || s?.fin || s?.debut), nw: String(r.t) > vu}); has.add(sid); }
+  for (const s of S){ if (has.has(s.id) || !s.debut || ['Annulée', 'Reportée'].includes(s.statut) || s.form === 'N/A' || /MBA/i.test(s.client || '')) continue;
+    const deb = s.debut, fin = s.fin || deb; let etat = '';
+    if (deb <= t && fin >= t) etat = 'cours'; else if (fin < t && fin >= t30 && (s.rpenv || s.j7env)) etat = 'attente'; // seulement si le lien du rapport a bien été envoyé
+    if (etat) out.push({sid: s.id, s, r: null, etat, test: ri2Test(s.id, s), client: s.client, titre: s.titre, form: s.formateur, dates: riPeriode(deb, fin), nw: false}); }
+  const ord = {recu: 0, cours: 1, attente: 2};
+  return out.sort((a, b) => ord[a.etat] - ord[b.etat] || (a.etat === 'recu' ? String(b.r.t).localeCompare(String(a.r.t)) : String(b.s?.fin || b.s?.debut).localeCompare(String(a.s?.fin || a.s?.debut))));
+}
+const ri2Vis = L => L.filter(x => RI2.tests || !x.test);
+const ri2Ok = v => { const x = String(v || '').trim(); return x && !/^(ras|r\.a\.s\.?|néant|neant|\/|-|\.|non|n\/a)$/i.test(x); };
+const ri2Att = v => { const x = String(v || '').toLowerCase(); return x.startsWith('oui') ? 'oui' : x.includes('partie') ? 'partie' : x.startsWith('non') ? 'non' : ''; };
+function ri2Txt(v){ // texte de l'intervenant : retours à la ligne gardés, liens http(s) cliquables
+  return esc(String(v || '').trim()).replace(/https?:\/\/[^\s<>"']+/g, u => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`).replace(/\n/g, '<br>'); }
+function ri2Tile(x){
+  const ft = rfTuile(x);
+  return `<button type="button" class="ev2-tile ri2-tile ${x.etat === 'recu' ? 'res' : x.etat === 'attente' ? 'relance' : 'cours'}${x.nw ? ' nw' : ''}" data-ri2sel="${esc(x.sid)}" aria-label="${esc((x.client || '') + ' · ' + (x.titre || ''))}">
+    <span class="ev2-st ${x.etat === 'recu' ? 'res' : x.etat === 'attente' ? 'relance' : 'cours'}">${x.nw ? 'Nouveau' : RI2_LAB[x.etat]}</span>${x.test ? '<span class="ev2-test">Test</span>' : ''}
+    <span class="ev2-tl">${evLg(x.client)}</span>
+    <span class="ev2-bd"><b class="ev2-ti">${esc(x.titre || 'Session')}</b><span class="note">${esc(x.client || '')} · ${esc(x.dates || '')}</span><span class="note">${esc(x.form || 'intervenant à préciser')}</span><span class="ev2-ft">${ft}</span></span></button>`;
+}
+function ri2Grid(L){
+  const V = ri2Vis(L), R = V.filter(x => x.etat === 'recu'), nT = L.filter(x => x.test).length;
+  const clis = [...new Map(V.map(x => [evCliKey(x), x])).values()].sort((a, b) => String(a.client).localeCompare(String(b.client)));
+  const F = V.filter(x => (!RI2.cli || evCliKey(x) === RI2.cli) && (!RI2.etat || (RI2.etat === 'val' ? !!rfDe(x.sid) && rfEtat(x.sid, x.s, x.r) === 'val' : x.etat === RI2.etat)));
+  const groups = Object.keys(RI2_ETATS).map(k => [k, F.filter(x => x.etat === k)]).filter(g => g[1].length);
+  const nAtt = V.filter(x => x.etat === 'attente').length, nNew = R.filter(x => x.nw).length, nVal = V.filter(x => rfDe(x.sid) && rfEtat(x.sid, x.s, x.r) === 'val').length;
+  const RI = R.filter(x => !rfBloc(x.sid)), nFin = R.filter(x => rfDe(x.sid)).length, nInc = R.filter(x => rfEtat(x.sid, x.s, x.r) !== 'trans' && (!rfDe(x.sid) || rfAttRap(x.sid))).length;
+  return `<div class="ev2-kpi"><div><b>${RI.length}</b><span>rapport${RI.length > 1 ? 's' : ''} d'intervenants reçu${RI.length > 1 ? 's' : ''}</span></div>
+    <div><b>${nFin}</b><span>rapport${nFin > 1 ? 's finaux prêts' : ' final prêt'}</span></div><div class="${nVal ? 'new' : ''}"><b>${nVal}</b><span>à valider</span></div><div class="${nInc ? 'hot' : ''}"><b>${nInc}</b><span>dossier${nInc > 1 ? 's' : ''} à compléter</span></div>
+    ${nAtt ? `<div class="hot"><b>${nAtt}</b><span>rapport${nAtt > 1 ? 's' : ''} attendu${nAtt > 1 ? 's' : ''}</span></div>` : ''}${nNew ? `<div class="new"><b>${nNew}</b><span>nouveau${nNew > 1 ? 'x' : ''}</span></div>` : ''}</div>
+  <div class="ev2-chips" role="group" aria-label="Filtrer par client"><button type="button" class="ev2-chip" data-ri2cli="" aria-pressed="${!RI2.cli}">Tous les clients <small>${V.length}</small></button>
+    ${clis.map(x => { const k = evCliKey(x); return `<button type="button" class="ev2-chip" data-ri2cli="${esc(k)}" aria-pressed="${RI2.cli === k}">${evLg(x.client, 's')}${esc(String(x.client || '').slice(0, 26))} <small>${V.filter(y => evCliKey(y) === k).length}</small></button>`; }).join('')}</div>
+  <div class="ev2-seg" role="group" aria-label="Filtrer par état"><button type="button" data-ri2etat="" aria-pressed="${!RI2.etat}">Tous</button>${Object.keys(RI2_ETATS).map(k => `<button type="button" data-ri2etat="${k}" aria-pressed="${RI2.etat === k}">${RI2_ETATS[k][0]} (${V.filter(x => x.etat === k).length})</button>`).join('')}<button type="button" data-ri2etat="val" aria-pressed="${RI2.etat === 'val'}">Rapports finaux à valider (${nVal})</button>
+    ${nT ? `<button type="button" class="ev2-tg" data-ri2tests="1" aria-pressed="${RI2.tests}">${RI2.tests ? 'Masquer' : 'Afficher'} les tests (${nT})</button>` : ''}</div>
+  ${groups.length ? groups.map(([k, l]) => `<div class="ev2-grp"><h3>${RI2_ETATS[k][0]}</h3><span class="note">${RI2_ETATS[k][1]}</span></div>${k === 'recu' ? `<div class="jf-list">${l.map(rfDossier).join('')}</div>` : `<div class="ev2-grid">${l.map(ri2Tile).join('')}</div>`}`).join('')
+    : '<div class="card ev2-box"><p>Aucune session pour ce filtre.</p></div>'}`;
+}
+function ri2Detail(L, x){
+  const V = ri2Vis(L), i = V.findIndex(y => y.sid === x.sid), prev = V[i - 1], next = V[i + 1], s = x.s, own = ROLE?.own;
+  const nav = `<div class="ev2-nav"><button type="button" class="jbtn sm alt" id="ri2-all">← Toutes les sessions</button><span class="sp"></span>
+    <button type="button" class="jbtn sm alt" ${prev ? `data-ri2sel="${esc(prev.sid)}"` : 'disabled'} aria-label="Session précédente">‹ Précédente</button>${i >= 0 ? `<span class="note">${i + 1} / ${V.length}</span>` : ''}
+    <button type="button" class="jbtn sm alt" ${next ? `data-ri2sel="${esc(next.sid)}"` : 'disabled'} aria-label="Session suivante">Suivante ›</button></div>`;
+  const r = x.r, lib = riLib(s || r?.doc || {}), a = r ? ri2Att(r.atteinte) : '';
+  const hero = `<div class="ev2-hero"><div class="ev2-hl">${evLg(x.client, 'xl')}</div><div><div class="ri2-k">Rapport ${esc(lib)}</div><h2>${esc(x.titre || 'Session')}</h2>
+    <div class="ev2-hm">${esc(x.client || '')} · ${esc(x.dates || '')} · ${esc(x.form || 'intervenant à préciser')}${x.test ? ' · session de test' : ''}</div>
+    <div class="ev2-hk">${r ? `<div><b>${a === 'oui' ? 'Oui' : a === 'partie' ? 'En partie' : a === 'non' ? 'Non' : '—'}</b><span>objectifs atteints</span></div><div><b>${/^oui/i.test(String(r.qcm || '')) ? 'Oui' : r.qcm ? esc(r.qcm) : '—'}</b><span>QCM de fin</span></div>
+      <div><b>${esc(riDj(String(r.t).slice(0, 10)))}</b><span>reçu le${r.n > 1 ? ` · ${r.n} versions` : ''}</span></div>` : `<div><b>${RI2_LAB[x.etat]}</b><span>rapport</span></div>`}</div></div></div>`;
+  const ev = typeof EVAL !== 'undefined' && EVAL[x.sid] && typeof evGo === 'function';
+  const acts = `<div class="ev2-acts">${r ? '<button type="button" class="jbtn sm" id="ri2-dl">⇩ Télécharger le PDF</button>' : ''}${r && s && rfEtat(x.sid, s, r) !== 'conf' ? '<span data-trans="1"></span>' : ''}
+    ${ev ? '<button type="button" class="jbtn sm alt" id="ri2-ev">📊 Voir les évaluations de la session</button>' : ''}${s ? `<button type="button" class="jbtn sm alt" data-open="${esc(x.sid)}">Ouvrir la fiche session</button>` : ''}</div>`;
+  if (rfTab(x) === 'fin') return nav + hero + rfOnglets(x) + rfPanneau(x);
+  if (!r){
+    const msg = x.etat === 'cours' ? `La session est en cours. L'intervenant a reçu le lien de son rapport avec l'e-mail J-7${s?.rpenv ? ', puis à nouveau le ' + esc(fd(s.rpenv)) : ''}. Le rapport s'affichera ici dès qu'il l'aura rempli.`
+      : `La session s'est terminée le ${esc(fd(s?.fin || s?.debut))}. ${s?.rpenv ? 'Le lien du rapport a été envoyé le ' + esc(fd(s.rpenv)) + '.' : 'Aucun envoi du lien n\'est enregistré.'} Le rapport s'affichera ici dès que l'intervenant l'aura rempli.`;
+    return nav + hero + rfOnglets(x) + rfCorps(x, `<div class="card ev2-box"><h3>${x.etat === 'cours' ? 'Rapport attendu' : 'Rapport pas encore reçu'}</h3><p>${msg}</p>
+      <div class="ev2-acts"><span data-relance="1"></span>${s ? `<button type="button" class="jbtn sm alt" data-open="${esc(x.sid)}">Ouvrir la fiche session</button>` : ''}</div></div>`);
+  }
+  const ligne = (n, l, v, cls) => `<div class="ri2-l${cls ? ' ' + cls : ''}"><span class="ri2-n">${n}</span><div><h4>${esc(l)}</h4>${ri2Ok(v) ? `<p>${ri2Txt(v)}</p>` : '<p class="note">Non renseigné</p>'}</div></div>`;
+  const vers = r.n > 1 ? `<p class="note">${r.n} versions reçues : la plus récente est affichée (reçue le ${esc(new Date(r.t).toLocaleString('fr-FR', {day: '2-digit', month: 'long', hour: '2-digit', minute: '2-digit'}))}).</p>` : '';
+  return nav + hero + rfOnglets(x) + rfCorps(x, acts + (rfBloc(x.sid) ? '' : vers) + `<div class="ri2-cols">
+    <div class="card ev2-box"><h3>1. Le déroulement</h3>
+      ${ligne(1, 'Objectifs pédagogiques', r.objectifs)}
+      <div class="ri2-l"><span class="ri2-n">2</span><div><h4>Objectifs atteints ?</h4><p><span class="ri2-at ${a}">${a === 'oui' ? '✓ Oui' : a === 'partie' ? '◐ En partie' : a === 'non' ? '✕ Non' : 'Non renseigné'}</span></p></div></div>
+      ${ligne(3, 'Ateliers et mises en pratique', r.ateliers)}${ligne(4, 'Approche pédagogique', r.approche)}${ligne(5, 'Outils et matériel mobilisés', r.outils)}
+      <div class="ri2-l"><span class="ri2-n">6</span><div><h4>QCM ou quiz de fin</h4><p>${/^oui/i.test(String(r.qcm || '')) ? '✓ Oui' : r.qcm ? esc(r.qcm) : 'Non renseigné'}${ri2Ok(r.qcm_detail) ? ' · ' + ri2Txt(r.qcm_detail) : ''}</p></div></div></div>
+    <div class="card ev2-box"><h3>2. L'analyse de l'intervenant</h3>
+      ${ligne(7, 'Remarques et commentaires', r.commentaires)}${ligne(8, 'Recommandations pour la suite', r.recommandations, 'reco')}
+      <p class="note" style="margin-top:14px">Réf. ${esc(x.sid)} · dates déclarées : ${esc(riPeriode(r.d1, r.d2) || '—')}${r.nj ? ' · ' + esc(r.nj) + ' j' : ''}${r.mail ? ' · transmis à Loudmila par e-mail' : ''}</p></div></div>`);
+}
+function vRapi(){
+  const L = ri2List(), x = RI2.sel ? L.find(y => y.sid === RI2.sel) : null; if (RI2.sel && !x) RI2.sel = '';
+  const body = x ? ri2Detail(L, x) : ri2Grid(L), nNew = ri2New();
+  return `<div class="ev2 ri2"><div class="hd"><h1>Rapport post-formation</h1><p class="note">Un dossier par session : en bleu ciel, le rapport en ligne rempli par l'intervenant ; en bleu nuit, le rapport final conçu par EVIDENCIA. ${ROLE?.own ? 'Les rapports remplis en ligne arrivent ici automatiquement.' : 'Mise à jour automatique depuis le compte de la direction.'}</p>
+    ${x ? '' : `<div class="ev2-acts">${ROLE?.own ? '<button type="button" class="jbtn sm alt" id="ri2-sync">↻ Vérifier maintenant</button>' : ''}${nNew ? `<button type="button" class="jbtn sm alt" id="ri2-vu">✓ Marquer les ${nNew} nouveau${nNew > 1 ? 'x' : ''} comme lu${nNew > 1 ? 's' : ''}</button>` : ''}</div>`}</div>${body}</div>`;
+}
+function bindRi2(m){
+  if (E.vue !== 'rapports') return;
+  const on = (sel, f) => m.querySelectorAll(sel).forEach(x => x.addEventListener('click', ev => { ev.stopPropagation(); f(x, ev); }));
+  on('[data-ri2sel]', x => { RI2.sel = x.dataset.ri2sel; RFV.tab = ''; RFV.corr = false; render(); m.scrollIntoView?.({block: 'start'}); });
+  on('[data-ri2cli]', x => { RI2.cli = x.dataset.ri2cli; render(); });
+  on('[data-ri2etat]', x => { RI2.etat = x.dataset.ri2etat; render(); });
+  on('[data-ri2tests]', () => { RI2.tests = !RI2.tests; render(); });
+  on('#ri2-all', () => { RI2.sel = ''; render(); });
+  on('#ri2-sync', () => riSync(true));
+  on('#ri2-vu', () => { try { localStorage.setItem(RI2_VU + ':' + E.profil.cle, new Date().toISOString()); } catch(e){} render(); });
+  const x = RI2.sel ? ri2List().find(y => y.sid === RI2.sel) : null; if (!x) return; bindRf(on, x);
+  on('#ri2-dl', () => { if (x.r) riDownload(x.s || {id: x.sid, client: x.client, titre: x.titre, formateur: x.form}, x.r); });
+  on('#ri2-ev', () => evGo(x.sid));
+}
+    // ==== FIN DU CODE REPRIS ====
+    // --- navigation : chaque dossier ouvert est une étape, « ← Retour » y revient
+    const etat = () => ({ ev: EVQ.sel || '', show: !!EVQ.show, ri: RI2.sel || '', tab: RFV.tab });
+    const remettre = x => { x = x || {}; EVQ.sel = x.ev || ''; EVQ.show = !!x.show; RI2.sel = x.ri || ''; RFV.tab = x.tab || ''; RFV.corr = false; };
+    const evGo = sid => { empiler(); fermerPanneau(); remettre({ ev: sid }); EVQ.tab = 'sug'; aller('evaluations', null, true); };
+    const ri2Go = (sid, tab) => { const t = tab === undefined ? RFV.tab : tab; empiler(); fermerPanneau(); remettre({ ri: sid, tab: t }); aller('rapports', null, true); };
+    function render() { const v = E.vue; if (v !== 'evaluations' && v !== 'rapports') return; const y = scrollY; vue(vider($('contenu')), v); lateral(); window.scrollTo(0, y); }
+    // --- pages du rapport final (PDF lu dans la base, réservé au module Rapports)
+    const octets = {};
+    const rfOctets = f => octets[f.sid + ':' + f.version] = octets[f.sid + ':' + f.version] || api('p_rapfinal_pdf?select=nom,data&sid=eq.' + encodeURIComponent(f.sid) + '&version=eq.' + f.version).then(([x]) => { if (!x) throw new Error('introuvable'); return x; }).catch(e => { delete octets[f.sid + ':' + f.version]; throw e; });
+    const couv = {};
+    async function couverture(sid) { const f = rfDe(sid); if (!f) return ''; const k = sid + ':' + f.version; if (couv[k]) return couv[k];
+      const [x] = await api('p_complements?select=data&genre=eq.couverture&sid=eq.' + encodeURIComponent(sid) + '&version=eq.' + f.version).catch(() => []);
+      if (x && /^data:image\/jpeg;base64,/.test(x.data.img || '')) return couv[k] = x.data.img;
+      const p = await rfOctets(f), P = await APD.pages('data:application/pdf;base64,' + p.data, 'application/pdf', p.nom, 1, 620); return couv[k] = [].concat(P.pages || P)[0]; }
+    async function rfTelecharger(sid) { const f = (E.rf || []).find(x => x.sid === sid && x.version > 0); if (f) { toast('Préparation du téléchargement…'); await rfPdf(f); } }
+    async function rfLire(sid) {
+      const f = rfDe(sid); if (!f) return; const av = document.getElementById('jf-lec'); if (av) av.remove();
+      const z = h('div', { class: 'pg', tabindex: '0' }, h('p', {}, 'Ouverture du rapport…')), ferme = () => { o.remove(); document.removeEventListener('keydown', echap, true); }, echap = e => { if (e.key === 'Escape') { e.stopPropagation(); ferme(); } };
+      const bf = h('button', { type: 'button', class: 'jbtn sm alt', id: 'jf-fermer', onclick: ferme }, '← Retour');
+      const o = h('div', { id: 'jf-lec', class: 'jm', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Rapport final' }, h('header', {}, bf, h('b', {}, (f.client || '') + ' · ' + (f.titre || '')), h('button', { type: 'button', class: 'jbtn sm sky', onclick: () => rfTelecharger(sid) }, '⇩ Télécharger')), z);
+      document.body.append(o); document.addEventListener('keydown', echap, true); bf.focus();
+      try { const p = await rfOctets(f), P = await APD.pages('data:application/pdf;base64,' + p.data, 'application/pdf', p.nom, 80, 1500), L = [].concat(P.pages || P); vider(z); L.forEach((u, i) => z.append(h('img', { src: u, alt: 'Page ' + (i + 1) + ' sur ' + L.length }))); if (!L.length) throw new Error('vide'); }
+      catch (e) { vider(z).append(h('p', {}, 'La lecture à l\'écran n\'est pas possible pour le moment. Utilisez « Télécharger ».')); }
+    }
+    async function rfAvis(sid, avis, note) {
+      const f = (E.rf || []).find(x => x.sid === sid); note = String(note || '').trim().slice(0, 2000); if (!f || !rfJuge() || RFV.busy) return; if (avis === 'corriger' && note.length < 3) return toast('Précisez ce qui est à corriger.');
+      RFV.busy = true;
+      try { const x = await api('rpc/rapfinal_avis', { method: 'POST', body: JSON.stringify({ p_sid: sid, p_version: f.version, p_avis: avis, p_note: note }) }); E.rf = E.rf.map(y => y.sid === sid ? Object.assign({}, y, x) : y); RFV.corr = false; RFV.note = ''; toast(avis === 'conforme' ? 'Rapport confirmé conforme.' : avis ? 'C\'est noté : une nouvelle version sera préparée.' : 'Décision annulée.'); }
+      catch (e) { toast('Échec : ' + e.message); }
+      RFV.busy = false; render();
+    }
+    const riDownload = (s, r) => pdfRapport(r._r), evPdf = sid => pdfEval(sid);
+    const evSync = () => relire(), riSync = () => relire();
+    async function relire() { if (EVQ.busy) return; EVQ.busy = true; const n = (E.evals || []).length, m = (E.rapports || []).length; render(); try { await charger(); const a = E.evals.length - n, b = E.rapports.length - m; toast(a > 0 || b > 0 ? [a > 0 ? a + ' évaluation(s)' : '', b > 0 ? b + ' rapport(s)' : ''].filter(Boolean).join(' et ') + ' de plus.' : 'Tout est à jour.'); } catch (e) { toast('Lecture impossible : ' + e.message); } EVQ.busy = false; EVQ.last = new Date().toISOString(); render(); }
+    const toutVu = p => marquerLu(nouveautes().filter(n => p.some(x => n.nid.startsWith(x))).map(n => n.nid)).then(lateral).catch(() => {});
+    // --- affichage : la politique de sécurité du site refuse les styles écrits dans le HTML, ils sont donc posés un par un
+    function vue(c, v) {
+      lire(); if (!EVQ.last) EVQ.last = new Date().toISOString();
+      const sel = v === 'evaluations' ? EVQ.sel : RI2.sel, z = h('div', { class: 'jm' });
+      z.innerHTML = (v === 'evaluations' ? vEvals() : vRapi()).replace(/ style="/g, ' data-st="'); z.querySelectorAll('[data-st]').forEach(e => { e.style.cssText = e.dataset.st; e.removeAttribute('data-st'); });
+      ajout(c, h('div', { class: 'fil' }, boutonRetour(), h('span', {}, 'Formation continue › ', h('b', {}, v === 'evaluations' ? 'Évaluations à chaud' : 'Rapport post-formation'))), z);
+      const s0 = sel ? sessionDe(sel) : null;
+      z.querySelectorAll('[data-trans]').forEach(e => { const b = s0 && boutonTransmis(s0); if (b) e.replaceWith(b); else e.remove(); });
+      z.querySelectorAll('[data-relance]').forEach(e => { const L = s0 && dansPerim(s0) ? [boutonMarquer(s0, 'rp'), h('button', { type: 'button', class: 'jbtn sm sky', onclick: () => renvoyer(s0, 'rp') }, s0.data.rpenv ? '↻ Relancer l\'intervenant' : '↻ Envoyer le lien')].filter(Boolean) : []; e.replaceWith(...L); });
+      z.querySelectorAll('[data-evx]').forEach(e => { e.replaceWith(...[EVAL[sel] ? h('button', { type: 'button', class: 'jbtn sm alt', onclick: () => csvEval(sel) }, '⇩ Excel') : null, s0 && peutRenvoyer(s0, 'ev') ? h('button', { type: 'button', class: 'jbtn sm alt', onclick: () => renvoyer(s0, 'ev') }, '↻ Renvoyer le QR à l\'intervenant') : null].filter(Boolean)); });
+      const ob = new IntersectionObserver(L => L.forEach(x => { if (!x.isIntersecting) return; ob.unobserve(x.target); couverture(x.target.dataset.cov).then(u => { if (u) x.target.src = u; }).catch(() => x.target.closest('.jf-cov').remove()); }), { rootMargin: '300px' });
+      z.querySelectorAll('[data-cov]').forEach(i => ob.observe(i));
+      z.addEventListener('click', e => { const t = e.target.closest('[data-rflire],[data-rfdl],[data-rfvoir],[data-rilire],[data-ridl],[data-open]'); if (!t || !z.contains(t)) return; e.preventDefault(); e.stopPropagation(); const d = t.dataset;
+        if (d.rflire) rfLire(d.rflire); else if (d.rfdl) rfTelecharger(d.rfdl); else if (d.rfvoir) ri2Go(d.rfvoir, 'fin'); else if (d.rilire) ri2Go(d.rilire, 'int'); else if (d.open) ficheSession(d.open); else { const r = riLast(d.ridl); if (r) pdfRapport(r._r); } }, true);
+      // une étape de retour quand on ouvre un dossier depuis la mosaïque
+      z.addEventListener('click', e => { const t = e.target.closest('[data-evsel],[data-ri2sel],[data-evshow]'); if (t && z.contains(t) && !sel && !EVQ.show) empiler(); }, true);
+      z.addEventListener('click', e => { if (e.target.closest('#ev-vu')) toutVu(['ev:']); if (e.target.closest('#ri2-vu')) toutVu(['rap:', 'rapf:']); }, true);
+      if (v === 'evaluations') bindEvals(z); else bindRi2(z);
+    }
+    return { vue, etat, remettre, evGo, ri2Go, sel: () => EVQ.sel || RI2.sel || EVQ.show, dernier: sid => { lire(); return riLast(sid); }, _t: () => ({ S, EVAL, RI, RF }) };
+  })();
+
   // ---------- Événements ----------
-  function ouvrirPanneau() { $('voile').hidden = false; $('p-corps').parentNode.scrollTop = 0; }
-  function fermerPanneau() { $('voile').hidden = true; }
+  // v55 : dans la fenêtre aussi, chaque fiche ouverte depuis une autre garde la précédente ; « ← Retour » la rouvre (à jour, sauf si un texte y était en cours).
+  const PAN = { pile: [], cle: '', refaire: null, prochain: null, avant: null, ferme: null };
+  const titrePan = L => { for (const n of L) { const x = n.nodeType === 1 && (n.matches('h2') ? n : n.querySelector('h2')); if (x) return x.textContent.trim(); } return ''; };
+  const saisie = L => L.some(n => n.nodeType === 1 && [...n.querySelectorAll('textarea,input[type=text]')].some(t => t.value.trim() && t.value !== t.defaultValue));
+  const figer = () => ({ noeuds: [...$('p-corps').childNodes], cle: PAN.cle, refaire: PAN.refaire, y: $('p-corps').parentNode.scrollTop, pile: PAN.pile.slice() });
+  function vider(e) { if (e && e.id === 'p-corps') PAN.avant = !$('voile').hidden && e.firstChild ? figer() : null; return viderBrut(e); }
+  function barrePan() {
+    let b = $('p-nav'); if (!b) { b = h('div', { id: 'p-nav', class: 'p-nav' }); $('p-corps').before(b); }
+    const p = PAN.pile[PAN.pile.length - 1]; viderBrut(b).append(h('button', { type: 'button', class: 'btn btn-petit', id: 'p-retour', title: 'Revenir en arrière (Alt + ←)', onclick: reculerPan }, '← Retour'), h('span', {}, p ? p.cle : ''));
+  }
+  function ouvrirPanneau() {
+    const c = $('p-corps'), a = PAN.avant, cle = titrePan([...c.childNodes]), haut = PAN.pile[PAN.pile.length - 1], suite = !$('voile').hidden; PAN.avant = null;
+    if (!suite) PAN.pile = [];
+    else if (haut && haut.cle === cle && PAN.cle !== cle) PAN.pile.pop(); // la fiche d'avant vient d'être rouverte
+    else if (a && a.cle && a.cle !== cle && !PAN.verrou) PAN.pile.push(a);
+    const meme = suite && PAN.cle === cle, y = a ? a.y : 0; PAN.cle = cle; PAN.refaire = PAN.prochain; PAN.prochain = null; PAN.ferme = null;
+    $('voile').hidden = false; barrePan(); c.parentNode.scrollTop = meme ? y : 0;
+  }
+  function fermerPanneau() { if (!$('voile').hidden) { const f = figer(); PAN.ferme = f; setTimeout(() => { if (PAN.ferme === f) PAN.ferme = null; }, 0); } PAN.pile = []; PAN.avant = null; $('voile').hidden = true; }
+  function rouvrir(p) {
+    const c = $('p-corps'); PAN.verrou = true;
+    try { if (p.refaire && !saisie(p.noeuds)) p.refaire(); else { viderBrut(c).append(...p.noeuds); PAN.prochain = p.refaire; PAN.avant = null; ouvrirPanneau(); } } finally { PAN.verrou = false; }
+    PAN.cle = p.cle; PAN.pile = p.pile.slice(); barrePan(); c.parentNode.scrollTop = p.y;
+  }
+  function reculerPan() { const p = PAN.pile[PAN.pile.length - 1]; if (p) rouvrir(p); else { fermerPanneau(); PAN.ferme = null; } }
+  document.addEventListener('keydown', e => { if (!e.altKey || e.ctrlKey || e.metaKey || e.key !== 'ArrowLeft' || !E.profil || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName || '')) return; e.preventDefault(); if (!$('voile').hidden) reculerPan(); else { const b = document.querySelector('#contenu [data-retour]'); if (b) b.click(); } });
+  // le menu ramène à la liste, même si un dossier est ouvert
+  $('menu').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b && b.dataset.v === E.vue && JM.sel()) { empiler(); JM.remettre(null); } }, true);
   $('f-connexion').addEventListener('submit', async e => {
     e.preventDefault();
     if (window.EVN && EVN.demander) EVN.demander();
@@ -2939,7 +3443,7 @@ function bilanCalc(ev, rets, a, b, jourDe){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 54;
+  const VERSION_PORTAIL = 55;
   const occupe = () => { const a = document.activeElement; if ((a && a.id === 'rp-d') || document.querySelector('.ecml')) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {

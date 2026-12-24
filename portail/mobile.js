@@ -65,7 +65,7 @@
     addEventListener('popstate', () => {
       if ($('ecran-portail').hidden) { arme = false; return; }
       const ret = document.querySelector('#contenu .fil .btn');
-      if (!$('voile').hidden) $('p-fermer').click();
+      if ($('jf-lec')) $('jf-fermer').click(); else if (!$('voile').hidden) ($('p-retour') || $('p-fermer')).click();
       else if ($('ecran-portail').classList.contains('menu-ouvert')) $('ecran-portail').classList.remove('menu-ouvert');
       else if (corps.classList.contains('m-conv')) versListe();
       else if (ret && /Retour/.test(ret.textContent)) ret.click();
