@@ -54,7 +54,9 @@ window.COURRIEL = (() => {
     document.body.append(fen); corps.append(h('p', { class: 'ecml-n' }, 'Chargement de vos contacts…'));
     let C; try { C = await o.appel('carnet', {}); } catch (e) { corps.replaceChildren(h('p', { class: 'ecml-er' }, '⚠ ' + (e.message || e)), h('button', { type: 'button', class: 'ecml-b', onclick: () => ouvrir(o) }, 'Réessayer')); return; }
     const moi = C.moi, G = [...C.equipe.map(p => ({ ...p, cat: 'equipe' })), ...C.rep].map(p => ({ ...p, email: p.email.toLowerCase(), q: sans([p.nom, p.entreprise, p.email, CAT[p.cat]].join(' ')) }));
-    const B = () => D[moi.cle] || (D[moi.cle] = vierge());
+    const K0 = moi.cle + (o.vers ? '|' + (o.cle || o.vers.email.toLowerCase()) : ''); // un brouillon par prospect ou par document
+    const B = () => D[K0] || (D[K0] = vierge());
+    if (o.vers) { const b = B(); if (!b.a.length) b.a.push({ nom: o.vers.nom || '', email: o.vers.email.toLowerCase() }); if (o.objet && !b.objet) b.objet = o.objet; if (o.texte && !b.texte) b.texte = o.texte; if (o.fichiers) b.fich = [...o.fichiers]; }
     if (o.pour) { const p = G.find(y => y.cle === o.pour); if (p && !B().a.length) B().a.push(p); }
     const signature = [moi.nom, moi.fonction, 'EVIDENCIA Business Academy'].filter(Boolean);
 
@@ -115,7 +117,7 @@ window.COURRIEL = (() => {
             await Promise.all([0, 1, 2].map(async () => { while (k < n) { const m = k++; for (let e = 1; ; e++) try { await o.appel('piece', { ref: b.ref, i, n: m, part: d.slice(m * MORCEAU, (m + 1) * MORCEAU) }); break; } catch (x) { if (e >= 3) { k = n; throw x; } await new Promise(z => setTimeout(z, 700 * e)); }
               go.textContent = 'Pièce ' + (i + 1) + ' sur ' + b.fich.length + ' · ' + Math.round(100 * ++fait / n) + ' %'; } })); pj.push({ i, n, nom: f.name.slice(0, 200), type: (f.type || 'application/octet-stream').slice(0, 120), taille: f.size }); }
           go.textContent = 'Envoi…'; const r = await o.appel('envoyer', { ref: b.ref, a: b.a.map(p => p.email), cc: b.cc.map(p => p.email), copie: b.copie, objet: b.objet.trim(), texte: b.texte.trim(), pj });
-          occupe = false; D[moi.cle] = vierge(); suivre(r.id);
+          occupe = false; D[K0] = vierge(); suivre(r.id);
         } catch (e) { occupe = false; er.textContent = '⚠ Envoi non confirmé : ' + (e.message || e) + '. Votre texte est gardé ; réessayer ne crée pas de doublon.'; go.textContent = 'Réessayer'; go.disabled = cb.disabled = rt.disabled = false; }
       };
       let l = null; try { l = await o.appel('liste', {}); } catch (e) {}
@@ -127,7 +129,7 @@ window.COURRIEL = (() => {
     async function suivre(id) {
       titre.textContent = '✉ Envoi en cours'; const z = h('p', { class: 'ecml-gr', role: 'status' }, '⏳ Votre e-mail part…'); corps.replaceChildren(h('div', { class: 'ecml-w' }, z, h('div', { class: 'ecml-ft' }, h('button', { type: 'button', class: 'ecml-b', onclick: () => liste() }, 'Voir mes e-mails'), h('button', { type: 'button', class: 'ecml-b plein', onclick: fermer }, 'Fermer'))));
       for (let i = 0; i < 25; i++) { await new Promise(r => setTimeout(r, i < 8 ? 1500 : 3000)); let m = null; try { m = (await o.appel('liste', {})).find(y => y.id === id); } catch (e) {}
-        if (m && m.statut === 'envoye') { z.textContent = '✅ E-mail envoyé à ' + m.a.join(', ') + '.'; titre.textContent = '✉ E-mail envoyé'; if (!z.isConnected) o.toast('✅ E-mail « ' + m.objet + ' » envoyé.'); return; }
+        if (m && m.statut === 'envoye') { if (o.vers && o.envoye && m.a.includes(o.vers.email.toLowerCase())) o.envoye(m); z.textContent = '✅ E-mail envoyé à ' + m.a.join(', ') + '.'; titre.textContent = '✉ E-mail envoyé'; if (!z.isConnected) o.toast('✅ E-mail « ' + m.objet + ' » envoyé.'); return; }
         if (m && m.statut === 'erreur') { z.textContent = '⚠ E-mail non envoyé : ' + m.erreur + '. Il est gardé dans « Mes e-mails », où vous pouvez réessayer.'; titre.textContent = '✉ E-mail non envoyé'; if (!z.isConnected) o.toast('⚠ E-mail « ' + m.objet + ' » non envoyé : voir Mes e-mails.'); return; } }
       z.textContent = '⏳ L\'envoi prend plus de temps que prévu. Vérifiez son état dans « Mes e-mails » avant de le renvoyer.';
     }
