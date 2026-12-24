@@ -1,14 +1,14 @@
 // EVIDENCIA · v57 : écrans repris TELS QUELS de l'application de la direction. Fichier produit par construire_v57.mjs : ne pas le modifier ici.
 // Chaque écran s'affiche dans une zone isolée (shadow DOM) avec les styles de l'application : rien ne déborde sur le reste du site, et inversement.
 window.EVIDENCIA_ECRANS = P0 => {
-  const { E, h, ajout, vider, api, toast, aller, empiler, boutonRetour, fermerPanneau, ouvrirPanneau, ficheSession, nouvelleSession, creationsEnAttente, valEtape, envoyerRetour, sessionDe, deux, SC, lateral, JM, renvoyer, peutRenvoyer, boutonMarquer, fichePresence, pdfPresence, pdfEval, LOGO_EXT, logoCle, exclue, valMarq, complements, ficheAttest, envoyerAttest, attEnAttente, attModifiable, rangAttest, cibleAt, attRaison, telecharger, imprimer } = P0;
+  const { E, h, ajout, vider, api, toast, aller, empiler, boutonRetour, fermerPanneau, ouvrirPanneau, ficheSession, nouvelleSession, creationsEnAttente, valEtape, envoyerRetour, sessionDe, deux, SC, lateral, JM, renvoyer, peutRenvoyer, boutonMarquer, fichePresence, pdfPresence, pdfEval, LOGO_EXT, logoCle, exclue, valMarq, complements, ficheAttest, envoyerAttest, attEnAttente, attModifiable, rangAttest, cibleAt, attRaison, telecharger, imprimer, chargerLogi, ficheLogi, nouvelleLogi, peutLogi, alea, carteTache, formTache, photoDe, INITIALES, initiales, nomComplet, marquerLu, ouvrirNotifications, cloche, dansPerim } = P0;
   const hote = document.createElement('div'); hote.className = 'jm2'; const racine = hote.attachShadow({ mode: 'open' });
   const corps = document.createElement('div'); corps.className = 'corps prem'; const zoneMain = document.createElement('main'); zoneMain.id = 'main'; corps.append(zoneMain);
   const feuille = document.createElement('link'); feuille.rel = 'stylesheet'; feuille.href = 'ecrans.css?v=' + P0.version;
   // la feuille est lue une fois : les écrans suivants s'affichent sans clignoter
   let lue = null; const styles = () => lue = lue || fetch(feuille.href).then(r => { if (!r.ok) throw 0; return r.text(); }).then(t => { const s = new CSSStyleSheet(); s.replaceSync(t); racine.adoptedStyleSheets = [s]; if (feuille.isConnected) feuille.remove(); }).catch(() => { if (!feuille.isConnected) racine.prepend(feuille); });
   racine.append(corps);
-  const REF = { logos: Object.fromEntries(Object.entries(LOGO_EXT).map(([k, x]) => [k, 'logos/' + k + '.' + x])), formateurs: [], clients: [] };
+  const REF = { logos: Object.fromEntries(Object.entries(LOGO_EXT).map(([k, x]) => [k, 'logos/' + k + '.' + x])), formateurs: [], clients: [], contacts: [], prestataires: [] };
   const logoKey = c => { const k = logoCle(c); return k && LOGO_EXT[k] ? k : null; };
   const ROLE = { own: false, adm: false }, isDirU = () => ['direction', 'fethi'].includes(E.profil.cle);
   const evCanVal = () => false; // « Conflit réglé » s'enregistre dans l'application de la direction
@@ -22,9 +22,9 @@ window.EVIDENCIA_ECRANS = P0 => {
     ajout(c, h('h2', {}, 'Feuille de présence signée'), h('p', { class: 'chapo' }, [s.data.client, s.data.titre, s.data.formateur].filter(Boolean).join(' · ')), h('div', { class: 'puces' }, boutonMarquer(s, 'fp'), b('Présence en ligne', () => fichePresence(s)), b('PDF', () => pdfPresence(s)), peutRenvoyer(s, 'fp') ? b('↻ Renvoyer la feuille à l\'intervenant', () => renvoyer(s, 'fp')) : null, b('Ouvrir la fiche session', () => ficheSession(s.id))));
     ouvrirPanneau(); }
   // seule écriture de ces écrans : « Rapport final transmis au client », par le même chemin que le reste du site
-  async function save(coll, id, d) { if (coll !== 'sessions') throw new Error('non prévu'); try { await envoyerRetour('etape', id, JSON.stringify({ k: 'rapport', v: d.rapport === 'Oui' ? 'Oui' : '' })); } catch (e) { aller(E.vue, !E.pile.length); throw e; } setTimeout(() => { if (VUES[E.vue]) aller(E.vue, !E.pile.length); }, 0); }
+  async function save(coll, id, d) { if (coll === 'logistique') return lgSaveDoc(id, d); if (coll !== 'sessions') throw new Error('non prévu'); try { await envoyerRetour('etape', id, JSON.stringify({ k: 'rapport', v: d.rapport === 'Oui' ? 'Oui' : '' })); } catch (e) { aller(E.vue, !E.pile.length); throw e; } setTimeout(() => { if (VUES[E.vue]) aller(E.vue, !E.pile.length); }, 0); }
   const poser = z => { z.querySelectorAll('[data-st]').forEach(e => { e.style.cssText = e.dataset.st; e.removeAttribute('data-st'); }); };
-  const VUES = { sessions: 'sessions', planning: 'plan', documents: 'docs', dossiers: 'dossiers', envois: 'envois', attestations: 'attn' };
+  const VUES = { sessions: 'sessions', planning: 'plan', documents: 'docs', dossiers: 'dossiers', envois: 'envois', attestations: 'attn', logistique: 'logist', taches: 'taches' };
   // Attestations : chaque saisie passe par le circuit habituel du site (contrôlée et numérotée par l'application)
   const cibleDe = id => { const r = rangAttest(id); return r && attModifiable(r) ? cibleAt(r) : ''; };
   async function atSetStep(id, k, on, aks) { if (aks) return false; const c = cibleDe(id); if (!c) { toast('Cette ligne est en consultation.'); return false; } const ok = await envoyerAttest(c, { op: 'et', k, v: !!on }, 'Enregistré'); lire(); return ok; }
@@ -34,6 +34,38 @@ window.EVIDENCIA_ECRANS = P0 => {
   const atTete = ['Intitulé de la formation', 'Client', 'Date de début', 'Date de fin', 'N° de référence', "Nombre d'attestations"], atLigne = r => [r.titre, r.client, r.debut, r.fin, r.refs, r.nb || '', ...AT_ET.map(([k]) => r.et[k] === 'oui' ? 'Oui' : r.et[k] === 'part' ? 'Partiel (' + r.etd[k] + '/' + r.ap.length + ')' : 'Non'), r.d.fedex || '', r.d.obs || '', AT_ST[r.st][0], r.an.join(' ; ')];
   const atExportXlsx = () => telecharger('Suivi_attestations_EVIDENCIA_' + atToday(), [[...atTete, ...AT_ET.map(x => x[1]), 'N° de suivi FedEx', 'Observations', 'Statut', 'Anomalie'], ...atExportRows().map(atLigne)]);
   const atExportPdf = () => { const L = atExportRows(); imprimer('Suivi des attestations de formation', null, '', h('p', { class: 'imp-sous' }, L.length + ' formation(s)'), h('table', { class: 'tab-pres' }, h('thead', {}, h('tr', {}, [...atTete.slice(0, 3), 'N° de référence', 'Nb', ...AT_ET.map(x => x[2]), 'FedEx'].map(x => h('th', {}, x)))), h('tbody', {}, L.map(r => h('tr', {}, [r.titre, r.client, r.debut ? fd(r.debut) : '—', r.refs || '—', String(r.nb || '—'), ...AT_ET.map(([k]) => r.et[k] === 'oui' ? '✔' : r.et[k] === 'part' ? r.etd[k] + '/' + r.ap.length : ''), r.d.fedex || ''].map(x => h('td', {}, x))))))); };
+  // Logistique : mêmes fiches et même contrôle que le reste du site ; montants et factures originales restent à la direction
+  const lFacts = () => [];
+  const ficheLg = (id, sid, rub) => { const x = id && (E.logi || []).find(y => y.id === id); if (x) ficheLogi(x); else if (!peutLogi()) toast('Consultation seulement.'); else nouvelleLogi(sid && sessionDe(sid) ? sid : '', rub || 'besoins'); };
+  const openL = id => ficheLg(id), openF = () => {}, lNew = k => ficheLg('', lf.form, k), lgQuick = x => ficheLg(x.doc, x.sid, x.cat), lgTripOpen = (sid, id) => ficheLg(id, sid, 'vol'), lgRestoOpen = (sid, id) => ficheLg(id, sid, 'resto'), lgRestoEff = id => ficheLg(id), lgBes = sid => ficheLg('LB-' + sid, sid, 'besoins'), lgFour = sid => ficheLg('LF-' + sid, sid, 'four'), lgShip = x => ficheLg(x.doc, x.sid, 'exp');
+  const lgSnz = () => {}, lgCfgOpen = () => {}, lgCfgSave = async () => {}, lgPresta = () => aller('repertoire');
+  const lgTripStep = (id, a) => ficheLg(id);
+  // une petite question (n° de suivi) dans la fenêtre du site
+  function lgAsk(titre, lib, val, type, cb) { const c = vider(document.getElementById('p-corps')), i = h('input', { type: type || 'text', maxlength: 60 }), b = h('button', { type: 'button', class: 'btn btn-plein' }, 'Enregistrer'); i.value = val;
+    b.addEventListener('click', async () => { b.disabled = true; try { if (await cb(i.value.trim()) !== false) fermerPanneau(); } catch (e) {} b.disabled = false; }); ajout(c, h('h2', {}, titre), h('div', { class: 'form-fiche' }, h('label', {}, lib, i)), h('div', { class: 'puces' }, b)); ouvrirPanneau(); i.focus(); }
+  const LG_OK = ['statut', 'reconf', 'billetEnv', 'sdeb', 'dateRecep', 'suivi', 'date', 'participants', 'obs', 'items', 'mode', 'sess'], can = v => v == null || v === '' ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+  async function lgSaveDoc(id, d) { if (!peutLogi()) { toast('Consultation seulement.'); return; } const x = (E.logi || []).find(y => y.id === id), b = x ? x.data : {}, m = {}, a = {};
+    for (const k of LG_OK) if (d[k] !== undefined && can(d[k]) !== can(b[k])) { m[k] = d[k]; if (x) a[k] = b[k] == null ? '' : b[k]; } if (!x) m.rub = d.rub; if (!Object.keys(m).length) return;
+    try { await envoyerRetour('logi', id, JSON.stringify(x ? { m, a } : { m })); toast('Enregistré. Toute l\'équipe le voit déjà.'); } catch (e) { toast('Échec : ' + e.message); throw e; } if (VUES[E.vue]) { lire(); render(); } }
+  const exportL = () => { const T = lAll().filter(o => lMatch(o) && (!RUBS[lTab] || o.rub === lTab)); telecharger('EVIDENCIA_logistique_' + (RUBS[lTab] ? lTab : 'tout'), [['Rubrique', 'Date', 'Fin / retour', 'Entreprise', 'Formation', 'Opération', 'Besoin', 'Prestataire / transporteur', 'Statut', 'Référence / suivi', 'Observations'], ...T.map(o => [RUBS[o.rub], o.date, o.fin || o.dateRetour, o.client || o.projet, o.formation ? sessLabel(o.formation) : '', lLabel(o), o.rub === 'exp' ? '' : (o.nec || 'Non renseigné'), o.traiteur || o.hotel || o.compagnie || [o.transp, o.transpNom].filter(Boolean).join(' · '), o.statut, o.ref || o.suivi, o.obs].map(v => v == null ? '' : v))]); };
+  // Mes tâches : le retour (commencée, achevée, bloquée, reçue) passe par le circuit habituel du site
+  const tkGv = x => x && x.parM || 'direction', bmOn = () => false;
+  const tav = (id, s = 24, name) => { const ph = photoDe(id === 'hafida' ? 'direction' : id), n = name || mName(id); return `<span class="tav" style="--c:${tcol(id)};width:${s}px;height:${s}px;font-size:${Math.round(s * .4)}px" title="${esc(n)}">${ph ? `<img src="${ph}" alt="">` : esc(INITIALES[id] || initiales(nomComplet(id)))}</span>`; };
+  const tkNid = x => 'tache:' + x.id, tkNonLues = () => { const non = new Set(cloche(true).filter(n => !n.lu).map(n => n.nid)); return TK.filter(x => x.pour === E.profil.cle && non.has(tkNid(x))); };
+  const tnVu = mid => { if (mid !== E.profil.cle) return '9999'; const L = tkNonLues().map(x => x.cree).sort(); return L.length ? new Date(Date.parse(L[0]) - 1).toISOString() : '9999'; };
+  const tnUnread = mid => mid === E.profil.cle ? cloche(true).filter(n => !n.lu) : [], tnOpen = () => ouvrirNotifications();
+  const tnMarkRead = async () => { try { await marquerLu(tkNonLues().map(tkNid)); lateral(); render(); } catch (e) { toast('Échec : ' + e.message); } };
+  const tkOpen = () => formTache({ pour: isDirU() ? TN.m : '' }), tkConfirm = () => {};
+  const tkRetour = async (type, id, texte) => { await envoyerRetour(type, id, texte || ''); lateral(); lire(); render(); };
+  async function tkStart(id) { try { await tkRetour('tache_cours', id); toast('Tâche en cours'); } catch (e) { toast('Échec : ' + e.message); } }
+  function tkDetail(id) { const t = E.taches.find(y => y.id === id); if (t) { ajout(vider(document.getElementById('p-corps')), h('h2', {}, 'Ma tâche'), carteTache(t)); ouvrirPanneau(); } }
+  function tkAct(id, quoi) { const x = TK.find(y => y.id === id); if (!x || !['fait', 'bloq'].includes(quoi)) return; const fait = quoi === 'fait', s = x.sess ? sessionDe(x.sess) : null, S1 = x.sess ? par(x.sess) : null, dest = mName(tkGv(x));
+    const cases = fait && s && S1 && dansPerim(s) ? (x.tags || []).map(g => TAG2F[g]).filter(y => y && ETAPES_.includes(y[0]) && S1[y[0]] !== 'Oui').map(([k, l]) => [k, l, h('input', { type: 'checkbox', checked: true })]) : [];
+    const c = vider(document.getElementById('p-corps')), ta = h('textarea', { maxlength: 500, rows: 3, placeholder: fait ? 'Ex. : salle réservée, traiteur confirmé' : 'Ex. : pas de réponse du client' }), msg = h('p', { class: 'msg' });
+    const b = h('button', { type: 'button', class: 'btn btn-plein', onclick: async () => { const v = ta.value.trim(); if (v.length < 2) { msg.textContent = 'Écrivez une phrase, même courte.'; return; } b.disabled = true;
+      try { for (const [k, , i] of cases) if (i.checked) await envoyerRetour('etape', x.sess, JSON.stringify({ k, v: 'Oui' })); await tkRetour(fait ? 'tache_fait' : 'tache_bloq', id, v); fermerPanneau(); toast((fait ? 'Tâche achevée : ' : 'Blocage signalé : ') + dest + ' est prévenu(e)'); } catch (e) { msg.textContent = 'Échec : ' + e.message; b.disabled = false; } } }, fait ? 'Marquer achevée' : 'Signaler le blocage');
+    ajout(c, h('h2', {}, fait ? '✅ Tâche achevée' : '⚠ Je suis bloqué(e)'), h('p', { class: 'chapo' }, h('b', {}, x.titre), S1 ? h('span', {}, ' · 🎓 ' + S1.client + ' · ' + S1.titre) : null), h('label', {}, fait ? 'Compte rendu (une ligne suffit)' : 'Qu\'est-ce qui bloque ?', ta), cases.length ? h('div', {}, h('p', {}, 'Cocher aussi dans la fiche de la session :'), cases.map(([, l, i]) => h('label', { class: 'case' }, i, ' ' + l))) : null, msg, h('div', { class: 'puces' }, b, h('button', { type: 'button', class: 'btn', onclick: fermerPanneau }, 'Annuler')));
+    ouvrirPanneau(); ta.focus(); }
   // ==== DÉBUT DU CODE REPRIS DE L'APPLICATION ====
 const STATUTS = ["À programmer","Programmée","En cours","Réalisée","Reportée","Annulée","Clôturée"];
 const AUTO_ST = ['Programmée','En cours','Réalisée'], MAN_ST = ['À programmer','Reportée','Annulée','Clôturée'];
@@ -46,6 +78,7 @@ const today = () => { const d = new Date(); d.setHours(0,0,0,0); return d; };
 const pd = s => { if (!s || typeof s !== 'string') return null; const [y,m,d] = s.split('-').map(Number); if (!y || !m || !d) return null; return new Date(y, m-1, d); };
 const fd = s => { const d = pd(s); return d ? d.toLocaleDateString('fr-FR',{day:'2-digit',month:'short',year:'numeric'}) : '—'; };
 const days = s => { const d = pd(s); return d ? Math.round((d - today())/864e5) : null; };
+const money = n => n ? Math.round(n).toLocaleString('fr-FR') + ' DZD' : '—';
 let S = [], P = [], db = null, view = 'today', filt = {q:'', client:'', statut:'', prio:''}, loaded = false;
 let PF = (() => { try { return localStorage.getItem('ev-pf') || ''; } catch(e){ return ''; } })();
 const setPF = v => { PF = v; try { localStorage.setItem('ev-pf', v); } catch(e){} };
@@ -66,6 +99,11 @@ const rgTard = (s, k) => { const e = rgEch(s, k); return !!e && ymd(today()) > e
 const rgJour = iso => { const d = pd(iso); return d ? d.toLocaleDateString('fr-FR', {day: 'numeric', month: 'short'}) : ''; };
 function rgDocs(s){ if (!s || s.docs === 'N/A') return ''; if (s.docs) return 'coche'; return s.j7env || dsSent(s, 'j7') || (s.fpenv && s.qrenv) ? 'auto' : ''; }
 const rgOuarda = () => !!(ME_M && ME_M.id === 'ouarda');
+const tkLien = x => { const m = /^(Prendre en charge|Logistique) : /.exec(x.titre || ''); return m && x.sess ? (m[1] === 'Logistique' ? 'logist' : 'docs') : ''; };
+const tkSess = x => tkLien(x) ? S.find(y => y.id === x.sess) : null;
+const tkAuto = x => { if (x.fait || x.conf || !['', 'cours'].includes(x.st || '')) return false; const s = tkSess(x); return !!s && isDone(s, tkLien(x)); };
+const tkEch = x => { const s = tkSess(x); if (!s || !s.debut) return x.ech || ''; if (['Annulée','Reportée'].includes(s.statut)) return ''; const e = rgEch(s, 'docs'); return (x.ech || '') > e ? x.ech : e; };
+const tkTard = x => { const e = tkEch(x); return !x.fait && !!e && e < ymd(today()) && !tkAuto(x); };
 const stageList = s => { const st = stage(s); return st === 'na' ? [] : st === 'avant' ? AVANT : [...AVANT, ...APRES]; };
 function missing(s){ return stageList(s).filter(([k]) => s[k] !== 'N/A' && !isDone(s,k)).map(([k,l]) => [k,l]); }
 const OLD_DAYS = 30;
@@ -90,6 +128,7 @@ function prio(s){
 const jLabel = s => { const d = days(s.debut); return d === null || d < 0 ? '' : d === 0 ? "aujourd'hui" : 'J-' + d; };
 const PSHORT = { 'Validé':'OK', 'Clôturé':'OK', 'À vérifier':'Ancien dossier'};
 const pill = s => { const [t,c,,m] = prio(s), j = stage(s) === 'avant' ? jLabel(s) : ''; return `<button type="button" class="pill p-${c} pbtn" data-sv="${prio(s)[2]*100 - m}" data-prio="${esc(s.id)}" title="Voir le détail des actions${j ? ' · début ' + j : ''}">${c === 'g' ? '✔' : '●'} ${esc(PSHORT[t] || t)}${m ? ` · ${m}` : ''}${j ? ` <span class="pj">${j}</span>` : ''}</button>`; };
+let ME = '';
 const strip = o => { const c = {...o}; delete c.id; return c; };
 const isMBA = s => /mba corporate/i.test(s.client||'');
 const SX = () => S.filter(s => !isMBA(s));
@@ -183,7 +222,689 @@ const PF_OF = {};
 const pfOwner = c => PF_OF[c] || '';
 let refTab = 'f';
 let L = [], lTab = 'ma', lf = {q:'', st:'', client:'', form:'', nat:''}, ASSETS = null;
+const RUBS = {resto:'Traiteur et restauration', hotel:'Hôtel et hébergement', exp:'Envois et expéditions', fact:'Factures originales', vol:'Gestion des déplacements'};
+const LST = {
+  resto:['À réserver','En attente de confirmation','Confirmée','Réalisée','Annulée'],
+  hotel:['À réserver','Réservation demandée','En attente de confirmation','Confirmée','Annulée'],
+  exp:['À préparer','Prêt à expédier','Expédié','En transit','Livré','Incident'],
+  fact:['À envoyer','Expédiée','Réceptionnée'],
+  vol:['À déterminer','À réserver','Option identifiée','Réservé','Billet transmis','Organisé','Annulé']
+};
+const LPAY = ['Non renseigné','En attente de facture','Facture reçue – non réglée','Partiellement réglée','Réglée'];
+const NATS = ['Fournitures','Factures originales','Documents administratifs','Attestations de formation','Certificats','Supports de formation','Autres documents ou matériels'];
+const NEC = ['Oui','Non','À confirmer'];
+const OLDCAT = {'Restauration et traiteur':'resto','Hébergement':'hotel','Expéditions et envois physiques':'exp','Transport et déplacements':'vol'};
+const OLDNAT = {'Envoi de factures':'Factures originales',"Envoi d'attestations et de certificats":'Attestations de formation','Envoi de supports pédagogiques':'Supports de formation','Autres documents et matériels':'Autres documents ou matériels','Expédition de fournitures':'Fournitures','Envois FedEx et autres prestataires de livraison':'Autres documents ou matériels'};
+const num = x => (x === null || x === undefined || x === '' || isNaN(+x)) ? null : +x;
 const spanDays = (a,b) => { const x = pd(a), y = pd(b||a); return x && y && y >= x ? Math.round((y-x)/864e5)+1 : null; };
+const nights = (a,b) => { const x = pd(a), y = pd(b); return x && y && y > x ? Math.round((y-x)/864e5) : null; };
+const sessOf = id => id ? S.find(s => s.id===id) : null;
+const sessLabel = id => { const s = sessOf(id); return s ? s.titre : (id||''); };
+const lClients = () => [...new Set([...clients(), ...S.filter(isMBA).map(s => s.client)])].filter(Boolean).sort((a,b) => a.localeCompare(b,'fr'));
+const DEAD = ['Annulée','Annulé'];
+function facNums(txt){ const out = [], re = /FAC\/1\/((?:\d{4}(?:,\s*)?)+)\/(\d{4})/g; let m; while ((m = re.exec(txt||''))) m[1].split(/,\s*/).filter(Boolean).forEach(n => out.push(`FAC/1/${n}/${m[2]}`)); return out; }
+function norm(o){
+  const r = {...o}; r.rub = o.rub || OLDCAT[o.cat] || 'exp';
+  if (!Array.isArray(r.pj)) r.pj = [];
+  if (r.rub==='exp'){
+    if (!Array.isArray(r.natures)) r.natures = OLDNAT[o.souscat] ? [OLDNAT[o.souscat]] : [];
+    if (r.transp === undefined){ const p = o.prestataire||''; r.transp = /fedex/i.test(p) ? 'FedEx' : /^remise/i.test(p) ? 'Remise en main propre' : p ? 'Autre transporteur' : ''; if (r.transpNom === undefined) r.transpNom = /fedex/i.test(p) ? '' : ((p.match(/\(([^)]+)\)/)||[])[1] || (r.transp==='Autre transporteur' ? p : '')); }
+    if (!Array.isArray(r.factures)) r.factures = facNums(o.obs);
+    if (!LST.exp.includes(r.statut)) r.statut = {'Expédiée':'Expédié','Livrée':'Livré','Réalisée':'Livré','À expédier':'Prêt à expédier'}[o.statut] || (/à faire|restant/i.test(o.designation||'') ? 'Prêt à expédier' : 'À préparer');
+    if (r.contenu === undefined) r.contenu = o.designation || '';
+    if (r.quantite === undefined){ const q = [...(o.designation||'').matchAll(/(\d+) (attestations|cartables)/g)]; r.quantite = q.length===1 ? +q[0][1] : null; }
+  }
+  if (r.rub==='vol'){
+    if (r.compagnie === undefined) r.compagnie = o.prestataire || '';
+    if (r.heure === undefined){ const h = (o.obs||'').match(/(\d{2}:\d{2})/); r.heure = h ? h[1] : ''; }
+    if (!LST.vol.includes(r.statut)) r.statut = {'Réalisée':'Billet transmis','Confirmé':'Billet transmis','Confirmée':'Billet transmis','Annulée':'Annulé'}[o.statut] || 'À réserver';
+    if (r.nec === undefined) r.nec = 'Oui';
+  }
+  if (r.rub==='resto'){ if (!LST.resto.includes(r.statut)) r.statut = {'Prestation réalisée':'Réalisée','Réservation confirmée':'Confirmée','Effectif final confirmé':'Confirmée','Demande envoyée':'En attente de confirmation','À confirmer':'En attente de confirmation','Annulée':'Annulée'}[o.statut] || 'À réserver'; if (r.nec === undefined) r.nec = 'Oui'; if (r.traiteur === undefined) r.traiteur = o.prestataire || ''; }
+  if (r.rub==='hotel'){ if (!LST.hotel.includes(r.statut)) r.statut = {'Réalisée':'Confirmée','Annulée':'Annulée'}[o.statut] || 'À réserver'; if (r.hotel === undefined) r.hotel = o.prestataire || ''; }
+  if (r.cout === undefined) r.cout = num(o.ttc) ?? (num(o.ht) !== null ? num(o.ht)*1.19 : null);
+  if (!LPAY.includes(r.paiement)) r.paiement = r.paiement==='Non réglée' ? 'Facture reçue – non réglée' : 'Non renseigné';
+  return r;
+}
+const lAll = () => L.map(norm).filter(o => RUBS[o.rub] && o.rub !== 'fact');
+function autoCost(o){
+  if (o.rub==='resto' && Array.isArray(o.prest)) return lgRestoCost(o); // patch57
+  if (o.rub==='resto'){ const t = num(o.tarif), p = num(o.participants), j = num(o.jours) ?? spanDays(o.date, o.fin); if (t !== null && p && j) return t*p*j; }
+  if (o.rub==='hotel'){ const t = num(o.tarif), n = nights(o.date, o.fin); if (t !== null && n) return t*n; }
+  return null;
+}
+function lcost(o){ if (o.rub==='fact') return null; if (o.nec==='Non' || DEAD.includes(o.statut)) return 0; return autoCost(o) ?? num(o.cout); }
+function lAlert(o){
+  const sd = sessOf(o.formation);
+  if (o.rub==='fact'){ if (o.statut !== 'À envoyer') return null; const end = days(o.sess?.[0]?.fin || o.sess?.[0]?.debut); return end !== null && end < -30 ? ['r','Facture à transmettre, en retard'] : ['o','Facture à transmettre']; }
+  if (o.rub==='exp'){
+    if (o.statut==='Incident') return ['r',"Incident d'expédition"];
+    if (['À préparer','Prêt à expédier'].includes(o.statut)){ const end = days(sd?.fin || sd?.debut); return end !== null && end < -15 ? ['r', o.statut+', en retard'] : ['o', o.statut]; }
+    return null;
+  }
+  if (DEAD.includes(o.statut) || o.nec==='Non') return null;
+  const d = days(o.date || sd?.debut);
+  if (o.nec==='À confirmer') return [d !== null && d <= 7 ? 'r' : 'o', 'Besoin à confirmer'];
+  if (o.nec !== 'Oui') return null;
+  const wait = o.rub==='resto' ? ['À réserver','En attente de confirmation'].includes(o.statut) : o.rub==='hotel' ? ['À réserver','Réservation demandée','En attente de confirmation'].includes(o.statut) : ['À réserver','Option identifiée'].includes(o.statut);
+  if (wait) return [d !== null && d <= 7 ? 'r' : 'o', (d !== null && d < 0 ? 'En retard : ' : '') + o.statut.toLowerCase()];
+  return null;
+}
+function lLabel(o){
+  if (o.rub==='resto') return o.traiteur ? 'Restauration · ' + o.traiteur : (o.designation || 'Restauration');
+  if (o.rub==='hotel') return o.hotel || o.designation || 'Hébergement';
+  if (o.rub==='vol') return [o.compagnie, o.trajet].filter(Boolean).join(' · ') || o.designation || "Billet d'avion";
+  if (o.rub==='fact') return 'Facture ' + o.num;
+  return o.contenu || o.designation || (o.natures||[]).join(', ') || 'Expédition';
+}
+const necPill = v => v==='Oui' ? '<span class="pill p-s">Nécessaire</span>' : v==='Non' ? '<span class="pill p-x">Non nécessaire</span>' : v==='À confirmer' ? '<span class="pill p-o">À confirmer</span>' : '<span class="pill p-u">Non renseigné</span>';
+const stPill = s => !s ? '<span class="pill p-u">Non renseigné</span>' : `<span class="pill p-${['Confirmée','Confirmé','Livré','Réceptionnée','Réservation confirmée','Effectif final confirmé','Prestation réalisée','Réalisée','Billet transmis','Organisé'].includes(s) ? 'g' : ['Expédié','Expédiée','Réservé','En transit','Prêt à expédier'].includes(s) ? 's' : s==='Incident' ? 'r' : DEAD.includes(s) ? 'x' : 'o'}">${esc(s)}</span>`;
+const payPill = s => `<span class="pill p-${s==='Réglée' ? 'g' : s==='Facture reçue – non réglée' ? 'r' : s==='Partiellement réglée' || s==='En attente de facture' ? 'o' : 'u'}">${esc(s||'Non renseigné')}</span>`;
+const yn = v => v==='Oui' ? 'Oui' : v==='Non' ? 'Non' : '<span class="note">Non renseigné</span>';
+const alertPill = o => { const a = lAlert(o); return a ? `<div><span class="pill p-${a[0]}">● ${esc(a[1])}</span></div>` : ''; };
+const costCell = o => { if (o.nec==='Non') return '<span class="note">—</span>'; const v = lcost(o); return v===null ? '<span class="note">à saisir</span>' : money(v) + (autoCost(o) !== null ? '<div class="note">calculé</div>' : ''); };
+const who = o => `<b>${esc(o.client || o.projet || '—')}</b>${o.formation ? `<div class="note">${esc(sessLabel(o.formation))}</div>` : ''}`;
+const dates = (a,b) => fd(a) + (b && b !== a ? ' → ' + fd(b) : '');
+function lMatch(o){
+  if (lf.client && o.client !== lf.client) return false;
+  if (lf.form && o.formation !== lf.form && !(o.sess||[]).some(s => s.id===lf.form)) return false;
+  return true;
+}
+function vLog(){
+  const N = lAll(), F = lFacts();
+  const fs = lf.client ? S.filter(s => s.client===lf.client).sort((a,b) => (b.debut||'').localeCompare(a.debut||'')) : [];
+  const cnt = k => k==='fact' ? F.filter(lMatch).length : N.filter(o => o.rub===k && lMatch(o)).length;
+  const al = k => (k==='fact' ? F : N.filter(o => o.rub===k)).filter(o => lMatch(o) && lAlert(o)).length;
+  const tabs = `<div class="tabs ltabs">${[['ma','Ma logistique'], ['four','Fournitures'], ['dash','Coûts et synthèse'], ...Object.entries(RUBS)].map(([k,t]) => `<button class="btn ${lTab===k ? '' : 'alt'}" data-lt="${k}">${esc(t)}${RUBS[k] ? ` <span class="tn">${cnt(k)}</span>${al(k) ? `<span class="tdot" title="${al(k)} alerte(s)">${al(k)}</span>` : ''}` : ''}</button>`).join('')}</div>`;
+  const scope = `<div class="bar scope"><select id="lf-client" aria-label="Entreprise"><option value="">Toutes les entreprises</option>${lClients().map(c => `<option ${c===lf.client ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+   ${lf.client ? `<select id="lf-form" aria-label="Formation"><option value="">Toutes ses formations</option>${fs.map(s => `<option value="${esc(s.id)}" ${s.id===lf.form ? 'selected' : ''}>${esc(fd(s.debut) + ' · ' + s.titre)}</option>`).join('')}</select>` : ''}
+   ${lf.client || lf.form ? `<button class="btn alt" id="lf-reset">Revenir à la vue globale</button>` : ''}<button class="btn alt" id="b-expl" style="margin-left:auto">⇩ Exporter (CSV)</button></div>`;
+  return `<h1>Gestion logistique</h1><p class="sub">Restauration, hébergement, expéditions, factures originales et billets d'avion · données réelles depuis le 1er janvier 2026${lf.client ? ` · vue <b>${esc(lf.client)}</b>${lf.form ? ' · ' + esc(sessLabel(lf.form)) : ''}` : ' · vue globale'}.</p>${scope}${tabs}${lTab==='ma' ? lgMa() : lTab==='four' ? lgFourTab() : lTab==='vol' ? lgTripTab() + lList(lTab,N,F) : lTab==='resto' ? lgRestoTab() + lList(lTab,N,F) : lTab==='dash' ? lDash(N,F) : lList(lTab,N,F)}`;
+}
+function hbars(rows){
+  if (!rows.length) return `<div class="empty" style="padding:14px">Aucune donnée.</div>`;
+  const max = Math.max(...rows.map(r => r.v), 0);
+  return `<div class="hb">${rows.map(r => `<span class="lb" title="${esc(r.k)}">${esc(r.k)}</span><span class="tr" title="${esc(r.k)} : ${money(r.v)} · ${r.n} opération(s)${r.sans ? `, dont ${r.sans} sans coût saisi` : ''}"><i style="width:${max ? (r.v/max*100).toFixed(1) : 0}%"></i></span><span class="v">${r.v ? money(r.v) : '—'}<span class="note"> · ${r.n}</span></span>`).join('')}</div>`;
+}
+function lDash(N,F){
+  const A = N.filter(lMatch), FA = F.filter(lMatch), R = k => A.filter(o => o.rub===k);
+  const live = o => o.nec !== 'Non' && !DEAD.includes(o.statut);
+  const restoC = R('resto').filter(o => live(o) && (o.nec==='À confirmer' || ['À réserver','En attente de confirmation'].includes(o.statut)));
+  const hotW = R('hotel').filter(o => live(o) && ['À réserver','Réservation demandée','En attente de confirmation'].includes(o.statut));
+  const volR = R('vol').filter(o => live(o) && ['À réserver','Option identifiée'].includes(o.statut));
+  const expT = R('exp').filter(o => ['À préparer','Prêt à expédier'].includes(o.statut));
+  const SS = S.filter(s => (s.debut||'') >= '2026-01-01' && s.statut==='Réalisée' && (!lf.client || s.client===lf.client) && (!lf.form || s.id===lf.form));
+  const attNon = SS.filter(s => s.attest==='Non'), attNR = SS.filter(s => !s.attest);
+  const attExp = expT.filter(o => o.natures.some(n => /Attestations|Certificats/.test(n)));
+  const factT = FA.filter(f => f.statut==='À envoyer');
+  const expC = R('exp').filter(o => ['Expédié','En transit'].includes(o.statut)), expL = R('exp').filter(o => o.statut==='Livré');
+  const tile = (go, n, lbl, cls, sub) => `<button class="kpi ${n ? cls : ''}" data-lgo="${esc(go)}"><b>${n}</b><span>${lbl}</span>${sub ? `<small class="note">${sub}</small>` : ''}</button>`;
+  const alerts = [...A, ...FA].map(o => [o, lAlert(o)]).filter(x => x[1]).sort((a,b) => (a[1][0]==='r' ? 0 : 1) - (b[1][0]==='r' ? 0 : 1) || (a[0].date||'').localeCompare(b[0].date||''));
+  const soon = A.filter(o => live(o) && !['Expédié','En transit','Livré','Incident'].includes(o.statut)).map(o => [o, o.date || sessOf(o.formation)?.debut]).filter(x => x[1] && days(x[1]) >= 0 && days(x[1]) <= 45).sort((a,b) => a[1].localeCompare(b[1]));
+  const arow = (o, right) => `<button class="arow" ${o.rub==='fact' ? `data-openf="${esc(o.num)}"` : `data-openl="${esc(o.id)}"`}>${right}<b>${esc(lLabel(o))}</b><span class="note">${esc(RUBS[o.rub])} · ${esc(o.client || o.projet || 'sans entreprise')}${o.formation && o.rub !== 'fact' ? ' · ' + esc(sessLabel(o.formation)) : ''}</span></button>`;
+  const C = A.filter(live), sans = C.filter(o => lcost(o)===null).length, tot = C.reduce((a,o) => a + (lcost(o)||0), 0);
+  const sumBy = (rows, kf) => { const m = new Map(); for (const o of rows){ const v = lcost(o), k = kf(o) || 'Non rattaché'; const e = m.get(k) || {k, v:0, n:0, sans:0}; e.n++; if (v===null) e.sans++; else e.v += v; m.set(k, e); } return [...m.values()].sort((a,b) => b.v - a.v || b.n - a.n); };
+  return `<div class="kpis kpis7">
+   ${tile('resto|À réserver+En attente de confirmation', restoC.length, 'prestations de restauration à confirmer', 'o')}
+   ${tile('hotel|À réserver+Réservation demandée+En attente de confirmation', hotW.length, "réservations d'hôtel en attente", 'o')}
+   ${tile('vol|À réserver+Option identifiée', volR.length, "billets d'avion à réserver", 'o')}
+   ${tile('exp|À préparer+Prêt à expédier', expT.length, 'fournitures et documents à expédier', 'o')}
+   ${tile('att', attNon.length + attExp.length, 'attestations à envoyer', 'o', attNR.length ? `${attNR.length} session(s) réalisée(s) sans information` : '')}
+   ${tile('fact|À envoyer', factT.length, 'factures originales à transmettre', 'r')}
+   ${tile('exp|Expédié+En transit', expC.length, 'expéditions en cours', 's', `${expL.length} réceptionnée(s)`)}</div>
+  <div class="lgrid">
+   <div class="box"><h3>Alertes</h3><p class="note">Opérations en attente ou en retard, les plus urgentes d'abord.</p>${alerts.length ? `<div class="alist">${alerts.slice(0,10).map(([o,a]) => arow(o, `<span class="pill p-${a[0]}">● ${esc(a[1])}</span>`)).join('')}</div>${alerts.length > 10 ? `<p class="note" style="margin:8px 0 0">+ ${alerts.length - 10} autre(s) dans les onglets.</p>` : ''}` : '<p class="note">Aucune alerte.</p>'}</div>
+   <div class="box"><h3>Prochaines échéances</h3><p class="note">Opérations prévues dans les 45 prochains jours.</p>${soon.length ? `<div class="alist">${soon.slice(0,10).map(([o,d]) => arow(o, `<span class="pill p-s">${fd(d)}</span>`)).join('')}</div>` : '<p class="note">Aucune échéance logistique dans les 45 prochains jours.</p>'}</div>
+  </div>
+  <div class="lgrid">
+   <div class="box"><h3>Attestations à envoyer</h3><p class="note">Sessions réalisées marquées « attestations envoyées : Non », et envois d'attestations pas encore partis.</p>${attNon.length + attExp.length ? `<div class="alist">${attExp.map(o => arow(o, stPill(o.statut))).join('')}${attNon.map(s => `<div class="arow"><span class="pill p-o">Non envoyées</span><b>${esc(s.client)}</b><span class="note">${esc(s.titre)} · ${fd(s.debut)}</span><span style="margin-left:auto;display:flex;gap:6px"><button class="btn alt sm" data-open="${esc(s.id)}">Fiche</button><button class="btn sky sm" data-prep="${esc(s.id)}">Préparer l'envoi</button></span></div>`).join('')}</div>` : '<p class="note">Rien à signaler.</p>'}</div>
+   <div class="box"><h3>Factures originales à transmettre</h3><p class="note">Suivi relié aux expéditions : un envoi FedEx coché « factures originales » met la facture à jour automatiquement.</p>${factT.length ? `<div class="alist">${factT.slice(0,10).map(f => arow(f, stPill(f.statut))).join('')}</div>` : '<p class="note">Aucune facture originale en attente.</p>'}</div>
+  </div>
+  <div class="box" style="margin-bottom:14px"><h3>Dépenses logistiques : ${money(tot)}</h3><p class="note">${C.length} opération(s) utile(s)${sans ? `, dont <b>${sans}</b> sans coût saisi (non comptées tant que le montant n'est pas renseigné)` : ''}. Les prestations « non nécessaires » ou annulées valent 0 ; les montants des factures clients ne sont pas des dépenses et ne sont jamais additionnés ici.</p></div>
+  <div class="lgrid">
+   <div class="box"><h3>Par rubrique</h3>${hbars(['resto','hotel','exp','vol'].map(k => sumBy(C.filter(o => o.rub===k), () => RUBS[k])[0] || {k:RUBS[k], v:0, n:0, sans:0}))}</div>
+   <div class="box"><h3>Par entreprise</h3>${hbars(sumBy(C, o => o.client || o.projet).slice(0,12))}</div>
+   <div class="box"><h3>Par formation</h3>${hbars(sumBy(C.filter(o => o.formation), o => sessLabel(o.formation)).slice(0,12))}</div>
+  </div>`;
+}
+const LCOLS = {
+  resto: [['Dates', o => dates(o.date, o.fin), 'd'], ['Formation', who], ['Traiteur', o => esc(o.traiteur || '—'), 'hide-s'],
+    ['Prestations', o => necPill(o.nec) + (o.nec==='Oui' || o.nec==='À confirmer' ? `<div class="note">${esc(lgRestoTxt(o))}</div>` : '')],
+    ['Personnes', o => o.nec==='Non' ? '—' : Array.isArray(o.prest) ? esc(lgRestoTot(o)) : `${esc(o.participants || '?')} × ${num(o.jours) ?? spanDays(o.date, o.fin) ?? '?'}`, 'hide-s'], ['Prise en charge', o => esc(o.prise || '—'), 'hide-s'],
+    ['Coût', costCell, 'd'], ['Confirmation', o => stPill(o.statut) + alertPill(o)], ['Paiement', o => payPill(o.paiement), 'hide-s']],
+  hotel: [['Séjour', o => dates(o.date, o.fin), 'd'], ['Intervenant', o => `<b>${esc(o.interv || '—')}</b><div class="note">${esc([o.client, o.formation && sessLabel(o.formation)].filter(Boolean).join(' · '))}</div>`],
+    ['Hôtel', o => `${esc(o.hotel || '—')}<div class="note">${esc(o.ville || '')}</div>`, 'hide-s'], ['Nuitées', o => nights(o.date, o.fin) ?? '—', 'hide-s'],
+    ['Coût', costCell, 'd'], ['Réservation', o => stPill(o.statut) + (o.nec !== 'Oui' ? `<div>${necPill(o.nec)}</div>` : '') + alertPill(o)], ['Paiement', o => payPill(o.paiement), 'hide-s']],
+  exp: [["Date d'envoi", o => fd(o.date), 'd'], ['Envoi', o => `<b>${esc(lLabel(o))}</b><div class="note">${esc([o.client || o.projet, o.formation && sessLabel(o.formation)].filter(Boolean).join(' · '))}</div>`],
+    ['Nature', o => esc((o.natures||[]).join(', ') || '—') + (o.quantite ? `<div class="note">Quantité : ${esc(o.quantite)}</div>` : ''), 'hide-s'],
+    ['Transport', o => `${esc([o.transp, o.transpNom].filter(Boolean).join(' · ') || '—')}${o.suivi ? `<div class="note">Suivi ${esc(o.suivi)}</div>` : ''}`, 'hide-s'],
+    ['Coût', costCell, 'd'], ['Réception', o => fd(o.dateRecep), 'd hide-s'], ['Statut', o => stPill(o.statut) + alertPill(o)]],
+  fact: [['N° facture', o => `<b>${esc(o.num)}</b><div class="note">${o.dateFact ? 'Émise le ' + fd(o.dateFact) : 'Date non renseignée'}</div>`, 'd'],
+    ['Client', o => `<b>${esc(o.client || '—')}</b><div class="note">${esc(o.sess.length > 1 ? o.sess.length + ' sessions · ' + o.sess[0].titre : (o.sess[0]?.titre || sessLabel(o.formation)))}</div>`],
+    ['Montant', o => o.montant ? money(o.montant) + (o.montantDoc === null ? '<div class="note">HT, repris des sessions</div>' : '') : '<span class="note">Non renseigné</span>', 'd hide-s'],
+    ['Électronique', o => yn(o.elec), 'hide-s'], ['Envoi physique', o => necPill(o.phys) + (o.x ? `<div class="note">${esc([o.transp, o.transpNom].filter(Boolean).join(' · '))}${o.dateEnvoi ? ' · ' + fd(o.dateEnvoi) : ''}</div>` : ''), 'hide-s'],
+    ['Réception', o => fd(o.dateRecep), 'd hide-s'], ['Statut', o => (o.statut ? stPill(o.statut) : o.phys==='Non' ? '<span class="pill p-x">Pas d\'envoi physique</span>' : stPill('')) + alertPill(o)]],
+  vol: [['Vol aller', o => fd(o.date) + (o.heure ? `<div class="note">${esc(o.heure)}</div>` : ''), 'd'], ['Voyageur', o => `<b>${esc(o.interv || 'Voyageur non renseigné')}</b><div class="note">${esc([o.client, o.formation && sessLabel(o.formation)].filter(Boolean).join(' · '))}</div>`],
+    ['Vol', o => `${esc([o.compagnie, o.numVol].filter(Boolean).join(' · ') || '—')}<div class="note">${esc(o.trajet || 'Trajet non renseigné')}</div>`, 'hide-s'], ['Retour', o => fd(o.dateRetour) + (o.heureRetour ? `<div class="note">${esc(o.heureRetour)}</div>` : ''), 'd hide-s'],
+    ['Coût', costCell, 'd'], ['Statut', o => stPill(o.statut) + (o.nec !== 'Oui' ? `<div>${necPill(o.nec)}</div>` : '') + alertPill(o)], ['Paiement', o => payPill(o.paiement), 'hide-s']]
+};
+function lList(k,N,F){
+  const q = lf.q.toLowerCase();
+  const all = k==='fact' ? F.filter(lMatch) : N.filter(o => o.rub===k && lMatch(o));
+  let rows = all;
+  if (lf.st) rows = rows.filter(o => lf.st.split('+').includes(o.statut||''));
+  if (k==='exp' && lf.nat) rows = rows.filter(o => o.natures.includes(lf.nat));
+  if (q) rows = rows.filter(o => [o.client, o.projet, o.formation && sessLabel(o.formation), lLabel(o), o.traiteur, o.hotel, o.ville, o.interv, o.compagnie, o.trajet, o.numVol, o.ref, o.suivi, o.num, o.destNom, o.adresse, o.obs, o.designation, (o.natures||[]).join(' ')].join(' ').toLowerCase().includes(q));
+  rows = rows.slice().sort((a,b) => k==='fact' ? b.num.localeCompare(a.num) : (b.date||'').localeCompare(a.date||''));
+  const chips = LST[k].map(s => { const n = all.filter(o => o.statut===s).length; return `<button class="chipf ${lf.st===s ? 'on' : ''}" data-lst="${esc(s)}">${esc(s)} <b>${n}</b></button>`; }).join('');
+  const tot = rows.reduce((a,o) => a + (lcost(o)||0), 0);
+  const cols = LCOLS[k];
+  const add = {resto:'+ Nouvelle prestation', hotel:'+ Nouvelle réservation', exp:'+ Nouvelle expédition', fact:'+ Ajouter une facture', vol:'+ Nouveau déplacement'}[k];
+  return `<div class="chipsf">${chips}</div>
+  <div class="bar"><input id="lq" type="search" placeholder="Rechercher dans ${esc(RUBS[k].toLowerCase())}" value="${esc(lf.q)}">
+  ${k==='exp' ? `<select id="lf-nat"><option value="">Toutes les natures d'envoi</option>${NATS.map(n => `<option ${n===lf.nat ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}
+  <button class="btn sky" data-new="${k}">${add}</button></div>
+  <p class="note" style="margin:-4px 0 10px">${rows.length} ligne(s)${k !== 'fact' ? ` · ${money(tot)}` : ''}${k==='fact' ? ' · liste construite à partir des numéros de facture des sessions, complétée par les envois liés' : ''}</p>
+  <div class="tbl"><table><thead><tr>${cols.map(c => `<th class="${(c[2]||'').split(' ').filter(x => x !== 'd').join(' ')}">${esc(c[0])}</th>`).join('')}</tr></thead><tbody>
+  ${rows.map(o => `<tr ${k==='fact' ? `data-openf="${esc(o.num)}"` : `data-openl="${esc(o.id)}"`}>${cols.map(c => `<td class="${c[2]||''}">${c[1](o)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${cols.length}" class="empty">Aucune ligne. Utilisez « ${add.slice(2)} » pour en créer une.</td></tr>`}</tbody></table></div>`;
+}
+function bindL(m){
+  m.querySelectorAll('[data-openl]').forEach(e => e.addEventListener('click', ev => { ev.stopPropagation(); openL(e.dataset.openl); }));
+  m.querySelectorAll('[data-openf]').forEach(e => e.addEventListener('click', ev => { ev.stopPropagation(); openF(e.dataset.openf); }));
+  m.querySelectorAll('[data-prep]').forEach(e => e.addEventListener('click', ev => { ev.stopPropagation(); const s = sessOf(e.dataset.prep); lNew('exp', {client: s?.client || '', formation: s?.id || '', natures:['Attestations de formation']}); }));
+  m.querySelectorAll('[data-lt]').forEach(e => e.addEventListener('click', () => { lTab = e.dataset.lt; lf.st = ''; lf.nat = ''; lf.q = ''; render(); }));
+  m.querySelectorAll('[data-lgo]').forEach(e => e.addEventListener('click', () => { const g = e.dataset.lgo; lf.q = ''; if (g==='att'){ lTab = 'exp'; lf.st = ''; lf.nat = 'Attestations de formation'; } else { const [t, s] = g.split('|'); lTab = t; lf.st = s || ''; lf.nat = ''; } render(); }));
+  m.querySelectorAll('[data-lst]').forEach(e => e.addEventListener('click', () => { lf.st = lf.st===e.dataset.lst ? '' : e.dataset.lst; render(); }));
+  m.querySelectorAll('[data-new]').forEach(e => e.addEventListener('click', () => lNew(e.dataset.new)));
+  const q = m.querySelector('#lq'); if (q) q.addEventListener('input', () => { lf.q = q.value; const pos = q.selectionStart; render(); const n = racine.getElementById('lq'); n.focus(); n.setSelectionRange(pos, pos); });
+  const c = m.querySelector('#lf-client'); if (c) c.addEventListener('change', () => { lf.client = c.value; lf.form = ''; render(); });
+  const fo = m.querySelector('#lf-form'); if (fo) fo.addEventListener('change', () => { lf.form = fo.value; render(); });
+  const na = m.querySelector('#lf-nat'); if (na) na.addEventListener('change', () => { lf.nat = na.value; render(); });
+  const rs = m.querySelector('#lf-reset'); if (rs) rs.onclick = () => { lf.client = ''; lf.form = ''; render(); };
+  const bx = m.querySelector('#b-expl'); if (bx) bx.onclick = exportL;
+  lgBind(m); // patch55
+}
+const LG_DEF = {vol: 15, hotel: 10, resto: 7, fourPrep: 7, fourExp: 5, recep: 2, reconf: 2, effectif: 1, billet: 3, fact: 3};
+const LG_NEED = [['hotel', '🏨', 'Hôtel'], ['vol', '🧳', 'Déplacement'], ['four', '📦', 'Fournitures'], ['autre', '📝', 'Autre']];
+const LG_ICO = {hotel: '🏨', vol: '✈️', resto: '🍽', four: '📦', exp: '🚚', fact: '🧾', autre: '📝', besoins: '❔', annul: '🚫'};
+const LG_ACT = [['hotel', '🏨 Hôtels'], ['vol', '🧳 Déplacements'], ['resto', '🍽 Traiteurs'], ['four', '📦 Fournitures'], ['exp', '🚚 FedEx']];
+const LG_FOUR = ['Blocs-notes', 'Stylos', 'Chemises', 'Supports imprimés', 'Feuilles de présence', "Fiches d'évaluation", 'Badges', 'Marqueurs', 'Autres'];
+const LG_MODES = ['Sur place', 'Remise en main propre', 'Expédition'];
+const LG_OKH = ['Confirmée'], LG_OKV = ['Réservé', 'Billet transmis', 'Organisé'], LG_OKR = ['Confirmée', 'Réalisée'];
+const LG_VILLES = ['Alger', 'Oran', 'Constantine', 'Annaba', 'Sétif', 'Béjaïa', 'Akbou', 'Tlemcen', 'Blida', 'Tizi Ouzou', 'Batna', 'Biskra', 'Ouargla', 'Hassi Messaoud', 'Ghardaïa', 'Skikda', 'Mostaganem', 'Chlef', 'Bordj Bou Arreridj', 'Jijel', 'Médéa', 'Boumerdès', 'Tipaza', 'Béchar', 'Adrar', 'Arzew', 'Sidi Bel Abbès', 'Tiaret', 'Djelfa', 'El Oued', 'Laghouat', 'Paris', 'Tunis', 'Dubaï'];
+const LG_LOIN = ['Oran', 'Constantine', 'Annaba', 'Tlemcen', 'Ouargla', 'Hassi Messaoud', 'Ghardaïa', 'Béchar', 'Adrar', 'Batna', 'Biskra', 'Skikda', 'Mostaganem', 'Arzew', 'Sidi Bel Abbès', 'Tiaret', 'El Oued', 'Laghouat', 'Jijel', 'Paris', 'Tunis', 'Dubaï'];
+const LG_ALGER = /bab ?ezzouar|cheraga|hydra|kouba|dely ?brahim|bir ?mourad|rouiba|ouled ?fayet|el ?biar|ben ?aknoun|evidencia|draria|said ?hamdine|hussein ?dey|bab ?el ?oued|mohammadia|baba ?hassen/;
+let lgAct = '', lgMore = '', lgCal = 'mois', lgCalOff = 0, lgGrpF = '';
+const lgT = () => ymd(today());
+const lgOff = d => d.getDay() === 5 || d.getDay() === 6;
+function lgBack(ds, n){ const d = pd(ds); if (!d) return ''; let k = +n || 0; while (k > 0){ d.setDate(d.getDate() - 1); if (!lgOff(d)) k--; } while (lgOff(d)) d.setDate(d.getDate() - 1); return ymd(d); }
+function lgFwd(ds, n){ const d = pd(ds); if (!d) return ''; let k = +n || 0; while (k > 0){ d.setDate(d.getDate() + 1); if (!lgOff(d)) k--; } while (lgOff(d)) d.setDate(d.getDate() + 1); return ymd(d); }
+function lgJo(ds){ const d = pd(ds), t = today(); if (!d) return null; if (d <= t) return Math.round((d - t) / 864e5); let n = 0; const x = new Date(t); while (x < d){ x.setDate(x.getDate() + 1); if (!lgOff(x)) n++; } return n; }
+const lgAddD = (ds, n) => { const d = pd(ds); if (!d) return ''; d.setDate(d.getDate() + n); return ymd(d); };
+const lgDc = ds => { const d = pd(ds); return d ? d.toLocaleDateString('fr-FR', {weekday: 'short', day: 'numeric', month: 'short'}) : '—'; };
+const lgW = t => ' ' + nrm(t).replace(/[^a-z0-9]+/g, ' ') + ' ';
+function lgCity(txt){ const t = lgW(txt); for (const v of LG_VILLES){ if (t.includes(lgW(v))) return v; } return LG_ALGER.test(t) ? 'Alger' : ''; }
+function lgCities(txt){ const t = lgW(txt); return LG_VILLES.filter(v => t.includes(lgW(v))); }
+function lgClientCity(c){ const n = nrm(c); if (!n) return ''; const m = {}; for (const r of REF.contacts || []){ const k = nrm(r[0]); if (k && (k === n || k.includes(n) || n.includes(k))){ const v = lgCity(r[5]); if (v) m[v] = (m[v] || 0) + 1; } } return Object.entries(m).sort((a, b) => b[1] - a[1])[0]?.[0] || ''; }
+const lgFormRow = s => s && s.formateur ? (REF.formateurs || []).find(f => sameTrainer(f[1], s.formateur)) || null : null;
+const lgPhone = t => { let d = String(t || '').replace(/[^\d+]/g, ''); if (d.startsWith('00')) d = '+' + d.slice(2); if (/^0\d{8,9}$/.test(d)) d = '+213' + d.slice(1); return d; };
+const lgDoc = id => L.find(x => x.id === id) || null;
+function lgCfg(){ const d = lgDoc('LG-CFG') || {}, o = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {}; return {delais: {...LG_DEF, ...o(d.delais)}, papier: Array.isArray(d.papier) ? d.papier : [], rappels: o(d.rappels), ech: o(d.ech), faits: o(d.faits)}; }
+function lgByF(){ const by = {}; for (const o of L.map(norm)) if (o.formation && RUBS[o.rub]) (by[o.formation] ||= []).push(o); return by; }
+function lgCtx(s){
+  const b = lgDoc('LB-' + s.id) || {}, fr = lgFormRow(s);
+  const ville = b.ville || lgCity(s.lieu) || lgClientCity(s.client), fvs = fr ? lgCities(fr[4]) : [], home = fvs.length ? fvs : ['Alger'];
+  return {ville, home, away: !!ville && !home.includes(ville), atEvid: /evidencia/i.test(s.lieu || ''), fr};
+}
+function lgProp(s){
+  const c = lgCtx(s), loin = c.away && (LG_LOIN.includes(c.ville) || c.home.some(v => LG_LOIN.includes(v)));
+  const why = [];
+  if (!c.ville) why.push('ville de la formation non trouvée : hôtel à préciser');
+  else if (c.away) why.push(`intervenant basé à ${c.home.join(' / ')}${c.fr ? '' : ' (par défaut)'}, formation à ${c.ville}`);
+  else why.push(`intervenant et formation à ${c.ville}`);
+  return {hotel: !c.ville ? 'À confirmer' : c.away ? 'Oui' : 'Non', vol: !c.ville ? 'À confirmer' : c.away ? 'Oui' : 'Non', resto: 'Non', four: 'Oui', autre: 'Non', autreTxt: '',
+    mode: c.atEvid ? 'Sur place' : (c.ville && c.ville !== 'Alger' ? 'Expédition' : 'Remise en main propre'), why: why.join(' · '), ville: c.ville};
+}
+function lgNeed(s){
+  const p = lgProp(s), b = lgDoc('LB-' + s.id), f = lgDoc('LF-' + s.id), r = {...p, prop: !b};
+  if (b) for (const k of ['hotel', 'vol', 'resto', 'four', 'autre']) if (NEC.includes(b[k])) r[k] = b[k];
+  if (b && b.autreTxt) r.autreTxt = b.autreTxt;
+  r.mode = (f && LG_MODES.includes(f.mode)) ? f.mode : (b && LG_MODES.includes(b.mode)) ? b.mode : p.mode;
+  return r;
+}
+function lgFourDoc(s){
+  const f = lgDoc('LF-' + s.id), nb = +s.nbapp || 0, j = spanDays(s.debut, s.fin) || 1;
+  const def = {'Blocs-notes': nb, Stylos: nb, Chemises: nb, 'Supports imprimés': nb, 'Feuilles de présence': j, "Fiches d'évaluation": nb, Badges: nb, Marqueurs: 4, Autres: 0};
+  const items = (f && Array.isArray(f.items) && f.items.length) ? f.items.map(i => ({n: String(i.n || ''), q: num(i.q) ?? 0, qp: num(i.qp) ?? 0, qe: num(i.qe) ?? 0})) : LG_FOUR.map(n => ({n, q: def[n] || 0, qp: 0, qe: 0}));
+  return {items, nbOk: !!nb || !!f, saved: !!f};
+}
+const lgFourPrep = s => { const F = lgFourDoc(s), it = F.items.filter(i => i.q > 0); return F.nbOk && it.length > 0 && it.every(i => i.qp >= i.q); };
+const lgSessOn = s => !['Annulée', 'Reportée', 'Clôturée'].includes(etat(s));
+const lgWin = () => { const T = lgT(); return S.filter(s => s.debut && (s.fin || s.debut) >= T && s.debut <= lgAddD(T, 60) && lgSessOn(s)).sort((a, b) => a.debut.localeCompare(b.debut)); };
+function lgItems(){
+  const T = lgT(), cfg = lgCfg(), D = cfg.delais, out = [], by = lgByF();
+  const add = x => { x.ech0 = x.ech; if (cfg.ech[x.k]) x.ech = cfg.ech[x.k]; if (cfg.rappels[x.k] && cfg.rappels[x.k] > T) x.snz = cfg.rappels[x.k]; out.push(x); };
+  const add0 = add;
+  for (const s of lgWin()){
+    if (s.logist === 'Oui') continue; // logistique déjà validée dans la fiche : rien à faire
+    const nd = lgNeed(s), docs = by[s.id] || [], jo = lgJo(s.debut), near = jo !== null && jo <= 2;
+    const live = r => docs.filter(o => o.rub === r && !DEAD.includes(o.statut) && o.nec !== 'Non');
+    const base = {sid: s.id, client: s.client, sub: `${s.client} · ${s.titre}`, deb: s.debut, ville: nd.ville};
+    // Formation déjà commencée : plus de carte « à réserver / préparer » (trop tard, et souvent réglé hors application) ; les suivis restent.
+    const add = x => (s.debut <= T && /^(h|v|vm|r|fp|fe|a|n):/.test(x.k)) ? null : add0(x);
+    const dch = o => o.sdeb && o.sdeb !== s.debut;
+    const crit = x => { if (near && !x.risk){ x.risk = 1; x.why = 'la formation commence ' + (jo <= 0 ? "aujourd'hui" : jo === 1 ? 'demain' : 'dans 2 jours ouvrés'); } return x; };
+    if (nd.hotel === 'Oui'){
+      const H = live('hotel'), todo = H.find(o => o.statut === 'À réserver');
+      if (!H.length || todo) add(crit({...base, k: 'h:' + s.id, cat: 'hotel', t: "Réserver l'hôtel" + (s.formateur ? ' · ' + s.formateur : '') + (nd.ville ? ' · ' + nd.ville : ''), ech: lgBack(s.debut, D.hotel), col: 'todo', doc: todo?.id || '', acts: ['res']}));
+      for (const o of H){
+        if (dch(o) && o.statut !== 'À réserver') add({...base, k: 'hd:' + o.id, cat: 'hotel', t: `Dates modifiées : revoir l'hôtel ${o.hotel || ''}`, why: `formation déplacée du ${fd(o.sdeb)} au ${fd(s.debut)}`, ech: T, col: 'todo', risk: 1, doc: o.id, presta: o.hotel, acts: ['revu', 'contact']});
+        else if (['Réservation demandée', 'En attente de confirmation'].includes(o.statut)) add(crit({...base, k: 'hw:' + o.id, cat: 'hotel', t: `Confirmation de l'hôtel attendue · ${o.hotel || 'hôtel'}`, ech: lgBack(s.debut, 3), col: 'att', doc: o.id, presta: o.hotel, acts: ['conf', 'contact']}));
+        else if (o.statut === 'Confirmée' && !o.reconf && jo !== null && jo >= 0) add({...base, k: 'hr:' + o.id, cat: 'hotel', t: `Reconfirmer l'hôtel ${o.hotel || ''}`, ech: lgBack(o.date || s.debut, D.reconf), col: 'todo', doc: o.id, presta: o.hotel, acts: ['reconf', 'contact']});
+      }
+    }
+    if (nd.vol === 'Oui'){ // patch56 : déplacements aller / retour
+      const V = live('vol'), who = s.formateur ? ' · ' + s.formateur : '';
+      if (!V.length){ const t = lgTripProp(s, nd), need = LG_LEGS.filter(L => t['mode' + L] === 'avion'), tbd = LG_LEGS.filter(L => t['mode' + L] === 'tbd');
+        if (need.length) add(crit({...base, k: 'v:' + s.id, cat: 'vol', t: "Réserver le billet d'avion " + lgLegTxt(need) + who, ech: lgBack(s.debut, D.vol), col: 'todo', doc: '', acts: ['res']}));
+        if (tbd.length) add({...base, k: 'vm:' + s.id, cat: 'vol', t: 'Préciser le déplacement ' + lgLegTxt(tbd) + who, why: nd.why, ech: lgBack(s.debut, D.vol), col: 'todo', doc: '', acts: ['trip']});
+      }
+      for (const o of V){
+        const t = lgTrip(o), iv = (o.interv || s.formateur) ? ' · ' + (o.interv || s.formateur) : '', of = a => LG_LEGS.filter(L => lgLegAct(t, L) === a);
+        const res = of('res'), opt = of('opt'), tx = of('tx'), tbd = of('tbd'), booked = LG_LEGS.some(L => t['mode' + L] === 'avion' && ['Réservé', 'Billet transmis'].includes(t[L + '_st']));
+        if (dch(o) && booked){ add({...base, k: 'vd:' + o.id, cat: 'vol', t: 'Dates modifiées : revoir le billet ' + (o.compagnie || ''), why: `formation déplacée du ${fd(o.sdeb)} au ${fd(s.debut)}`, ech: T, col: 'todo', risk: 1, doc: o.id, presta: o.compagnie, acts: ['revu', 'trip']}); continue; }
+        if (res.length) add(crit({...base, k: 'v:' + o.id, cat: 'vol', t: lgResTxt(t, res) + iv, ech: lgBack(s.debut, D.vol), col: 'todo', doc: o.id, acts: ['res']}));
+        if (tbd.length) add({...base, k: 'vm:' + o.id, cat: 'vol', t: 'Préciser le déplacement ' + lgLegTxt(tbd) + iv, ech: lgBack(s.debut, D.vol), col: 'todo', doc: o.id, acts: ['trip']});
+        if (opt.length) add(crit({...base, k: 'vw:' + o.id, cat: 'vol', t: `Option à confirmer (${lgLegTxt(opt)}) · ${o.compagnie || 'vol'}`, ech: lgBack(s.debut, Math.max(3, D.vol - 5)), col: 'att', doc: o.id, presta: o.compagnie, acts: ['conf', 'trip']}));
+        if (tx.length) add({...base, k: 'vt:' + o.id, cat: 'vol', t: `Transmettre le billet ${lgLegTxt(tx)} à l'intervenant` + iv, ech: lgBack(s.debut, D.billet), col: 'todo', doc: o.id, acts: ['billet']});
+      }
+    }
+    { // patch57 : restauration seulement si des prestations sont cochées ; une carte par réservation (jamais par repas)
+      for (const o of live('resto').filter(o => lgRestoN(o) > 0)){
+        const lib = `${o.traiteur || 'traiteur à choisir'} · ${lgRestoTxt(o)}`;
+        if (dch(o) && o.statut !== 'À réserver') add({...base, k: 'rd:' + o.id, cat: 'resto', t: `Dates modifiées : prévenir ${o.traiteur || 'le traiteur'}`, why: `formation déplacée du ${fd(o.sdeb)} au ${fd(s.debut)}`, ech: T, col: 'todo', risk: 1, doc: o.id, presta: o.traiteur, acts: ['revu', 'res', 'contact']});
+        else if (o.statut === 'À réserver') add(crit({...base, k: 'r:' + o.id, cat: 'resto', t: 'Réserver la restauration · ' + lib, ech: lgBack(s.debut, D.resto), col: 'todo', doc: o.id, presta: o.traiteur, acts: ['res', 'contact']}));
+        else if (o.statut === 'En attente de confirmation') add(crit({...base, k: 'rw:' + o.id, cat: 'resto', t: `Confirmation du traiteur attendue · ${o.traiteur || 'traiteur'}`, ech: lgBack(s.debut, 3), col: 'att', doc: o.id, presta: o.traiteur, acts: ['conf', 'contact']}));
+        else if (o.statut === 'Confirmée' && !o.effOk && jo !== null && jo >= 0) add({...base, k: 're:' + o.id, cat: 'resto', t: `Confirmer l'effectif final · ${o.traiteur || 'traiteur'} · ${lgRestoTot(lgResto(o, s))} personnes prévues`, ech: lgBack(s.debut, D.effectif), col: 'todo', doc: o.id, presta: o.traiteur, acts: ['eff', 'contact']});
+      }
+    }
+    if (nd.four === 'Oui'){
+      const prep = lgFourPrep(s), X = docs.filter(o => o.rub === 'exp' && (o.natures || []).includes('Fournitures')).sort((a, b) => (b.date || '').localeCompare(a.date || '')), x = X[0];
+      if (!prep) add(crit({...base, k: 'fp:' + s.id, cat: 'four', t: 'Préparer les fournitures' + (s.nbapp ? ` · ${s.nbapp} apprenants` : " · nombre d'apprenants à confirmer"), ech: lgBack(s.debut, D.fourPrep), col: 'todo', acts: ['four', 'fourok']}));
+      if (nd.mode === 'Expédition'){
+        if (!x || ['À préparer', 'Prêt à expédier'].includes(x.statut)) add(crit({...base, k: 'fe:' + s.id, cat: 'four', t: 'Expédier les fournitures' + (nd.ville ? ' vers ' + nd.ville : ''), ech: lgBack(s.debut, D.fourExp), col: 'todo', doc: x?.id || '', acts: ['ship']}));
+        else if (['Expédié', 'En transit'].includes(x.statut)) add(crit({...base, k: 'fw:' + x.id, cat: 'exp', t: 'Colis de fournitures en route' + (x.suivi ? ' · suivi ' + x.suivi : ''), ech: lgBack(s.debut, D.recep), col: 'att', doc: x.id, acts: ['livre', 'suivi']}));
+        else if (x.statut === 'Incident') add({...base, k: 'fi:' + x.id, cat: 'exp', t: 'Incident sur le colis de fournitures', ech: T, col: 'todo', risk: 1, doc: x.id, acts: ['livre', 'open']});
+      }
+    }
+    if (nd.autre === 'Oui' && !cfg.faits['a:' + s.id]) add(crit({...base, k: 'a:' + s.id, cat: 'autre', t: 'Autre besoin : ' + (nd.autreTxt || 'à préciser'), ech: lgBack(s.debut, D.resto), col: 'todo', acts: ['done']}));
+    const aC = LG_NEED.filter(([k]) => nd[k] === 'À confirmer').map(n => n[2].toLowerCase());
+    if (aC.length) add(crit({...base, k: 'n:' + s.id, cat: 'besoins', t: 'Préciser les besoins : ' + aC.join(', '), why: nd.why, ech: lgBack(s.debut, D.vol), col: 'todo', acts: ['besoins']}));
+  }
+  // Formations annulées : une seule carte pour prévenir les prestataires
+  for (const s of S.filter(s => etat(s) === 'Annulée' && s.debut && s.debut >= lgAddD(T, -2))){
+    const docs = (by[s.id] || []).filter(o => ['hotel', 'vol', 'resto'].includes(o.rub) && !DEAD.includes(o.statut) && o.statut !== 'À réserver' && o.nec !== 'Non' && (o.rub !== 'resto' || lgRestoN(o) > 0));
+    if (docs.length) add({sid: s.id, client: s.client, sub: `${s.client} · ${s.titre}`, deb: s.debut, k: 'x:' + s.id, cat: 'annul', t: `Formation annulée : annuler ${docs.length} prestation${docs.length > 1 ? 's' : ''}`, why: docs.map(o => o.hotel || o.traiteur || o.compagnie || RUBS[o.rub]).join(', '), ech: T, col: 'todo', risk: 1, acts: ['cancelAll']});
+  }
+  // Factures originales : regroupées par client
+  const FA = {}, nov = '2026-11-01';
+  for (const f of lFacts()){
+    const recent = (f.dateFact || '') >= nov || (f.sess || []).some(x => (x.debut || '') >= nov);
+    if (!recent || f.x) continue;
+    if (f.statut === 'À envoyer' || (cfg.papier.includes(f.client) && f.phys !== 'Non')){ const df = f.dateFact || (f.sess || []).map(x => x.datefact).filter(Boolean).sort()[0] || T; (FA[f.client || '—'] ||= []).push({num: f.num, ech: lgFwd(df, D.fact)}); }
+  }
+  for (const [c, fs] of Object.entries(FA)) add({client: c, sub: fs.map(f => f.num).join(', '), k: 'fc:' + c, cat: 'fact', t: `Expédier ${fs.length > 1 ? fs.length + ' factures originales' : 'la facture originale'} · ${c}`, ech: fs.map(f => f.ech).sort()[0], col: 'todo', nums: fs.map(f => f.num), acts: ['shipFact']});
+  // Envois en cours ou en incident (hors fournitures déjà suivies ci-dessus)
+  const seen = new Set(out.map(x => x.doc).filter(Boolean));
+  for (const o of L.map(norm).filter(o => o.rub === 'exp' && !seen.has(o.id))){
+    const sd = sessOf(o.formation), ref = o.date || sd?.debut || '';
+    const sub = [o.client, o.formation && sessLabel(o.formation)].filter(Boolean).join(' · ');
+    if (['Expédié', 'En transit'].includes(o.statut) && ref >= lgAddD(T, -30)) add({sid: o.formation || '', client: o.client, sub, k: 'xw:' + o.id, cat: 'exp', t: `Envoi en route : ${lLabel(o)}${o.suivi ? ' · suivi ' + o.suivi : ''}`, ech: lgFwd(o.date || T, 3), col: 'att', doc: o.id, acts: ['livre', 'suivi']});
+    else if (o.statut === 'Incident' && ref >= lgAddD(T, -60)) add({sid: o.formation || '', client: o.client, sub, k: 'xi:' + o.id, cat: 'exp', t: "Incident d'expédition : " + lLabel(o), ech: T, col: 'todo', risk: 1, doc: o.id, acts: ['open']});
+    else if (['À préparer', 'Prêt à expédier'].includes(o.statut) && ref >= '2026-11-01') add({sid: o.formation || '', client: o.client, sub, k: 'xe:' + o.id, cat: 'exp', t: 'Expédier : ' + lLabel(o), ech: o.date && o.date > T ? o.date : T, col: 'todo', doc: o.id, acts: ['suivi', 'open']});
+  }
+  return out;
+}
+function lgSplit(items){
+  const T = lgT(), W = lgAddD(T, 7), c = {jour: [], sem: [], att: [], later: [], snz: []};
+  for (const x of items){
+    if (x.snz){ c.snz.push(x); continue; }
+    if (x.risk || x.ech <= T){ if (x.col === 'att' && !x.risk){ x.risk = 1; x.why = x.why || 'aucune réponse à la date prévue'; } c.jour.push(x); }
+    else if (x.col === 'att') c.att.push(x);
+    else if (x.ech <= W) c.sem.push(x);
+    else c.later.push(x);
+  }
+  const o = (a, b) => (b.risk || 0) - (a.risk || 0) || String(a.ech).localeCompare(String(b.ech)) || String(a.deb || '').localeCompare(String(b.deb || ''));
+  for (const k of Object.keys(c)) c[k].sort(o);
+  return c;
+}
+function lgDone(){
+  const T = lgT(), out = [], by = lgByF(), cfg = lgCfg();
+  for (const s of S.filter(s => s.debut && (s.fin || s.debut) >= lgAddD(T, -30) && s.debut <= lgAddD(T, 60))){
+    for (const o of by[s.id] || []){
+      const ok = o.rub === 'hotel' ? LG_OKH.includes(o.statut) : o.rub === 'vol' ? LG_OKV.includes(o.statut) : o.rub === 'resto' ? LG_OKR.includes(o.statut) : o.rub === 'exp' ? o.statut === 'Livré' : false;
+      if (ok) out.push({cat: o.rub, t: `${lLabel(o)} : ${o.statut.toLowerCase()}`, sub: `${s.client} · ${s.titre}`, client: s.client, deb: s.debut, doc: o.id});
+    }
+    if (lgDoc('LF-' + s.id) && lgFourPrep(s)) out.push({cat: 'four', t: 'Fournitures préparées', sub: `${s.client} · ${s.titre}`, client: s.client, deb: s.debut, sid: s.id});
+    if (cfg.faits['a:' + s.id]) out.push({cat: 'autre', t: 'Autre besoin traité', sub: `${s.client} · ${s.titre}`, client: s.client, deb: s.debut, sid: s.id});
+  }
+  return out.sort((a, b) => String(b.deb).localeCompare(String(a.deb)));
+}
+function lgReady(s){
+  if (!s) return {etat: 'na', n: 0, ok: 0, det: []};
+  if (s.logist === 'Oui') return {etat: 'pret', n: 0, ok: 0, det: [], val: 1};
+  const nd = lgNeed(s), docs = lgByF()[s.id] || [], det = [], cfg = lgCfg();
+  const live = r => docs.filter(o => o.rub === r && !DEAD.includes(o.statut) && o.nec !== 'Non');
+  const chk = (k, lib, ok) => det.push([k, lib, ok]);
+  if (nd.hotel === 'Oui'){ const H = live('hotel'); chk('hotel', 'Hôtel', H.length > 0 && H.every(o => LG_OKH.includes(o.statut))); }
+  if (nd.vol === 'Oui'){ const TR = lgTripsOf(s); chk('vol', 'Déplacements', TR.every(lgTripOk)); }
+  { const R = live('resto').filter(o => lgRestoN(o) > 0); if (R.length) chk('resto', 'Restauration', R.every(o => LG_OKR.includes(o.statut))); } // patch57
+  if (nd.four === 'Oui'){ const x = docs.filter(o => o.rub === 'exp' && (o.natures || []).includes('Fournitures'))[0]; chk('four', nd.mode === 'Expédition' ? 'Fournitures (préparées et livrées)' : 'Fournitures préparées', lgFourPrep(s) && (nd.mode !== 'Expédition' || x?.statut === 'Livré')); }
+  if (nd.autre === 'Oui') chk('autre', 'Autre : ' + (nd.autreTxt || 'à préciser'), !!cfg.faits['a:' + s.id]);
+  for (const [k, , lib] of LG_NEED) if (nd[k] === 'À confirmer') chk(k, lib + ' : besoin à préciser', false);
+  const ok = det.filter(d => d[2]).length, n = det.length, jo = lgJo(s.debut);
+  return {etat: !n ? 'na' : ok === n ? 'pret' : (jo !== null && jo <= 2 ? 'risque' : 'cours'), n, ok, det, nd};
+}
+const lgPill = r => r.etat === 'pret' ? `<span class="pill p-g">✓ Prête${r.val ? ' (validée)' : ''}</span>` : r.etat === 'risque' ? `<span class="pill p-r">⚠ À risque · ${r.ok}/${r.n}</span>` : r.etat === 'cours' ? `<span class="pill p-s">En cours · ${r.ok}/${r.n}</span>` : '<span class="pill p-x">Aucun besoin</span>';
+const lgPRow = name => (REF.prestataires || []).find(r => nrm(r[0]) === nrm(name)) || null;
+function lgContact(name){
+  const r = lgPRow(name); if (!r) return '';
+  const tel = lgPhone(r[2]), ml = r[3], wa = tel.replace(/^\+/, '');
+  return `${tel ? `<a class="btn alt sm" href="tel:${esc(tel)}" title="Appeler ${esc(r[1] || r[0])}">📞</a><a class="btn alt sm" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener" title="WhatsApp">💬</a>` : ''}${ml ? `<a class="btn alt sm" href="mailto:${esc(ml)}" title="E-mail">✉️</a>` : ''}<button type="button" class="btn alt sm" data-lgcopy="${esc(r.slice(0, 5).filter(Boolean).join(' · '))}" title="Copier les coordonnées">📋</button>`;
+}
+function lgFilter(x){
+  if (lgAct && !(x.cat === lgAct || (lgAct === 'exp' && ['exp', 'fact'].includes(x.cat)))) return false;
+  if (lf.client && x.client !== lf.client) return false;
+  if (lf.form && x.sid !== lf.form) return false;
+  if (lgGrpF && !lgGrpF.split(',').includes(x.k)) return false;
+  if (lf.q && !nrm([x.t, x.sub, x.why, x.presta, x.ville].join(' ')).includes(nrm(lf.q))) return false;
+  return true;
+}
+const lgDl = x => x.col === 'att' ? `réponse attendue avant le ${lgDc(x.ech)}` : x.ech < lgT() ? `prévu le ${lgDc(x.ech)}` : x.ech === lgT() ? "aujourd'hui" : `à faire avant le ${lgDc(x.ech)}`;
+function lgBtns(x){
+  const k = esc(x.k), B = (a, t, cls = 'alt', ti = '') => `<button type="button" class="btn ${cls} sm" data-lga="${a}" data-k="${k}"${ti ? ` title="${esc(ti)}" aria-label="${esc(ti)}"` : ''}>${t}</button>`, b = [];
+  for (const a of x.acts || []){
+    if (a === 'res') b.push(B('res', 'Réserver', ''));
+    if (a === 'trip') b.push(B('trip', 'Choisir le mode', ''));
+    if (a === 'conf') b.push(B('conf', '✓ Confirmé', ''));
+    if (a === 'contact' && x.presta) b.push(lgContact(x.presta));
+    if (a === 'reconf') b.push(B('reconf', '✓ Reconfirmé', ''));
+    if (a === 'billet'){ const s = sessOf(x.sid), ml = lgFormRow(s)?.[3]; if (ml) b.push(`<a class="btn alt sm" href="mailto:${esc(ml)}?subject=${encodeURIComponent("Votre billet d'avion · " + (s?.titre || ''))}" target="_blank" rel="noopener">✉️ E-mail à l'intervenant</a>`); b.push(B('billet', '✓ Billet transmis', '')); }
+    if (a === 'eff') b.push(B('eff', "Confirmer l'effectif", ''));
+    if (a === 'four') b.push(B('four', 'Ouvrir la liste', ''));
+    if (a === 'fourok') b.push(B('fourok', '✓ Tout préparé'));
+    if (a === 'ship') b.push(B('ship', 'Expédier', ''));
+    if (a === 'shipFact') b.push(B('shipFact', 'Expédier en un seul envoi', ''));
+    if (a === 'livre') b.push(B('livre', '✓ Livré', ''));
+    if (a === 'suivi') b.push(B('suivi', 'N° de suivi'));
+    if (a === 'revu') b.push(B('revu', "✓ C'est revu", ''));
+    if (a === 'done') b.push(B('done', '✓ Terminé', ''));
+    if (a === 'besoins') b.push(B('besoins', 'Préciser', ''));
+    if (a === 'cancelAll') b.push(B('cancelAll', 'Tout marquer annulé', ''));
+    if (a === 'open') b.push(B('open', 'Ouvrir'));
+  }
+  if (x.doc && !(x.acts || []).includes('open')) b.push(B('open', '📎', 'alt', 'Fiche complète et pièces jointes'));
+  b.push(B('snz', '⏰', 'alt', "Reporter le rappel ou modifier l'échéance"));
+  return b.join('');
+}
+const lgCard = x => `<div class="lgc ${x.risk ? 'rk' : x.col === 'att' ? 'at' : x.ech <= lgT() ? 'td' : ''}" data-card="${esc(x.k)}"><div class="lgl"><span class="lgi" aria-hidden="true">${LG_ICO[x.cat] || '•'}</span><b>${esc(x.t)}</b>${x.risk ? ' <span class="pill p-r">Risque</span>' : ''}<span class="note">${x.sub ? esc(x.sub) + ' · ' : ''}${esc(lgDl(x))}${x.why ? ' · ' + esc(x.why) : ''}${x.snz ? ' · rappel le ' + esc(lgDc(x.snz)) : ''}</span></div><div class="lgb">${lgBtns(x)}</div></div>`;
+function lgGroupKey(x){
+  const a = x.acts?.[0];
+  if (a === 'res' && (x.cat === 'hotel' || x.cat === 'vol')) return x.cat + '|res|' + (x.ville || '');
+  if (a === 'res' && x.cat === 'resto') return 'resto|res';
+  if (x.k.startsWith('fp:')) return 'four|prep';
+  if (x.k.startsWith('fe:')) return 'four|ship';
+  if (x.presta) return x.cat + '|p|' + nrm(x.presta);
+  return x.k;
+}
+function lgGLib(g, xs){
+  if (g === 'resto|res') return `${xs.length} traiteurs à réserver : un seul appel si c'est le même prestataire`;
+  if (g === 'four|prep') return `Préparer les fournitures de ${xs.length} formations en une fois`;
+  if (g === 'four|ship') return `${xs.length} colis de fournitures à expédier : un seul enlèvement FedEx`;
+  if (g.includes('|res|')) return `${xs.length} ${xs[0].cat === 'hotel' ? 'hôtels' : 'billets'} à réserver${xs[0].ville ? ' · ' + xs[0].ville : ''} : une seule demande`;
+  return `${xs.length} actions avec ${xs[0].presta}`;
+}
+function lgGroups(list){
+  const m = new Map(); for (const x of list){ const g = lgGroupKey(x); m.set(g, [...(m.get(g) || []), x]); }
+  return [...m.entries()].map(([g, xs]) => xs.length < 2 ? lgCard(xs[0]) : `<details class="lgg ${xs.some(x => x.risk) ? 'rk' : ''}" open><summary><span class="lgi" aria-hidden="true">${LG_ICO[xs[0].cat] || '•'}</span><b>${esc(lgGLib(g, xs))}</b> <span class="note">· regroupées</span></summary>${xs.map(lgCard).join('')}</details>`).join('');
+}
+function lgBySess(list){
+  const m = new Map(); for (const x of list){ const g = x.sid || x.k; m.set(g, [...(m.get(g) || []), x]); }
+  return [...m.entries()].map(([g, xs]) => { const s = sessOf(g); return s && xs.length > 1 ? `<details class="lgg" open><summary><b>${esc(s.client)} · ${esc(s.titre)}</b> <span class="note">· début ${esc(lgDc(s.debut))} · ${xs.length} actions</span></summary>${xs.map(lgCard).join('')}</details>` : xs.map(lgCard).join(''); }).join('');
+}
+function lgMa(){
+  const items = lgItems(), all = items.filter(lgFilter), C = lgSplit(all);
+  const done = lgDone().filter(x => (!lf.client || x.client === lf.client) && (!lgAct || x.cat === lgAct) && (!lf.q || nrm(x.t + ' ' + x.sub).includes(nrm(lf.q))));
+  const cnt = k => items.filter(x => (x.cat === k || (k === 'exp' && x.cat === 'fact')) && !x.snz && (!lf.client || x.client === lf.client)).length;
+  const bar = `<div class="lgbar"><input id="lq" type="search" placeholder="🔍 Rechercher (formation, client, hôtel, n° de suivi…)" value="${esc(lf.q)}" style="flex:1;min-width:220px" aria-label="Recherche rapide">
+   <button class="chipf ${!lgAct ? 'on' : ''}" data-lgact="">Tout</button>${LG_ACT.map(([k, l]) => `<button class="chipf ${lgAct === k ? 'on' : ''}" data-lgact="${k}">${l} <b>${cnt(k)}</b></button>`).join('')}
+   ${lgGrpF ? '<button class="btn alt sm" data-lgga="">Retirer le regroupement</button>' : ''}</div>`;
+  // Regroupements possibles sur les 14 prochains jours (même ville, même prestataire, même client)
+  const H = items.filter(x => !x.snz && x.ech <= lgAddD(lgT(), 14) && (!lf.client || x.client === lf.client)), hints = [], gm = new Map();
+  for (const x of H){ const g = lgGroupKey(x); if (g !== x.k) gm.set(g, [...(gm.get(g) || []), x]); }
+  for (const [g, xs] of gm) if (xs.length >= 2) hints.push([xs.map(x => x.k).join(','), lgGLib(g, xs)]);
+  for (const x of H.filter(x => x.cat === 'fact' && x.nums?.length > 1)) hints.push([x.k, `${x.nums.length} factures pour ${x.client} : un seul pli`]);
+  const nR = items.filter(x => x.risk && !x.snz && (!lf.client || x.client === lf.client)).length;
+  const head = nR ? `<div class="lgrisk" role="status"><b>⚠ ${nR} situation${nR > 1 ? 's' : ''} à risque</b> · une formation peut être compromise : ${nR > 1 ? 'elles sont' : 'elle est'} en tête de « À faire aujourd'hui ».</div>` : '';
+  const col = (cls, t, sub, n, body) => `<section class="lgcol ${cls}"><h3>${t} <span class="n">${n}</span></h3><p class="note">${sub}</p>${body || '<p class="note lgempty">Rien pour le moment.</p>'}</section>`;
+  const rs = lgWin().filter(s => !lf.client || s.client === lf.client).slice(0, 40).map(s => [s, lgReady(s)]);
+  return `${head}${bar}${hints.length ? `<div class="lgbar lghint"><span class="note">💡 À regrouper :</span>${hints.slice(0, 6).map(([ks, l]) => `<button class="chipf ${lgGrpF === ks ? 'on' : ''}" data-lgga="${esc(ks)}">${esc(l)}</button>`).join('')}</div>` : ''}
+  <div class="lgcols">
+   ${col('c1', "À faire aujourd'hui", 'Échéance du jour ou dépassée, et vrais risques', C.jour.length, lgGroups(C.jour))}
+   ${col('c2', 'À anticiper cette semaine', 'Les 7 prochains jours, par formation', C.sem.length, lgBySess(C.sem))}
+   ${col('c3', 'En attente', 'Confirmation ou réception attendue', C.att.length, C.att.map(lgCard).join(''))}
+   ${col('c4', 'Terminé', '30 derniers jours et formations à venir', done.length, done.length ? `<details class="lgdone"><summary>Voir les ${done.length} élément(s)</summary>${done.slice(0, 40).map(x => `<div class="lgc ok"><div class="lgl"><span class="lgi" aria-hidden="true">${LG_ICO[x.cat] || '✓'}</span><b>${esc(x.t)}</b><span class="note">${esc(x.sub)}</span></div></div>`).join('')}</details>` : '')}
+  </div>
+  <p class="note">${C.later.length ? `${C.later.length} action(s) plus lointaine(s) apparaîtront d'elles-mêmes au bon moment. ` : ''}${C.snz.length ? `${C.snz.length} rappel(s) reporté(s). ` : ''}Aucune alerte n'est envoyée pour ce qui est terminé.</p>
+  <details class="box" ${lgMore === 'form' ? 'open' : ''} data-lgm="form"><summary><b>Formations à venir : état de préparation</b> <span class="note">· visible par la direction et l'équipe</span></summary>
+   <div class="tbl"><table><thead><tr><th>Début</th><th>Formation</th><th class="hide-s">Lieu</th>${LG_NEED.map(n => `<th title="${esc(n[2])}">${n[1]}</th>`).join('')}<th>Préparation</th></tr></thead><tbody>
+   ${rs.map(([s, r]) => { const nd = lgNeed(s); return `<tr data-lgbes="${esc(s.id)}"><td data-sv="${(pd(s.debut) || 0).valueOf()}">${fd(s.debut)}</td><td><b>${esc(s.client)}</b><div class="note">${esc(s.titre)}</div></td><td class="hide-s">${esc(nd.ville || '—')}<div class="note">${esc(nd.mode)}</div></td>${LG_NEED.map(([k]) => { const d = r.det.find(x => x[0] === k); return `<td class="lgn">${s.logist === 'Oui' ? '<span class="lgok">✓</span>' : nd[k] === 'Non' ? '<span class="note">—</span>' : d ? (d[2] ? '<span class="lgok">✓</span>' : nd[k] === 'À confirmer' ? '<span class="lgq">?</span>' : '<span class="lgw">⏳</span>') : '<span class="note">—</span>'}</td>`; }).join('')}<td>${lgPill(r)}${nd.prop && s.logist !== 'Oui' ? '<div class="note">besoins proposés</div>' : ''}</td></tr>`; }).join('') || `<tr><td colspan="${4 + LG_NEED.length}" class="empty">Aucune formation dans les 60 prochains jours.</td></tr>`}</tbody></table></div>
+   <p class="note">Cliquez sur une ligne pour corriger les besoins. « — » = non requis, ⏳ = en cours, ✓ = confirmé, ? = à préciser.</p></details>
+  <details class="box" ${lgMore.startsWith('plus') ? 'open' : ''} data-lgm="plus"><summary><b>Plus de vues</b> <span class="note">· calendrier, toutes les actions, historique${ROLE?.adm ? ', réglages' : ''}</span></summary>${lgPlus(items, done)}</details>`;
+}
+function lgPlus(items, done){
+  const tab = lgMore.startsWith('plus:') ? lgMore.slice(5) : 'cal';
+  const tabs = `<div class="lgbar">${[['cal', '📅 Calendrier'], ['all', 'Toutes les actions'], ['hist', 'Historique']].map(([k, l]) => `<button class="chipf ${tab === k ? 'on' : ''}" data-lgplus="${k}">${l}</button>`).join('')}${ROLE?.adm ? '<button class="btn alt sm" data-lga="cfg" data-k="" style="margin-left:auto">⚙ Réglages logistiques</button>' : ''}</div>`;
+  if (tab === 'all'){
+    const xs = items.filter(lgFilter).sort((a, b) => String(a.ech).localeCompare(String(b.ech)));
+    const cat = x => x.cat === 'fact' ? 'Facture' : x.cat === 'besoins' ? 'Besoins' : x.cat === 'annul' ? 'Annulation' : (LG_NEED.find(n => n[0] === x.cat)?.[2] || (x.cat === 'exp' ? 'Expédition' : x.cat));
+    return tabs + `<div class="tbl"><table><thead><tr><th>Échéance</th><th>Activité</th><th>Action</th><th>Formation</th><th>État</th></tr></thead><tbody>${xs.map(x => `<tr data-lgopen="${esc(x.k)}"><td data-sv="${(pd(x.ech) || 0).valueOf()}">${fd(x.ech)}</td><td>${LG_ICO[x.cat] || ''} ${esc(cat(x))}</td><td><b>${esc(x.t)}</b></td><td>${esc(x.sub || '')}</td><td>${x.snz ? '<span class="pill p-x">Rappel ' + esc(lgDc(x.snz)) + '</span>' : x.risk ? '<span class="pill p-r">Risque</span>' : x.col === 'att' ? '<span class="pill p-s">En attente</span>' : x.ech <= lgT() ? '<span class="pill p-o">À faire</span>' : '<span class="pill p-u">À venir</span>'}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">Aucune action.</td></tr>'}</tbody></table></div>`;
+  }
+  if (tab === 'hist') return tabs + `<div class="tbl"><table><thead><tr><th>Formation</th><th>Élément</th><th>Début</th></tr></thead><tbody>${done.map(x => `<tr${x.doc ? ` data-openl="${esc(x.doc)}"` : ''}><td>${esc(x.sub)}</td><td>${LG_ICO[x.cat] || ''} ${esc(x.t)}</td><td data-sv="${(pd(x.deb) || 0).valueOf()}">${fd(x.deb)}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">Rien de terminé sur la période.</td></tr>'}</tbody></table></div>`;
+  return tabs + lgCalHtml(items.filter(lgFilter));
+}
+function lgCalHtml(items){
+  const T = today(), base = new Date(T);
+  let d0, d1, title;
+  if (lgCal === 'jour'){ base.setDate(base.getDate() + lgCalOff); d0 = new Date(base); d1 = new Date(base); title = base.toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'}); }
+  else if (lgCal === 'semaine'){ base.setDate(base.getDate() + lgCalOff * 7 - base.getDay()); d0 = new Date(base); d1 = new Date(base); d1.setDate(d1.getDate() + 6); title = 'Semaine du ' + d0.toLocaleDateString('fr-FR', {day: 'numeric', month: 'long'}); }
+  else { base.setDate(1); base.setMonth(base.getMonth() + lgCalOff); d0 = new Date(base); d0.setDate(1 - d0.getDay()); d1 = new Date(base.getFullYear(), base.getMonth() + 1, 0); d1.setDate(d1.getDate() + (6 - d1.getDay())); title = base.toLocaleDateString('fr-FR', {month: 'long', year: 'numeric'}); }
+  const dl = []; for (const x = new Date(d0); x <= d1; x.setDate(x.getDate() + 1)) dl.push(ymd(x));
+  const F = S.filter(s => s.debut && lgSessOn(s) && s.debut <= dl[dl.length - 1] && (s.fin || s.debut) >= dl[0] && (!lf.client || s.client === lf.client));
+  const cell = ds => { const fs = F.filter(s => s.debut <= ds && (s.fin || s.debut) >= ds), xs = items.filter(x => !x.snz && x.ech === ds);
+    return `<div class="lgcd ${ds === ymd(T) ? 'td' : ''} ${lgCal === 'mois' && pd(ds).getMonth() !== base.getMonth() ? 'out' : ''} ${lgOff(pd(ds)) ? 'we' : ''}"><div class="lgcn">${lgCal === 'mois' ? pd(ds).getDate() : esc(lgDc(ds))}</div>${fs.map(s => `<button type="button" class="lgcf" data-lgbes="${esc(s.id)}" title="${esc(s.client + ' · ' + s.titre)}">${esc(s.client)}</button>`).join('')}${xs.map(x => `<button type="button" class="lgce ${x.risk ? 'rk' : ''}" data-lgopen="${esc(x.k)}" title="${esc(x.t + ' · ' + (x.sub || ''))}">${LG_ICO[x.cat] || '•'} ${esc(lgCal === 'mois' ? x.t.split(' · ')[0] : x.t)}</button>`).join('')}</div>`; };
+  return `<div class="lgbar">${['jour', 'semaine', 'mois'].map(v => `<button class="chipf ${lgCal === v ? 'on' : ''}" data-lgcal="${v}">${v[0].toUpperCase() + v.slice(1)}</button>`).join('')}<button class="btn alt sm" data-lgcalo="-1" aria-label="Précédent">◀</button><b style="min-width:180px;text-align:center">${esc(title)}</b><button class="btn alt sm" data-lgcalo="1" aria-label="Suivant">▶</button><button class="btn alt sm" data-lgcalo="0">Aujourd'hui</button></div>
+  <div class="lgcal ${lgCal}">${lgCal !== 'jour' ? ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'].map(j => `<div class="lgch">${j}</div>`).join('') : ''}${dl.map(cell).join('')}</div>
+  <p class="note">Bandeaux bleu nuit = formations · pastilles = échéances logistiques (rouge = risque). Un clic ouvre la carte ou la formation.</p>`;
+}
+function lgFourTab(){
+  const rs = lgWin().filter(s => s.logist !== 'Oui' && lgNeed(s).four === 'Oui' && (!lf.client || s.client === lf.client)), by = lgByF();
+  return `<p class="note">Checklist par formation : quantités nécessaires (proposées d'après le nombre d'apprenants), préparées et expédiées. Un clic ouvre la liste.</p>
+  <div class="tbl"><table><thead><tr><th>Début</th><th>Formation</th><th>Mode</th><th>Préparation</th><th>Expédition</th></tr></thead><tbody>${rs.map(s => { const F = lgFourDoc(s), it = F.items.filter(i => i.q > 0), p = it.filter(i => i.qp >= i.q).length, nd = lgNeed(s), x = (by[s.id] || []).find(o => o.rub === 'exp' && (o.natures || []).includes('Fournitures'));
+    return `<tr data-lgfour="${esc(s.id)}"><td data-sv="${(pd(s.debut) || 0).valueOf()}">${fd(s.debut)}</td><td><b>${esc(s.client)}</b><div class="note">${esc(s.titre)}${s.nbapp ? ' · ' + esc(s.nbapp) + ' apprenants' : " · nombre d'apprenants à confirmer"}</div></td><td>${esc(nd.mode)}</td><td>${it.length && p === it.length && F.nbOk ? '<span class="pill p-g">✓ Prêtes</span>' : `<span class="pill p-o">${p}/${it.length} articles</span>`}</td><td>${nd.mode !== 'Expédition' ? '<span class="note">—</span>' : x ? stPill(x.statut) + (x.suivi ? `<div class="note">suivi ${esc(x.suivi)}</div>` : '') : '<span class="pill p-u">À expédier</span>'}</td></tr>`; }).join('') || '<tr><td colspan="5" class="empty">Aucune formation à équiper dans les 60 prochains jours.</td></tr>'}</tbody></table></div>`;
+}
+const lgItem = k => lgItems().find(x => x.k === k);
+function lgRaw(id){ const o = lgDoc(id); return o ? norm(o) : null; }
+async function lgSet(id, patch){ const o = lgRaw(id); if (!o) return; await lgSaveDoc(id, {...o, ...patch}); }
+async function lgDo(a, k){
+  if (a === 'cfg') return lgCfgOpen();
+  const x = lgItem(k); if (!x){ toast("Cette action vient d'être traitée"); return; }
+  const s = sessOf(x.sid), T = lgT();
+  if (a === 'res') return lgQuick(x);
+  if (a === 'open'){ if (x.doc) return openL(x.doc); if (x.sid) return lgBes(x.sid); return; }
+  if (a === 'snz') return lgSnz(x);
+  if (a === 'besoins') return lgBes(x.sid);
+  if (a === 'four') return lgFour(x.sid);
+  if (a === 'trip') return lgTripOpen(x.sid, x.doc || '');
+  if (a === 'eff' && x.cat === 'resto' && x.doc) return lgRestoEff(x.doc); // patch57
+  if (x.cat === 'vol' && x.doc && (a === 'conf' || a === 'billet')) return lgTripStep(x.doc, a);
+  if (a === 'conf'){ const o = lgRaw(x.doc); return lgSet(x.doc, {statut: o?.rub === 'vol' ? 'Réservé' : 'Confirmée'}); }
+  if (a === 'reconf') return lgSet(x.doc, {reconf: T});
+  if (a === 'billet') return lgSet(x.doc, {statut: 'Billet transmis', billetEnv: T});
+  if (a === 'revu') return lgSet(x.doc, {sdeb: s?.debut || ''});
+  if (a === 'livre') return lgSet(x.doc, {statut: 'Livré', dateRecep: T});
+  if (a === 'done'){ await lgCfgSave(c => ({faits: {...c.faits, [x.k]: T}})); return; }
+  if (a === 'fourok'){ const F = lgFourDoc(s); if (!F.nbOk){ toast("Indiquez d'abord les quantités (nombre d'apprenants inconnu)"); return lgFour(x.sid); } await save('logistique', 'LF-' + s.id, {rub: 'four', sess: s.id, items: F.items.map(i => ({...i, qp: Math.max(i.qp, i.q)})), mode: lgNeed(s).mode}); return; }
+  if (a === 'eff'){ const o = lgRaw(x.doc); return lgAsk("Confirmer l'effectif final", 'Nombre de couverts', o?.participants || (s?.nbapp ? +s.nbapp + 1 : ''), 'number', async v => { const n = num(v); if (!n){ toast('Indiquez un nombre'); return false; } const ef = Array.isArray(o.effectifs) ? o.effectifs.slice(-9) : []; ef.push({le: T, n, par: ME_NAME || ''}); await lgSet(x.doc, {participants: n, statut: 'Effectif final confirmé', effectifs: ef}); }); }
+  if (a === 'suivi'){ const o = lgRaw(x.doc); return lgAsk('Numéro de suivi', 'N° de suivi ' + (o?.transp || 'FedEx'), o?.suivi || '', 'text', async v => { if (!v){ toast('Indiquez le numéro'); return false; } await lgSet(x.doc, {suivi: v.slice(0, 60), statut: ['À préparer', 'Prêt à expédier'].includes(o?.statut) ? 'Expédié' : o?.statut, date: o?.date || T}); }); }
+  if (a === 'ship') return lgShip({sid: x.sid, doc: x.doc, titre: x.t, natures: ['Fournitures'], contenu: 'Fournitures de formation', four: 1});
+  if (a === 'shipFact') return lgShip({client: x.client, nums: x.nums, titre: x.t, natures: ['Factures originales'], contenu: 'Factures originales ' + x.nums.join(', ')});
+  if (a === 'cancelAll'){ const docs = (lgByF()[x.sid] || []).filter(o => ['hotel', 'vol', 'resto'].includes(o.rub) && !DEAD.includes(o.statut));
+    for (const o of docs) await lgSaveDoc(o.id, {...o, statut: o.rub === 'vol' ? 'Annulé' : 'Annulée', obs: [o.obs, `Annulée le ${fd(T)} : formation annulée.`].filter(Boolean).join('\n')}); return; }
+}
+function lgBind(m){
+  m.querySelectorAll('[data-lga]').forEach(e => e.addEventListener('click', ev => { ev.stopPropagation(); e.disabled = true; Promise.resolve(lgDo(e.dataset.lga, e.dataset.k)).catch(() => toast('Action impossible')).finally(() => { e.disabled = false; }); }));
+  m.querySelectorAll('[data-lgact]').forEach(e => e.addEventListener('click', () => { lgAct = e.dataset.lgact; lgGrpF = ''; render(); }));
+  m.querySelectorAll('[data-lgga]').forEach(e => e.addEventListener('click', () => { lgGrpF = lgGrpF === e.dataset.lgga ? '' : e.dataset.lgga; render(); }));
+  m.querySelectorAll('[data-lgbes]').forEach(e => e.addEventListener('click', ev => { ev.stopPropagation(); lgBes(e.dataset.lgbes); }));
+  m.querySelectorAll('[data-lgfour]').forEach(e => e.addEventListener('click', () => lgFour(e.dataset.lgfour)));
+  m.querySelectorAll('[data-lgopen]').forEach(e => e.addEventListener('click', ev => { ev.stopPropagation(); const x = lgItem(e.dataset.lgopen); if (!x) return; const a = x.acts?.[0]; if (['res', 'trip', 'four', 'besoins', 'ship', 'shipFact', 'eff', 'suivi'].includes(a)) lgDo(a, x.k); else if (x.doc) openL(x.doc); else if (x.sid) lgBes(x.sid); }));
+  m.querySelectorAll('[data-lgplus]').forEach(e => e.addEventListener('click', () => { lgMore = 'plus:' + e.dataset.lgplus; render(); }));
+  m.querySelectorAll('[data-lgcal]').forEach(e => e.addEventListener('click', () => { lgCal = e.dataset.lgcal; lgCalOff = 0; lgMore = 'plus:cal'; render(); }));
+  m.querySelectorAll('[data-lgcalo]').forEach(e => e.addEventListener('click', () => { lgCalOff = +e.dataset.lgcalo ? lgCalOff + +e.dataset.lgcalo : 0; lgMore = 'plus:cal'; render(); }));
+  m.querySelectorAll('details[data-lgm]').forEach(e => e.addEventListener('toggle', () => { if (e.open){ if (e.dataset.lgm === 'plus'){ if (!lgMore.startsWith('plus')) lgMore = 'plus:cal'; } else lgMore = 'form'; } else if (lgMore.startsWith(e.dataset.lgm)) lgMore = ''; }));
+}
+const LG_TM = {avion: 'Avion – réservation nécessaire', avionI: "Avion – billet pris en charge par l'intervenant", perso: 'Route – véhicule personnel', orga: 'Route – transport organisé par EVIDENCIA', aucun: 'Aucun déplacement nécessaire', tbd: 'À déterminer'};
+const LG_TMS = {avion: 'Avion', avionI: 'Avion (billet intervenant)', perso: 'Route · véhicule perso', orga: 'Route · EVIDENCIA', aucun: 'Aucun déplacement', tbd: 'À déterminer'};
+const LG_TMI = {avion: '✈️', avionI: '✈️', perso: '🚗', orga: '🚐', aucun: '·', tbd: '❔'};
+const LG_VST = ['À réserver', 'Option identifiée', 'Réservé', 'Billet transmis'];
+const LG_LEGS = ['A', 'R'], LG_LEGL = {A: 'Aller', R: 'Retour'};
+const LG_VEH = {perso: "Véhicule personnel de l'intervenant", evid: 'Véhicule EVIDENCIA', taxi: 'Taxi', ext: 'Chauffeur ou prestataire externe', autre: 'Autre'};
+const LG_VEHO = ['evid', 'taxi', 'ext', 'autre'];
+const LG_SST = {avion: ['À réserver', 'Option identifiée', 'Réservé', 'Billet transmis'], route: ['À réserver', 'Réservé']};
+const lgEsc = (t, L) => t[L + '_esc'] === 'Oui' && Array.isArray(t[L + '_steps']) && t[L + '_steps'].length > 0;
+function lgStepAct(x){
+  if (x.resa !== 'Oui' || x.prise === 'Intervenant') return null;
+  const st = (LG_SST[x.mode] || LG_SST.route).includes(x.st) ? x.st : 'À réserver';
+  return st === 'À réserver' ? 'res' : st === 'Option identifiée' ? 'opt' : st === 'Réservé' && x.mode === 'avion' ? 'tx' : null;
+}
+const lgMin = h => { const m = /^(\d{1,2}):(\d{2})/.exec(h || ''); return m ? +m[1] * 60 + +m[2] : null; };
+function lgStepWarn(steps){
+  const w = [];
+  for (let i = 0; i + 1 < (steps || []).length; i++){
+    const a = steps[i], b = steps[i + 1], n = i + 2;
+    if (a.vers && b.de && nrm(a.vers) !== nrm(b.de)) w.push(`étape ${n} : départ de ${b.de}, alors que l'étape ${n - 1} arrive à ${a.vers}`);
+    if (a.date && b.date && b.date < a.date) w.push(`étape ${n} datée avant l'étape ${n - 1}`);
+    else if (a.date && a.date === b.date){ const x = lgMin(a.harr), y = lgMin(b.hdep);
+      if (x !== null && y !== null){ if (y < x) w.push(`à ${a.vers || 'la correspondance'} : départ à ${b.hdep}, avant l'arrivée à ${a.harr}`); else if (y - x < (b.mode === 'avion' ? 60 : 15)) w.push(`correspondance courte à ${a.vers || '?'} (${y - x} min)`); } }
+  }
+  return w;
+}
+const lgResTxt = (t, ls) => (ls.every(L => !lgEsc(t, L) && t['mode' + L] === 'avion') ? "Réserver le billet d'avion " : 'Réserver le déplacement ') + lgLegTxt(ls) + (ls.some(L => lgEsc(t, L)) ? ' (avec correspondance)' : '');
+const lgLegTxt = ls => ls.length === 2 ? 'aller et retour' : ls[0] === 'A' ? 'aller' : 'retour';
+function lgTrip(o){
+  const t = {...o}, old = !o.modeA && !o.modeR;
+  if (old){
+    const [de, vers] = String(o.trajet || '').split(/\s*(?:→|->)\s*/), st = LG_VST.includes(o.statut) ? o.statut : 'À réserver';
+    Object.assign(t, {modeA: 'avion', modeR: 'avion', A_date: o.date || '', A_heure: o.heure || '', A_de: de || '', A_vers: vers || '', A_comp: o.compagnie || '', A_ref: o.ref || '', A_prix: num(o.cout), A_st: st,
+      R_date: o.dateRetour || '', R_heure: o.heureRetour || '', R_de: vers || '', R_vers: de || '', R_comp: o.compagnie || '', R_st: st});
+    if (o.billetEnv) t.A_tx = t.R_tx = 'Oui';
+  }
+  for (const L of LG_LEGS){
+    if (!LG_TM[t['mode' + L]]) t['mode' + L] = 'tbd';
+    if (!LG_VST.includes(t[L + '_st'])) t[L + '_st'] = 'À réserver';
+    if (t[L + '_tx'] === 'Oui' && t[L + '_st'] === 'Réservé') t[L + '_st'] = 'Billet transmis';
+    if (Array.isArray(t[L + '_steps'])) t[L + '_steps'] = t[L + '_steps'].map(x => ({mode: 'avion', resa: 'Non', prise: 'EVIDENCIA', st: 'À réserver', ...x}));
+    if (t['mode' + L] === 'perso') t[L + '_vehic'] = 'perso'; else if (t['mode' + L] === 'orga' && !LG_VEHO.includes(t[L + '_vehic'])) t[L + '_vehic'] = 'evid';
+  }
+  return t;
+}
+function lgLegAct(t, L){
+  if (lgEsc(t, L)){ const a = t[L + '_steps'].map(lgStepAct); return ['res', 'opt', 'tx'].find(x => a.includes(x)) || null; }
+  const m = t['mode' + L];
+  if (m === 'tbd') return 'tbd';
+  if (m !== 'avion') return null;
+  const st = t[L + '_st'];
+  return st === 'À réserver' ? 'res' : st === 'Option identifiée' ? 'opt' : st === 'Réservé' ? 'tx' : null;
+}
+function lgTripProp(s, nd){
+  nd = nd || lgNeed(s); const c = lgCtx(s), loin = c.away && (LG_LOIN.includes(c.ville) || c.home.some(v => LG_LOIN.includes(v)));
+  const m = nd.vol === 'Non' ? 'aucun' : nd.vol === 'À confirmer' ? 'tbd' : loin ? 'avion' : c.away ? 'tbd' : 'aucun';
+  const home = c.home[0] || 'Alger', v = nd.ville || c.ville || '';
+  return {modeA: m, modeR: m, A_date: c.away ? lgAddD(s.debut, -1) : s.debut, R_date: s.fin || s.debut, A_de: home, A_vers: v, R_de: v, R_vers: home, A_st: 'À réserver', R_st: 'À réserver', prop: 1, interv: s.formateur || ''};
+}
+const lgTripOk = t => LG_LEGS.every(L => { const a = lgLegAct(t, L); return !a || a === 'tx'; });
+function lgRoute(steps){
+  return `<div class="lgroute">${steps.map((x, i) => { const a = lgStepAct(x); return `${i ? '' : `<span class="lgcity">${esc(x.de || '?')}</span>`}<span class="lghop ${a === 'res' || a === 'opt' ? 'td' : a === 'tx' ? 'tx' : ''}" title="${esc([x.mode === 'avion' ? 'Avion' : LG_VEH[x.vehic] || 'Véhicule', x.date ? lgDc(x.date) : '', x.hdep && x.harr ? x.hdep + ' → ' + x.harr : x.hdep || '', x.resa === 'Oui' ? (x.prise === 'Intervenant' ? 'réservé par l\'intervenant' : 'réservation : ' + (x.st || 'À réserver')) : 'sans réservation'].filter(Boolean).join(' · '))}">${x.mode === 'avion' ? '✈️' : '🚗'}${a === 'res' ? ' à réserver' : a === 'opt' ? ' option' : a === 'tx' ? ' billet à transmettre' : ''}</span><span class="lgcity">${esc(x.vers || '?')}</span>`; }).join('')}</div>`;
+}
+function lgLegHtml(t, L){
+  if (lgEsc(t, L)){ const S = t[L + '_steps'], a = lgLegAct(t, L), w = lgStepWarn(S);
+    return `<div class="lgleg-s"><b>${S.length - 1} correspondance${S.length > 2 ? 's' : ''}</b> ${a === 'res' ? '<span class="pill p-o">À réserver</span>' : a === 'opt' ? '<span class="pill p-o">Option à confirmer</span>' : a === 'tx' ? '<span class="pill p-s">Billet à transmettre</span>' : ''}${lgRoute(S)}${S[0]?.date ? `<div class="note">${esc(lgDc(S[0].date))}</div>` : ''}${w.length ? `<div class="note lgwarn" title="${esc(w.join(' ; '))}">⚠ horaires à vérifier</div>` : ''}</div>`; }
+  const m = t['mode' + L], a = lgLegAct(t, L), d = t[L + '_date'];
+  const pl = a === 'res' ? '<span class="pill p-o">À réserver</span>' : a === 'opt' ? '<span class="pill p-o">Option à confirmer</span>' : a === 'tx' ? '<span class="pill p-s">Billet à transmettre</span>' : a === 'tbd' ? '<span class="pill p-x">À déterminer</span>' : m === 'avion' ? '<span class="pill p-g">✓ ' + esc(t[L + '_st']) + '</span>' : '';
+  const det = m === 'aucun' || m === 'tbd' ? '' : [d ? lgDc(d) : '', t[L + '_heure'], [t[L + '_de'], t[L + '_vers']].filter(Boolean).join(' → '), m === 'avion' ? t[L + '_comp'] : m === 'orga' ? [LG_VEH[t[L + '_vehic']], t[L + '_presta']].filter(Boolean).join(' · ') : '', t[L + '_prise']].filter(Boolean).join(' · ');
+  return `<div class="lgleg-s"><span aria-hidden="true">${LG_TMI[m]}</span> <b>${esc(LG_TMS[m])}</b> ${pl}${det ? `<div class="note">${esc(det)}</div>` : ''}</div>`;
+}
+function lgTripsOf(s){
+  const docs = (lgByF()[s.id] || []).filter(o => o.rub === 'vol' && !DEAD.includes(o.statut) && o.nec !== 'Non');
+  return docs.length ? docs.map(o => ({...lgTrip(o), id: o.id})) : [{...lgTripProp(s), id: ''}];
+}
+function lgTripTab(){
+  const rows = [];
+  for (const s of lgWin()){
+    if (s.logist === 'Oui') continue;
+    const nd = lgNeed(s); if (nd.vol === 'Non' && !(lgByF()[s.id] || []).some(o => o.rub === 'vol')) continue;
+    for (const t of lgTripsOf(s)) if (t.id || s.debut > lgT()) rows.push({s, t}); // formation déjà commencée sans fiche : rien à proposer
+  }
+  const nAct = rows.filter(r => !lgTripOk(r.t)).length;
+  const tr = rows.map(({s, t}) => { const ok = lgTripOk(t), tx = LG_LEGS.some(L => lgLegAct(t, L) === 'tx');
+    return `<tr class="lgtr" data-lgtrip="${esc(s.id)}|${esc(t.id || '')}" tabindex="0"><td class="d">${esc(lgDc(s.debut))}</td><td><b>${esc(t.interv || s.formateur || 'Intervenant à préciser')}</b><div class="note">${esc(s.client)} · ${esc(s.titre)}${t.prop ? ' · <i>proposition automatique</i>' : ''}</div></td><td>${lgLegHtml(t, 'A')}</td><td>${lgLegHtml(t, 'R')}</td><td>${ok ? (tx ? '<span class="pill p-s">Billet à transmettre</span>' : '<span class="pill p-g">✓ Aucune action</span>') : '<span class="pill p-o">Action requise</span>'}</td></tr>`; }).join('');
+  return `<div class="box lgtripbox"><div class="lgtriph"><div><h3 style="margin:0">🧳 Comment se déplacent les intervenants</h3><div class="note">Formations des 60 prochains jours · ${rows.length} déplacement(s) · ${nAct ? `<b>${nAct} demandent une action</b>` : 'aucune action en attente'} · cliquez une ligne pour choisir le mode aller et retour</div></div><button type="button" class="btn sky sm" data-lgtripnew="1">+ Nouveau déplacement</button></div>
+  ${rows.length ? `<div class="tbl"><table class="lgtript"><thead><tr><th>Début</th><th>Intervenant</th><th>Aller</th><th>Retour</th><th>État</th></tr></thead><tbody>${tr}</tbody></table></div>` : '<p class="note">Aucun déplacement prévu dans les 60 prochains jours.</p>'}</div>
+  <h3 style="margin:18px 0 6px">Toutes les fiches déplacement</h3>`;
+}
+const LG_RP = [['am', 'Pause-café du matin', '☕', '10:30'], ['dej', 'Déjeuner', '🍽', '12:30'], ['pm', "Pause-café de l'après-midi", '☕', '15:00']];
+const LG_RK = {am: ['tAM', 'hAM'], dej: ['tDej', 'hDej'], pm: ['tPM', 'hPM']};
+function lgDays(s){ const out = [], a = pd(s.debut), b = pd(s.fin || s.debut); if (!a) return out; for (const d = new Date(a); d <= (b || a) && out.length < 15; d.setDate(d.getDate() + 1)) out.push(ymd(d)); return out; }
+function lgResto(o, s){
+  const r = {...o};
+  if (!Array.isArray(o.prest)){
+    const days = s ? lgDays(s) : [o.date, o.fin].filter(Boolean);
+    r.prest = (days.length ? days : [o.date || '']).map(d => ({d, am: o.pauseAM === 'Oui', dej: o.dej === 'Oui', pm: o.pausePM === 'Oui'}));
+    if (r.nPart === undefined && num(o.participants)) r.nPart = Math.max(0, num(o.participants) - 1);
+    if (r.nInt === undefined) r.nInt = 1;
+  }
+  return r;
+}
+const lgRestoN = o => (lgResto(o).prest || []).reduce((n, j) => n + LG_RP.filter(([k]) => j[k]).length, 0);
+const lgRestoTot = o => (num(o.nPart) ?? 0) + (num(o.nInt) ?? 0) + (num(o.nSup) ?? 0);
+function lgRestoCost(o){
+  const t = lgRestoTot(o); let n = 0, has = false;
+  for (const j of o.prest || []) for (const [k] of LG_RP) if (j[k]){ const u = num(o[LG_RK[k][0]]); if (u !== null){ n += u * t; has = true; } }
+  return has ? n : null;
+}
+function lgRestoTxt(o){
+  const r = lgResto(o), c = {am: 0, dej: 0, pm: 0}; for (const j of r.prest) for (const [k] of LG_RP) if (j[k]) c[k]++;
+  const P = [c.am && `${c.am} pause${c.am > 1 ? 's' : ''} du matin`, c.dej && `${c.dej} déjeuner${c.dej > 1 ? 's' : ''}`, c.pm && `${c.pm} pause${c.pm > 1 ? 's' : ''} de l'après-midi`].filter(Boolean);
+  return P.length ? P.join(', ') : 'aucune prestation';
+}
+function lgRestoOf(s){ return (lgByF()[s.id] || []).filter(o => o.rub === 'resto' && !DEAD.includes(o.statut) && o.nec !== 'Non'); }
+function lgRestoTab(){
+  const rows = [];
+  for (const s of lgWin()){
+    if (s.logist === 'Oui') continue;
+    const R = lgRestoOf(s).filter(o => lgRestoN(o) > 0);
+    if (R.length) for (const o of R) rows.push({s, o}); else if (s.debut > lgT()) rows.push({s, o: null});
+  }
+  const nP = rows.filter(r => r.o).length;
+  const tr = rows.map(({s, o}) => { const v = lgNeed(s).ville || '';
+    return `<tr class="lgtr ${o ? '' : 'lgr0'}" data-lgresto="${esc(s.id)}|${esc(o?.id || '')}" tabindex="0"><td class="d">${esc(lgDc(s.debut))}${s.fin && s.fin !== s.debut ? `<div class="note">${esc(spanDays(s.debut, s.fin))} jours</div>` : ''}</td><td><b>${esc(s.client)}</b><div class="note">${esc(s.titre)}${v ? ' · ' + esc(v) : ''}</div></td>
+    <td>${o ? `<b>${esc(o.traiteur || 'Traiteur à choisir')}</b><div class="note">${esc(lgRestoTxt(o))}</div>` : '<span class="note">Aucune prestation</span>'}</td><td class="d">${o ? esc(lgRestoTot(o)) + ' pers.' : ''}</td><td class="d">${o && lcost(o) ? esc(money(lcost(o))) : ''}</td><td>${o ? stPill(o.statut) : '<button type="button" class="btn alt sm">Choisir</button>'}</td></tr>`; }).join('');
+  return `<div class="box lgtripbox"><div class="lgtriph"><div><h3 style="margin:0">🍽 Restauration des formations à venir</h3><div class="note">60 prochains jours · ${nP} réservation(s) avec prestations · une formation sans prestation cochée ne crée aucune tâche · cliquez une ligne pour cocher les prestations</div></div></div>
+  ${rows.length ? `<div class="tbl"><table class="lgtript"><thead><tr><th>Début</th><th>Formation</th><th>Prestations</th><th>Personnes</th><th>Coût</th><th>Statut</th></tr></thead><tbody>${tr}</tbody></table></div>` : '<p class="note">Aucune formation dans les 60 prochains jours.</p>'}</div>
+  <h3 style="margin:18px 0 6px">Toutes les prestations de restauration</h3>`;
+}
+const ago = iso => { const m = Math.round((Date.now() - Date.parse(iso)) / 6e4); if (isNaN(m)) return ''; if (m < 1) return "à l'instant"; if (m < 60) return `il y a ${m} min`; const h = Math.round(m/60); if (h < 24) return `il y a ${h} h`; const d = Math.round(h/24); return d < 8 ? `il y a ${d} j` : new Date(iso).toLocaleDateString('fr-FR'); };
 const isNewS = s => { const h = (s.hist || []).find(x => x && /Création de la session/.test(x.quoi || '')); return !!(h && h.le && Date.now() - Date.parse(h.le) < 7 * 864e5); };
 const fdr = (s, f) => fd(s) + (f && f !== s ? ' → ' + fd(f) : '');
 const fTok = t => gNorm(t).split(' ').filter(w => w.length > 2);
@@ -348,9 +1069,71 @@ const ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-$
 const addD = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const wkStart = d => { const x = new Date(d); x.setHours(0,0,0,0); x.setDate(x.getDate() - x.getDay()); return x; };
 const wkRange = off => { const a = addD(wkStart(today()), 7 * off); return [ymd(a), ymd(addD(a, 6)), a]; };
+const memb = id => EQ.membres.find(m => m.id === id);
+const mPre = m => { const n = String(m?.nom || '').trim(), p = n.split(/\s+/)[0]; return EQ.membres.some(x => x.id !== m?.id && nrm(String(x.nom || '').trim().split(/\s+/)[0]) === nrm(p)) ? n : p; };
+const mName = id => id === 'direction' ? 'Direction' : (mPre(memb(id)) || id || '—');
+let TK = [], TNV = {}, TN = {m: '', tag: ''}, tnLastN = -1;
+const TN_FC = ['sabrina', 'rahim', 'ouarda', 'loudmila'];
 const TN_OFF = ['Annulée', 'Reportée', 'Clôturée'];
 const tnOn = s => !TN_OFF.includes(etat(s));
+const tnSess = s => `${s.client} · ${s.titre}`;
 const tnD = x => { const d = pd(x); return d ? d.toLocaleDateString('fr-FR', {day: 'numeric', month: 'short'}) : '—'; };
+function tnAuto(mid){
+  const m = memb(mid); if (!m) return [];
+  const out = [], t = ymd(today()), [w0, w1] = wkRange(0);
+  const add = (s, grp, titre, tags, niv, ech) => out.push({k: 'a_' + mid + '_' + s.id + '_' + grp, auto: true, pour: mid, sess: s.id, grp, titre, tags, niv, ech, sub: tnSess(s)});
+  for (const s of SXQ('')){
+    if (!tnOn(s)) continue;
+    const d = days(s.debut), ended = s.fin ? s.fin < t : (s.debut && s.debut < t), dEnd = s.fin ? -days(s.fin) : null;
+    if (m.fonc === 'admin'){
+      if (d !== null && d >= 0 && d <= 15){
+        const miss = [['docs', 'Documents'], ['logist', 'Logistique']].filter(([k]) => !isDone(s, k) && s[k] !== 'N/A');
+        if (miss.length){ const tags = [...new Set(miss.map(x => x[1]))]; add(s, d < 2 ? 'retard' : 'prep', `${d < 2 ? 'En retard' : 'À préparer avant le ' + tnD(rgEch(s, 'docs'))} : ${tags.join(', ').toLowerCase()} · début ${d === 0 ? "aujourd'hui" : 'dans ' + d + ' j'}`, tags, d < 2 ? 'r' : d === 2 ? 'o' : 'i', rgEch(s, 'docs')); }
+      }
+      if (false && !fpSent(s) && !s.nbapp && s.form !== 'N/A' && d !== null && d >= 0 && d <= 7 && !ended) add(s, 'fpnb', `Nombre d'apprenants à saisir · la feuille de présence part à l'intervenant dès qu'il est connu (J-3) · début ${d === 0 ? "aujourd'hui" : 'dans ' + d + ' j'}`, ['Présence'], d <= 3 ? 'r' : 'o', s.debut); // patch47
+      if (esTacheMail(s, d) && (!s.qrenv || !fpSent(s) || !s.rpenv)) add(s, 'mailintv', `${s.formateur ? 'E-mail de « ' + s.formateur + ' » à ajouter au Répertoire' : 'Intervenant à renseigner'} · sans lui, aucun envoi automatique · début ${d === 0 ? "aujourd'hui" : 'dans ' + d + ' j'}`, ['Intervenant'], d < 2 ? 'r' : 'o', s.debut); // patch50
+      if (!fpSent(s) && !rgDocs(s) && s.form !== 'N/A' && d !== null && d >= 0 && d <= 2 && !ended) add(s, 'fp', `Feuille de présence à transmettre à l'intervenant · ${d > 0 ? 'début dans ' + d + ' j' : 'aujourd\'hui'}`, ['Présence', 'Intervenant'], d <= 1 ? 'r' : 'o', s.debut); // patch45
+      if (ended && !s.fprecu && s.pres !== 'Oui' && dpIn(s) && s.rapport !== 'Oui' && dEnd !== null && dEnd <= 15) add(s, 'fpret', `Feuille de présence signée à récupérer auprès de ${s.formateur || "l'intervenant"}, puis à marquer reçue`, ['Présence'], dEnd > 3 ? 'r' : 'o', s.fin || s.debut); // patch51
+      if (!s.qrenv && !rgDocs(s) && s.pres !== 'Oui' && s.pres !== 'N/A' && d !== null && d <= 3 && !ended) add(s, 'qr', `QR code d'évaluation à transmettre à l'intervenant · ${d > 0 ? 'début dans ' + d + ' j' : 'session en cours'}`, ['Évaluations', 'Intervenant'], d <= 1 ? 'r' : 'o', s.debut);
+      if (ended && s.qrenv && s.pres !== 'Oui' && s.pres !== 'N/A' && dEnd !== null && dEnd >= 1 && dEnd <= 7 && !(evStat(s.id)?.n)) add(s, 'evrel', `Aucune évaluation reçue depuis la fin (${tnD(s.fin || s.debut)}) · renvoyer le QR code à l'intervenant`, ['Évaluations', 'Intervenant'], dEnd > 3 ? 'r' : 'o', s.fin || s.debut);
+      if (!riLast(s.id) && !s.rpenv && s.form !== 'N/A' && ((d !== null && d <= 0 && !ended) || (ended && dEnd !== null && dEnd <= 2))) add(s, 'rit', `Rapport ${riLib(s)} à transmettre à l'intervenant (e-mail distinct de l'évaluation)`, ['Rapport', 'Intervenant'], 'o', s.fin || s.debut); // patch44
+      if (s.rpenv && !s.suprecu && s.form !== 'N/A' && ended && dEnd !== null && dEnd >= 3 && dEnd <= 15) add(s, 'suprel', `Support ${riConf(s) ? 'de conférence' : 'de formation'} non reçu de ${s.formateur || "l'intervenant"} (rappel automatique ${s.spenv ? 'envoyé le ' + tnD(s.spenv) : 'prévu'}) · relancer, ou cocher « Support reçu » dans la fiche`, ['Rapport', 'Intervenant'], dEnd > 3 ? 'r' : 'o', s.fin || s.debut); // patch54
+      if (!riLast(s.id) && s.rapport !== 'Oui' && s.rpenv && ended && dEnd !== null && dEnd >= 3 && dEnd <= 15) add(s, 'rirel', `Rapport ${riLib(s)} de l'intervenant non reçu depuis ${dEnd} j · relancer ${s.formateur || 'l\'intervenant'}`, ['Rapport', 'Intervenant'], dEnd > 3 ? 'r' : 'o', s.fin || s.debut);
+      if (ended && s.attest !== 'Oui' && s.attest !== 'N/A'){ const late = dEnd !== null && dEnd > 7;
+        add(s, 'attest', `Attestations à envoyer${s.nbapp ? ' (' + s.nbapp + ' apprenants)' : ''}${!s.attdeb ? ' · numéros à saisir' : ''}`, ['Attestations'], late ? 'r' : 'o', s.fin || s.debut); }
+    }
+    if (m.fonc === 'rapports' && s.rapport !== 'Oui' && s.rapport !== 'N/A'){
+      const fin = s.fin || s.debut; if (!fin) continue;
+      const tags = ['Rapport'].concat(s.pres === 'Oui' ? [] : ['Évaluations']);
+      if (dpIn(s) && dpComplet(s)){ const e = dpEch(s); add(s, 'rpf', `Dossier complet (feuille signée, évaluations, rapport de l'intervenant) · rapport final à transmettre au client avant le ${tnD(e)}`, ['Rapport'], e < t ? 'r' : 'o', e); } // patch51
+      { const rr = riLast(s.id); if (rr && !dpComplet(s)) add(s, 'rpi', `📄 Rapport ${riLib(s)} de l'intervenant reçu le ${tnD(rr.t.slice(0, 10))} · préparer la version finale`, ['Rapport'], fin < t && dEnd > 7 ? 'r' : 'o', fin); } // patch44
+      { const st = evStat(s.id); if (st && st.n && !dpComplet(s)) add(s, 'eval', `${st.n} évaluation${st.n > 1 ? 's' : ''} à chaud reçue${st.n > 1 ? 's' : ''} · ${st.glob.toFixed(1).replace('.', ',')}/5, ${st.sat} % de satisfaits · synthèse à intégrer au rapport`, ['Évaluations', 'Rapport'], fin < t && -days(fin) >= 2 ? 'o' : 'i', fin); }
+      if (fin >= w0 && fin <= w1) add(s, 'actif', `Rapport actif cette semaine · fin ${tnD(fin)}`, tags, fin < t ? 'o' : 'i', fin);
+      else if (fin < t && dEnd > 7) add(s, 'instance', `Rapport en instance depuis ${dEnd - 7} j (fin le ${tnD(fin)})`, tags, 'r', fin);
+      else if (fin < t) add(s, 'actif', `Rapport à rédiger · fin ${tnD(fin)}`, tags, 'o', fin);
+    }
+    if (m.fonc === 'compte' && pfOf(s.client) === m.pf){
+      if (false && !fpSent(s) && !s.nbapp && s.form !== 'N/A' && d !== null && d >= 0 && d <= 7 && !ended) add(s, 'fpnb', `Nombre d'apprenants à saisir · la feuille de présence part à l'intervenant dès qu'il est connu (J-3) · début ${d === 0 ? "aujourd'hui" : 'dans ' + d + ' j'}`, ['Présence'], d <= 3 ? 'r' : 'o', s.debut); // patch47
+      { const TG = {bc: 'BC', form: 'Intervenant', liste: 'Liste apprenants', docs: 'Documents'}, miss = AVANT.filter(([k]) => s[k] !== 'N/A' && !isDone(s, k)); // patch122 : une seule ligne par session
+        if (d !== null && d >= 0 && d <= 15 && miss.length) add(s, 'bc', `${miss.map(x => x[1]).join(', ')} : ${d < 2 ? 'délai dépassé' : 'à cocher avant le ' + tnD(rgEch(s, 'docs'))} · début ${d === 0 ? "aujourd'hui" : 'dans ' + d + ' j'}`, miss.map(([k]) => TG[k]), d < 2 ? 'r' : d === 2 ? 'o' : 'i', rgEch(s, 'docs')); }
+      if (ended && s.factenv !== 'Oui' && s.factenv !== 'N/A') add(s, 'fact', `Facture à envoyer${+s.ht ? '' : ' · montant HT à compléter'}`, ['Facture'], dEnd > 7 ? 'r' : 'o', s.fin || s.debut);
+    }
+  }
+  return out;
+}
+function tnList(mid){
+  const man = TK.filter(x => x.pour === mid && !x.fait && !tkAuto(x)).map(x => ({...x, ech: tkEch(x)})).map(x => { const d = days(x.ech); const s = x.sess ? S.find(y => y.id === x.sess) : null;
+    return {...x, k: 'm_' + x.id, grp: 'man', niv: d !== null && d < 0 ? 'r' : tkSt(x) === 'reprise' || (x.tags || []).includes('Urgent') || (d !== null && d <= 1) ? 'o' : 'i', sub: s ? tnSess(s) : (x.note || '')}; });
+  return [...tnAuto(mid), ...man].sort((a, b) => ({r: 0, o: 1, i: 2}[a.niv] - {r: 0, o: 1, i: 2}[b.niv]) || String(a.ech || '9').localeCompare(String(b.ech || '9')));
+}
+function bindTn(m){
+  m.querySelectorAll('[data-tnw]').forEach(b => b.addEventListener('click', ev => { if (ev.target.closest('[data-tnbell]')){ tnOpen(b.dataset.tnw); return; } TN.m = b.dataset.tnw; TN.tag = ''; render(); }));
+  m.querySelectorAll('[data-tntag]').forEach(b => b.addEventListener('click', () => { TN.tag = b.dataset.tntag; render(); }));
+  m.querySelectorAll('[data-tkdone]').forEach(b => b.addEventListener('click', async () => { const x = TK.find(y => y.id === b.dataset.tkdone); if (!x || !db) return; const d = {...x}; delete d.id; d.fait = new Date().toISOString(); d.faitPar = ME || '';
+    try { await db.collection('taches').doc(x.id).set(d); toast('Tâche terminée'); } catch(e){ toast("Échec de l'enregistrement"); } }));
+  const n = m.querySelector('#tk-new'); if (n) n.onclick = () => tkOpen();
+  m.querySelectorAll('[data-tnqr]').forEach(b => b.addEventListener('click', ev => { ev.stopPropagation(); qrOpen(b.dataset.tnqr); }));
+}
 const qrDates = s => { const a = pd(s.debut), b = pd(s.fin || s.debut); if (!a) return ''; const f = d => d.toLocaleDateString('fr-FR', {day: 'numeric', month: 'long', year: 'numeric'}); return b && +b !== +a ? `du ${a.toLocaleDateString('fr-FR', {day: 'numeric', month: 'long'})} au ${f(b)}` : `le ${f(a)}`; };
 function intvOf(name){ const n = nrm(name); if (!n) return null; const toks = n.split(/[\s\-_]+/).filter(w => w.length > 2 && !['dr','pr','mme','m.'].includes(w));
   return REF.formateurs.find(r => nrm(r[1]) === n) || REF.formateurs.find(r => { const t = nrm(r[1]).split(/[\s\-_]+/); return toks.length >= 2 && toks.every(w => t.includes(w)); }) || null; }
@@ -365,6 +1148,9 @@ function evStat(sid){
   const sat = Math.round(100 * all.filter(v => v >= 4).length / all.length);
   return {n, reps, e, moy, glob, sat, last: reps[0].t};
 }
+const TAG_COL = {Documents: '#2E86DE', Logistique: '#8E44AD', Intervenant: '#16A085', 'Liste apprenants': '#CA6F1E', Attestations: '#1F5FA8', Rapport: '#27AE60', 'Évaluations': '#38B6FF', BC: '#B7950B', Facture: '#7281A4', Urgent: '#E74C3C'};
+const tagC = g => TAG_COL[g] || '#7281A4';
+const tagPill = g => `<span class="tg" style="background:${tagC(g)}1f;color:${tagC(g)};border:1px solid ${tagC(g)}55">${esc(g)}</span>`;
 const SP_ITEMS = [['form', 'Intervenant'], ['liste', 'Liste'], ['prep', 'Préparation'], ['docs', 'Documents'], ['logist', 'Logistique'], ['bc', 'BC'], ['qrenv', 'QR évaluation']];
 const spDone = (s, k) => k === 'qrenv' ? !!s.qrenv || isDone(s, 'docs') : (s[k] === 'N/A' || isDone(s, k) || (k === 'prep' && isDone(s, 'docs')));
 const spJour = d => { const x = pd(d); return x ? x.toLocaleDateString('fr-FR', {weekday: 'short', day: 'numeric', month: 'short'}) : '—'; };
@@ -462,6 +1248,94 @@ function bindPs(m){
     if (trk.scrollLeft + trk.clientWidth >= trk.scrollWidth - 2) trk.scrollLeft = 0; else trk.scrollLeft += 1; }, 30);
 }
 function vSessionsP(){ const h = vSessions(), i = h.indexOf('</p>'), top = psBlock() + (filt.client ? '<h2 class="tnh">Toutes les sessions du partenaire</h2>' : spBlock()); return i < 0 ? top + h : h.slice(0, i + 4) + top + h.slice(i + 4); }
+function vTaches(){
+  const who = isDirU() ? TN_FC : (ME_M && TN_FC.includes(ME_M.id) ? [ME_M.id] : TN_FC);
+  if (!who.includes(TN.m)) TN.m = ME_M && who.includes(ME_M.id) ? ME_M.id : who[0];
+  const all = tnList(TN.m), t = ymd(today()), old = ymd(addD(today(), -21)), vu = tnVu(TN.m);
+  const tags = [...new Set(all.flatMap(x => x.tags || []))];
+  const L = TN.tag ? all.filter(x => (x.tags || []).includes(TN.tag)) : all;
+  const isOld = x => x.auto && x.niv === 'r' && x.ech && x.ech < old;
+  const nouv = x => !x.auto && x.cree && x.cree > vu;
+  const row = x => `<div class="tnr ${x.niv}${nouv(x) ? ' tnnew' : ''}"><div><b>${nouv(x) ? '<span class="pill p-n">Nouveau</span> ' : ''}${esc(x.titre)}</b><div class="note">${esc(x.sub || '')}${x.ech ? ' · ' + tnD(x.ech) : ''}${(x.tags || []).length ? ' ' + (x.tags || []).map(tagPill).join(' ') : ''}${!x.auto && x.par ? `<span class="hby note" data-uid="${esc(x.par)}"></span>` : ''}</div></div>
+    <div class="acts">${(x.grp === 'qr' || x.grp === 'evrel') ? `<button type="button" class="btn sm sky" data-tnqr="${esc(x.sess)}">📱 Envoyer</button>` : ''}${x.sess ? `<button type="button" class="btn sm alt" data-open="${esc(x.sess)}">Fiche</button>` : ''}${x.auto ? '' : `<button type="button" class="btn sm" data-tkdone="${esc(x.id)}">✓ Fait</button>`}</div></div>`;
+  const cur = L.filter(x => !isOld(x)), arr = L.filter(isOld);
+  const B = [['r', '🔴 En retard', 'Délai dépassé et non coché'], ['o', '🟠 Cette semaine', 'À traiter dans les prochains jours'], ['i', '🔵 À venir', 'À anticiper']];
+  const nNew = all.filter(nouv).length;
+  return `<h1>Mes tâches</h1><p class="sub">Les tâches calculées se ferment toutes seules quand la case est cochée dans la fiche ; les tâches attribuées se ferment avec « ✓ Fait ».</p>
+  <div class="bar tnchips">${who.map(k => { const n = tnList(k), r = n.filter(x => x.niv === 'r').length, u = tnUnread(k).length; return `<button type="button" class="tnc ${k === TN.m ? 'on' : ''}" data-tnw="${k}">${typeof tav === 'function' ? tav(k, 28) : ''}<span><b>${esc(mName(k))}</b><small>${n.length} tâche(s)${r ? ` · <em>${r} en retard</em>` : ''}</small></span>${u && !bmOn() ? `<i class="tnb" title="Notifications non lues" data-tnbell="${k}">🔔 ${u}</i>` : ''}</button>`; }).join('')}</div>
+  ${nNew ? `<div class="tnalert">🔔 <b>${nNew} nouvelle${nNew > 1 ? 's' : ''} tâche${nNew > 1 ? 's' : ''} attribuée${nNew > 1 ? 's' : ''}</b> à ${esc(mName(TN.m))}. Elle${nNew > 1 ? 's sont' : ' est'} signalée${nNew > 1 ? 's' : ''} « Nouveau » ci-dessous.<button type="button" class="btn sm" data-tnread="${esc(TN.m)}">J'ai vu</button></div>` : ''}
+  <div class="bar tagbar"><button type="button" class="tgf ${!TN.tag ? 'on' : ''}" data-tntag="">Tous <b>${all.length}</b></button>${tags.map(g => `<button type="button" class="tgf ${TN.tag === g ? 'on' : ''}" data-tntag="${esc(g)}" style="--tc:${tagC(g)}"><i></i>${esc(g)} <b>${all.filter(x => (x.tags || []).includes(g)).length}</b></button>`).join('')}<button type="button" class="btn sky sm" id="tk-new" style="margin-left:auto">+ Attribuer une tâche</button></div>
+  <div class="tnsum"><div class="r"><b>${cur.filter(x => x.niv === 'r').length}</b><span>en retard</span></div><div class="o"><b>${cur.filter(x => x.niv === 'o').length}</b><span>cette semaine</span></div><div class="i"><b>${cur.filter(x => x.niv === 'i').length}</b><span>à venir</span></div><div><b>${arr.length}</b><span>arriéré</span></div></div>
+  ${B.map(([n, lib, sub]) => { const xs = cur.filter(x => x.niv === n); return `<h2 class="tnh">${lib} <span class="note">(${xs.length}) · ${sub}</span></h2>${xs.length ? xs.map(row).join('') : '<p class="note">Rien ici.</p>'}`; }).join('')}
+  ${(() => { const F = TK.filter(x => x.pour === TN.m && tkAuto(x)); return F.length ? `<details class="tnarr" open><summary>✅ Faites, rien à cocher de plus : ${F.length}</summary>${F.map(x => `<div class="tnr g"><div><b>${tkPillSt(x)} ${esc(x.titre)}</b><div class="note">${tkLien(x) === 'docs' ? 'documents envoyés' : 'logistique validée'}</div></div><div class="acts"><button type="button" class="btn sm alt" data-open="${esc(x.sess)}">Fiche</button></div></div>`).join('')}</details>` : ''; })()}
+  ${arr.length ? `<details class="tnarr"><summary>🗂 Arriéré : ${arr.length} tâche(s) de plus de 3 semaines</summary>${arr.map(row).join('')}</details>` : ''}`;
+}
+function bindTk2(m){
+  
+  m.querySelectorAll('[data-tnread]').forEach(b => b.addEventListener('click', () => tnMarkRead(b.dataset.tnread)));
+}
+const tkMeKey = () => (ME_M && TN_FC.includes(ME_M.id)) ? ME_M.id : (isDirU() ? 'direction' : (ME_M?.id || ''));
+const tkSt = x => x.conf ? 'confirme' : x.fait ? 'fait' : tkAuto(x) ? 'auto' : (x.st || '');
+const TK_ST = {auto: ['✅ Fait', 'p-g'], '': ['À faire', 'p-x'], cours: ['🔵 En cours', 'p-s'], bloq: ['⚠ Bloquée', 'p-r'], reprise: ['↩ À reprendre', 'p-r'], fait: ['✅ Achevée · à confirmer', 'p-g'], confirme: ['👍 Confirmée', 'p-g']};
+const tkPillSt = x => { const [l, c] = TK_ST[tkSt(x)] || TK_ST['']; return `<span class="pill ${c}">${l}</span>` + (x.recu && !['fait', 'confirme', 'auto'].includes(tkSt(x)) ? ` <span class="pill p-s" title="Réception confirmée le ${esc(new Date(x.recu).toLocaleString('fr-FR'))}">👍 Bien reçue</span>` : ''); };
+const TAG2F = {Logistique: ['logist', 'Logistique validée'], Documents: ['prep', 'Documents préparés'], Intervenant: ['form', 'Formateur confirmé'], 'Liste apprenants': ['liste', 'Liste apprenants'],
+  Attestations: ['attest', 'Attestations envoyées'], Rapport: ['rapport', 'Rapport transmis'], BC: ['bc', 'BC reçu'], Facture: ['factenv', 'Facture envoyée'], 'Évaluations': ['pres', 'Présence & évaluations']};
+const TK_VUE = {v: 'mes', p: ''};
+function vConfiees(){
+  const me = tkMeKey(), dir = isDirU();
+  const mine = TK.filter(x => dir ? true : tkGv(x) === me), who = [...new Set(mine.map(x => x.pour))].filter(k => TN_FC.includes(k));
+  const L = TK_VUE.p ? mine.filter(x => x.pour === TK_VUE.p) : mine, t = ymd(today()), old = new Date(Date.now() - 30 * 864e5).toISOString();
+  const late = tkTard; // patch122
+  const G = [['fait', '✅ Achevées : à confirmer', x => tkSt(x) === 'fait'], ['bloq', '⚠ Bloquées : besoin d\'aide', x => tkSt(x) === 'bloq'], ['retard', '🔴 En retard', x => late(x) && tkSt(x) !== 'bloq'],
+    ['cours', '🔵 En cours', x => !late(x) && tkSt(x) === 'cours'], ['afaire', 'Dans les délais', x => !late(x) && ['', 'reprise'].includes(tkSt(x))], ['auto', '✅ Faites : la case est cochée dans la session', x => tkSt(x) === 'auto']];
+  const row = x => { const s = x.sess ? S.find(y => y.id === x.sess) : null, st = tkSt(x);
+    const info = st === 'fait' && x.cr ? `<div class="tkcr">📝 ${esc(x.cr)}</div>` : st === 'bloq' && x.bloqMsg ? `<div class="tkcr r">⚠ ${esc(x.bloqMsg)}</div>` : st === 'reprise' && x.motifR ? `<div class="tkcr r">↩ ${esc(x.motifR)}</div>` : '';
+    const acts = st === 'fait' ? `<button type="button" class="btn sm" data-tkok="${esc(x.id)}">👍 Confirmer</button><button type="button" class="btn sm alt" data-tka="${esc(x.id)}" data-q="reprise">↩ À reprendre</button>` : ['confirme', 'auto'].includes(st) ? '' : `<button type="button" class="btn sm alt" data-tka="${esc(x.id)}" data-q="relance">🔔 Relancer</button>`;
+    return `<div class="tnr ${st === 'bloq' || late(x) ? 'r' : ['fait', 'auto'].includes(st) ? 'g' : 'i'}"><div><b>${esc(x.titre)}</b><div class="note">${typeof tav === 'function' ? tav(x.pour, 20) : ''} ${esc(mName(x.pour))} · ${tkPillSt(x)}${tkEch(x) ? ' · échéance ' + tnD(tkEch(x)) : ''}${s ? ' · ' + esc(tnSess(s)) : ''}${(x.tags || []).length ? ' ' + x.tags.map(tagPill).join(' ') : ''}${dir && tkGv(x) !== 'direction' ? ` · confiée par ${esc(mName(tkGv(x)))}` : ''}${x.relance ? ` · relancée ${esc(ago(x.relance))}` : ''}</div>${info}</div>
+      <div class="acts">${s ? `<button type="button" class="btn sm alt" data-open="${esc(s.id)}">Fiche</button>` : ''}${acts}</div></div>`; };
+  const conf = L.filter(x => tkSt(x) === 'confirme' && (x.conf || '') > old);
+  return `<h1>Mes tâches</h1><p class="sub">📤 Les tâches que ${dir ? 'la direction et l\'équipe ont' : 'vous avez'} confiées, et où elles en sont. Une tâche achevée attend votre 👍 ou un ↩ ; « Relancer » envoie un rappel (🔔 + e-mail).</p>
+  ${tkTabs()}
+  <div class="bar tnchips"><button type="button" class="tgf ${!TK_VUE.p ? 'on' : ''}" data-tkp="">Toutes <b>${mine.filter(x => !['confirme', 'auto'].includes(tkSt(x))).length}</b></button>${who.map(k => `<button type="button" class="tgf ${TK_VUE.p === k ? 'on' : ''}" data-tkp="${k}">${esc(mName(k))} <b>${mine.filter(x => x.pour === k && !['confirme', 'auto'].includes(tkSt(x))).length}</b></button>`).join('')}</div>
+  ${G.map(([k, lib, f]) => { const xs = L.filter(f).sort((a, b) => String(a.ech || '9').localeCompare(String(b.ech || '9'))); return xs.length ? `<h2 class="tnh">${lib} <span class="note">(${xs.length})</span></h2>${xs.map(row).join('')}` : ''; }).join('') || '<p class="note">Aucune tâche en cours.</p>'}
+  ${conf.length ? `<details class="tnarr"><summary>👍 Confirmées ces 30 derniers jours : ${conf.length}</summary>${conf.map(row).join('')}</details>` : ''}`;
+}
+function tkTabs(){
+  const me = tkMeKey(), dir = isDirU(), n = TK.filter(x => (dir || tkGv(x) === me) && ['fait', 'bloq'].includes(tkSt(x))).length;
+  const canMes = ME_M && TN_FC.includes(ME_M.id) || dir;
+  return `<div class="pfbar" role="group" aria-label="Vue">${canMes ? `<button type="button" class="chipf ${TK_VUE.v === 'mes' ? 'on' : ''}" data-tkv="mes">📥 Tâches à faire</button>` : ''}<button type="button" class="chipf ${TK_VUE.v === 'conf' ? 'on' : ''}" data-tkv="conf">📤 Tâches confiées${n ? ` <b class="tkbadge">${n}</b>` : ''}</button></div>`;
+}
+function vTaches(){
+  if (TK_VUE.v === 'conf' || !(isDirU() || (ME_M && TN_FC.includes(ME_M.id)))) return vConfiees();
+  const who = isDirU() ? TN_FC : (ME_M && TN_FC.includes(ME_M.id) ? [ME_M.id] : TN_FC);
+  if (!who.includes(TN.m)) TN.m = ME_M && who.includes(ME_M.id) ? ME_M.id : who[0];
+  const all = tnList(TN.m), t = ymd(today()), old = ymd(addD(today(), -21)), vu = tnVu(TN.m);
+  const tags = [...new Set(all.flatMap(x => x.tags || []))];
+  const L = TN.tag ? all.filter(x => (x.tags || []).includes(TN.tag)) : all;
+  const isOld = x => x.auto && x.niv === 'r' && x.ech && x.ech < old;
+  const nouv = x => !x.auto && x.cree && x.cree > vu;
+  const row = x => `<div class="tnr ${x.niv}${nouv(x) ? ' tnnew' : ''}"><div><b>${nouv(x) ? '<span class="pill p-n">Nouveau</span> ' : ''}${!x.auto && tkSt(x) ? tkPillSt(x) + ' ' : ''}${esc(x.titre)}</b><div class="note">${esc(x.sub || '')}${x.ech ? ' · ' + tnD(x.ech) : ''}${(x.tags || []).length ? ' ' + (x.tags || []).map(tagPill).join(' ') : ''}${!x.auto ? ` · confiée par ${esc(mName(tkGv(x)))}` : ''}</div>${!x.auto && tkSt(x) === 'reprise' && x.motifR ? `<div class="tkcr r">↩ ${esc(x.motifR)}</div>` : ''}${!x.auto && tkSt(x) === 'bloq' && x.bloqMsg ? `<div class="tkcr r">⚠ ${esc(x.bloqMsg)}</div>` : ''}</div>
+    <div class="acts">${(x.grp === 'qr' || x.grp === 'evrel') ? `<button type="button" class="btn sm sky" data-tnqr="${esc(x.sess)}">📱 Envoyer</button>` : ''}${x.sess ? `<button type="button" class="btn sm alt" data-open="${esc(x.sess)}">Fiche</button>` : ''}${x.auto ? '' : `${['', 'reprise'].includes(tkSt(x)) ? `<button type="button" class="btn sm alt" data-tkgo="${esc(x.id)}">🔵 Je m'en occupe</button>` : ''}<button type="button" class="btn sm" data-tka="${esc(x.id)}" data-q="fait">✅ Achevée</button>${tkSt(x) !== 'bloq' ? `<button type="button" class="btn sm alt" data-tka="${esc(x.id)}" data-q="bloq">⚠ Bloquée</button>` : ''}`}</div></div>`;
+  const cur = L.filter(x => !isOld(x)), arr = L.filter(isOld);
+  const B = [['r', '🔴 En retard', 'Délai dépassé et non coché'], ['o', '🟠 Cette semaine', 'À traiter dans les prochains jours'], ['i', '🔵 À venir', 'À anticiper']];
+  const nNew = all.filter(nouv).length;
+  return `<h1>Mes tâches</h1><p class="sub">Les tâches calculées se ferment toutes seules quand la case est cochée dans la fiche ; les tâches attribuées se ferment avec « ✅ Achevée » : la personne qui vous l'a confiée est prévenue.</p>
+  ${tkTabs()}
+  <div class="bar tnchips">${who.map(k => { const n = tnList(k), r = n.filter(x => x.niv === 'r').length, u = tnUnread(k).length; return `<button type="button" class="tnc ${k === TN.m ? 'on' : ''}" data-tnw="${k}">${typeof tav === 'function' ? tav(k, 28) : ''}<span><b>${esc(mName(k))}</b><small>${n.length} tâche(s)${r ? ` · <em>${r} en retard</em>` : ''}</small></span>${u && !bmOn() ? `<i class="tnb" title="Notifications non lues" data-tnbell="${k}">🔔 ${u}</i>` : ''}</button>`; }).join('')}</div>
+  ${nNew ? `<div class="tnalert">🔔 <b>${nNew} nouvelle${nNew > 1 ? 's' : ''} tâche${nNew > 1 ? 's' : ''} attribuée${nNew > 1 ? 's' : ''}</b> à ${esc(mName(TN.m))}. Elle${nNew > 1 ? 's sont' : ' est'} signalée${nNew > 1 ? 's' : ''} « Nouveau » ci-dessous.<button type="button" class="btn sm" data-tnread="${esc(TN.m)}">J'ai vu</button></div>` : ''}
+  <div class="bar tagbar"><button type="button" class="tgf ${!TN.tag ? 'on' : ''}" data-tntag="">Tous <b>${all.length}</b></button>${tags.map(g => `<button type="button" class="tgf ${TN.tag === g ? 'on' : ''}" data-tntag="${esc(g)}" style="--tc:${tagC(g)}"><i></i>${esc(g)} <b>${all.filter(x => (x.tags || []).includes(g)).length}</b></button>`).join('')}<button type="button" class="btn sky sm" id="tk-new" style="margin-left:auto">+ Attribuer une tâche</button></div>
+  <div class="tnsum"><div class="r"><b>${cur.filter(x => x.niv === 'r').length}</b><span>en retard</span></div><div class="o"><b>${cur.filter(x => x.niv === 'o').length}</b><span>cette semaine</span></div><div class="i"><b>${cur.filter(x => x.niv === 'i').length}</b><span>à venir</span></div><div><b>${arr.length}</b><span>arriéré</span></div></div>
+  ${B.map(([n, lib, sub]) => { const xs = cur.filter(x => x.niv === n); return `<h2 class="tnh">${lib} <span class="note">(${xs.length}) · ${sub}</span></h2>${xs.length ? xs.map(row).join('') : '<p class="note">Rien ici.</p>'}`; }).join('')}
+  ${(() => { const F = TK.filter(x => x.pour === TN.m && tkAuto(x)); return F.length ? `<details class="tnarr" open><summary>✅ Faites, rien à cocher de plus : ${F.length}</summary>${F.map(x => `<div class="tnr g"><div><b>${tkPillSt(x)} ${esc(x.titre)}</b><div class="note">${tkLien(x) === 'docs' ? 'documents envoyés' : 'logistique validée'}</div></div><div class="acts"><button type="button" class="btn sm alt" data-open="${esc(x.sess)}">Fiche</button></div></div>`).join('')}</details>` : ''; })()}
+  ${arr.length ? `<details class="tnarr"><summary>🗂 Arriéré : ${arr.length} tâche(s) de plus de 3 semaines</summary>${arr.map(row).join('')}</details>` : ''}`;
+}
+function bindTk3(m){
+  m.querySelectorAll('[data-tka]').forEach(b => b.addEventListener('click', ev => { ev.stopPropagation(); tkAct(b.dataset.tka, b.dataset.q); }));
+  m.querySelectorAll('[data-tkgo]').forEach(b => b.addEventListener('click', ev => { ev.stopPropagation(); tkStart(b.dataset.tkgo); }));
+  m.querySelectorAll('[data-tkok]').forEach(b => b.addEventListener('click', ev => { ev.stopPropagation(); tkConfirm(b.dataset.tkok); }));
+  m.querySelectorAll('[data-tkv]').forEach(b => b.addEventListener('click', () => { TK_VUE.v = b.dataset.tkv; render(); }));
+  m.querySelectorAll('[data-tkp]').forEach(b => b.addEventListener('click', () => { TK_VUE.p = b.dataset.tkp; render(); }));
+}
 function UIV(){ return true; }
 const UB_LAST = {}, UB_ALL = {};
 function ubPost(m){
@@ -484,6 +1358,8 @@ function spPills(miss, niv){
   return `<span class="pill ${cls}" title="${esc('Manque : ' + miss.map(x => x[1]).join(', '))}">${miss.length} manquant${miss.length > 1 ? 's' : ''}</span>`;
 }
 let RI = {}, riSeen = null, RO = {};
+const riConf = s => /^\s*conf[ée]rence/i.test(String(s?.titre || s?.formation || '')) || s?.type === 'conference';
+const riLib = s => riConf(s) ? 'post-conférence' : 'post-formation';
 const riLast = sid => { const r = RI[sid]; if (!r) return null; const L = Object.entries(r.rep).map(([id, x]) => ({id, ...x})).filter(x => x && x.t).sort((a, b) => String(b.t).localeCompare(String(a.t))); return L.length ? {...L[0], n: L.length, doc: r} : null; };
 const presNomP = c => String(c || '').trim().split(/\s+/).map(w => /^[a-zà-ÿ]/.test(w) && w === w.toLowerCase() ? w.charAt(0).toUpperCase() + w.slice(1) : w).join(' ');
 let FP_ENV = {};
@@ -551,6 +1427,7 @@ function vEnvois(){
   <div class="bar"><button class="chip ${ES_F === 'tous' ? 'on' : ''}" data-esf="tous" type="button">Deux semaines</button><button class="chip ${ES_F === 'semaine' ? 'on' : ''}" data-esf="semaine" type="button">7 prochains jours</button><button class="chip ${ES_F === 'bloque' ? 'on' : ''}" data-esf="bloque" type="button">À compléter (${L.filter(F.bloque).length})</button></div>
   ${rows.length ? `<table class="estab"><thead><tr><th>Session</th><th>${ES_LIB.j7}</th><th>${ES_LIB.j2}</th><th>${ES_LIB.rp}</th></tr></thead><tbody>${body}</tbody></table>` : '<p class="note">Aucune session dans cette période.</p>'}`;
 }
+function esTacheMail(s, d){ const iv = intvOf(s.formateur); return !esExclu(s) && d !== null && d >= 0 && d <= 7 && (!s.formateur || !(iv && qrMailOk(iv[3]))); }
 let DP = {}, DP_BUSY = false, DPV = {f: 'todo'};
 const DP_DEP = '2026-11-01';
 const dpFin = s => s.fin || s.debut || '';
@@ -1108,6 +1985,7 @@ const pastilles = (() => {
   function lire() {
     for (const k in PF_OF) delete PF_OF[k]; ENVX = {}; const cree = {}; for (const x of E.nouv || []) if (!cree[x.sess] || x.cree < cree[x.sess]) cree[x.sess] = x.cree;
     REF.formateurs = (E.rep || []).filter(x => x.cat === 'intervenant').map(x => { const d = x.data; return [d.domaine || '', d.nom || '', d.tel || '', d.email || '', d.ville || '', d.spec || '']; });
+    const col = (cat, K) => (E.rep || []).filter(x => x.cat === cat).map(x => K.map(k => x.data[k] || '')); REF.contacts = col('contact', ['entreprise', 'nom', 'fonction', 'tel', 'email', 'ville']); REF.prestataires = col('prestataire', ['entreprise', 'nom', 'tel', 'email', 'ville', 'note']);
     S = (E.brut || []).filter(s => deux() || s.esp === SC()).map(s => { const o = { ...s.data, id: s.id, debut: s.debut || '', fin: s.fin || '', statut: s.data.statut || '', client: s.data.client || '', titre: s.data.titre || '' };
       for (const k of ETAPES_) o[k] = valEtape(s, k).v; for (const k of DATES_) { const v = valMarq(s, k).v; if (v) o[k] = v; else delete o[k]; }
       if (cree[s.id]) o.hist = [{ le: iso_(cree[s.id]), quoi: 'Création de la session' }];
@@ -1121,6 +1999,12 @@ const pastilles = (() => {
     ATC = { dernier: +(E.sync && E.sync.details && E.sync.details.compteur) || 0 };
     const lots = Object.keys(ATD).filter(k => !ATD[k].sid && !S.some(s => s.id === k)).map(id => ({ id, lot: true }));
     for (const s of [...S, ...lots]) if (!s.histo) for (const a of attEnAttente(s.id)) { const id = s.lot ? s.id : atDocFor(s.id), d = ATD[id] = ATD[id] || atDocNorm({ sid: s.id }); if (a.op === 'champ') d[a.f] = a.v || ''; if (a.op === 'et') { d.et[a.k] = { v: !!a.v, d: a.v ? atToday() : '' }; d.ap = d.ap.map(y => y.ann ? y : { ...y, et: { ...y.et, [a.k]: a.v ? y.et[a.k] || atToday() : '' } }); if (a.k === 'envcli') s.attest = a.v ? 'Oui' : 'Non'; } } // saisies pas encore reprises par l'application
+    L = (E.logi || []).filter(x => x.data.rub !== 'fact').map(x => ({ ...x.data, id: x.id, ...(x.sess && !x.data.sess ? { sess: x.sess } : {}) }));
+    const moi = E.profil.cle; if (!isDirU() && !TN_FC.includes(moi)) TN_FC.push(moi);
+    TK = (E.taches || []).map(t => { const x = { ...t.data, id: t.id, pour: t.pour, tags: t.data.tags || [] }; if (x.st === 'confirme' && !x.conf) x.conf = ((x.ev || []).filter(e => e.t === 'confirme').pop() || {}).le || x.fait || x.cree;
+      for (const r of (E.retours || []).filter(r => r.cible === t.id && !r.traite && /^tache_/.test(r.type)).sort((a, b) => a.id - b.id)) { const le = iso_(r.cree), k = r.type.slice(6); if (x.conf) break; if (k === 'recu') x.recu = x.recu || le; else if (k === 'fait') Object.assign(x, { st: 'fait', fait: le, cr: x.cr || r.texte }); else if (x.fait) continue; else if (k === 'cours') x.st = 'cours'; else if (k === 'bloq') Object.assign(x, { st: 'bloq', bloqMsg: r.texte }); }
+      return x; });
+    for (const k of new Set([moi, ...TK.flatMap(x => [x.pour, x.parM])])) if (k && k !== 'direction' && !memb(k) && nomComplet(k) !== k) EQ.membres.push({ id: k, nom: nomComplet(k), esp: 'fc', fonc: '', email: '' });
     AT_OK = !!E.attest;
     PRES = {}; for (const r of presLues || []) { const j = +r.jour; if (!r.session || !(j >= 1 && j <= 10)) continue; (PRES[r.session] = PRES[r.session] || { rep: {} }).rep['p' + r.id] = { j, nom: r.nom || '', prenom: r.prenom || '', t: r.created_at }; }
     ME_M = { id: E.profil.cle, nom: E.profil.nom }; ME_NAME = E.profil.nom;
@@ -1130,6 +2014,7 @@ const pastilles = (() => {
     if (presEn) return; presEn = true; const m = E.profil.modules || [], att = [];
     if (m.includes('presences')) att.push(api('presences?select=id,created_at,session,jour,nom,prenom&order=id.desc&limit=5000').then(r => presLues = r));
     if (!E.rep && m.includes('repertoire')) att.push(api('p_repertoire?select=id,cat,data').then(r => E.rep = r));
+    if (!E.logi && m.includes('logistique')) att.push(chargerLogi());
     if (!E.histo) att.push(complements('session').then(r => E.histo = r.map(x => ({ ...x, histo: true }))));
     if (!att.length) return; await Promise.all(att.map(p => p.catch(() => {}))); if (VUES[E.vue] && hote.isConnected) { lire(); render(); }
     setTimeout(() => presEn = false, 6e4);
@@ -1139,22 +2024,37 @@ const pastilles = (() => {
     view = VUES[E.vue] || view; if (view === 'plan' && racine.activeElement && racine.activeElement.id === 'plr-d') { PLR.att = true; return; }
     const m = zoneMain, ae = racine.activeElement, id = ae && ae.id, sel = ae && /^(INPUT|TEXTAREA)$/.test(ae.tagName) && typeof ae.selectionStart === 'number' ? [ae.selectionStart, ae.selectionEnd] : null;
     try {
-      m.innerHTML = ({ sessions: vSessionsP, plan: vPlan, docs: vDocs, dossiers: vDossiers, envois: vEnvois, attn: vAttn })[view]().replace(/ style="/g, ' data-st="'); poser(m);
+      m.innerHTML = ({ sessions: vSessionsP, plan: vPlan, docs: vDocs, dossiers: vDossiers, envois: vEnvois, attn: vAttn, logist: vLog, taches: vTaches })[view]().replace(/ style="/g, ' data-st="'); poser(m);
       m.querySelectorAll('.ps-sel [data-client]').forEach(b => b.remove()); // fiche du partenaire : montants, réservée à la direction
-      bindPs(m); bindDocs(m); bindDp(m); if (view === 'attn') droitsAttn(m); bindAttn(m); lierEcran(m); applySort(); ubPost(m); if (view === 'plan') plrMark(); premium(); pastilles(m);
+      bindPs(m); bindDocs(m); bindDp(m); if (view === 'attn') droitsAttn(m); bindAttn(m); if (view === 'logist') { droitsLog(m); bindL(m); } if (view === 'taches') { droitsTk(m); bindTn(m); bindTk2(m); bindTk3(m); } lierEcran(m); applySort(); ubPost(m); if (view === 'plan') plrMark(); premium(); pastilles(m);
       if (id) refocus(id, sel);
     } catch (e) { console.error(e); m.textContent = ''; m.append(h('h1', {}, 'Affichage impossible'), h('p', { class: 'sub' }, 'Vos données n\'ont pas été modifiées. Essayez une autre rubrique, ou rechargez la page.')); }
   }
   // étapes en consultation, et ce qui reste dans l'application de la direction (import du tableau PDF)
   function droitsAttn(m) { const imp = m.querySelector('#at-imp'); if (imp) imp.remove(); const R = new Map();
     m.querySelectorAll('[data-atid]').forEach(e => { const id = e.dataset.atid; if (!R.has(id)) { const r = rangAttest(id); R.set(id, !r ? 'Consultation' : attModifiable(r) ? '' : attRaison(r)); } const x = R.get(id); if (x || e.dataset.atak) { e.disabled = true; e.title = x || e.title + ' : par apprenant, dans l\'application de la direction'; } }); }
+  // facturation : pas de mention du montant ; confirmer, reprendre et relancer se font dans l'application de la direction ; en plus : « Bien reçue », détail et note
+  function droitsTk(m) { m.querySelectorAll('.tnr b').forEach(e => { if (/ · montant HT à compléter$/.test(e.textContent)) e.lastChild.textContent = e.lastChild.textContent.replace(/ · montant HT à compléter$/, ''); });
+    m.querySelectorAll('[data-tkok],[data-q=reprise],[data-q=relance]').forEach(e => { const id = e.dataset.tkok || e.dataset.tka, a = e.parentElement; e.remove(); if (!a.querySelector('[data-plus]')) a.append(plusTk(id, 'Détail', () => tkDetail(id))); });
+    m.querySelectorAll('[data-q=fait]').forEach(e => { const x = TK.find(y => y.id === e.dataset.tka); if (!x || x.pour !== E.profil.cle) { e.parentElement.querySelectorAll('[data-tka],[data-tkgo]').forEach(b => b.remove()); return; }
+      if (!x.recu) e.parentElement.prepend(plusTk(x.id, '👍 Bien reçue', async () => { try { await tkRetour('tache_recu', x.id); toast('C\'est noté.'); } catch (er) { toast('Échec : ' + er.message); } })); e.parentElement.append(plusTk(x.id, 'Détail', () => tkDetail(x.id))); });
+    if (TK_VUE.v === 'conf' || !m.querySelector('.tnsum')) { const p = m.querySelector('.sub'); p.textContent = p.textContent.replace(/ Une tâche achevée attend.*/, ''); } }
+  const plusTk = (id, t, f) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm alt'; b.dataset.plus = id; b.textContent = t; b.addEventListener('click', ev => { ev.stopPropagation(); f(); }); return b; };
+  // ce qui reste à la direction : coûts, paiements, factures originales, réglages et reports de rappel
+  function droitsLog(m) { m.querySelector('h1').textContent = 'Logistique'; m.querySelectorAll('[data-lt=dash],[data-lt=fact],[data-lga=snz],[data-lga=done],[data-lga=cfg],[data-lga=shipFact]').forEach(e => e.remove());
+    m.querySelectorAll('table').forEach(T => { const H = [...T.querySelectorAll('thead th')], K = H.map((e, i) => /^(Coût|Paiement)$/.test(e.textContent.trim()) ? i : -1).filter(i => i >= 0).reverse(); if (K.length) T.querySelectorAll('tr').forEach(r => { if (r.children.length === H.length) K.forEach(i => r.children[i].remove()); else if (r.children.length === 1) r.children[0].colSpan = H.length - K.length; }); });
+    m.querySelectorAll('p.note').forEach(e => { if (/^\d+ ligne\(s\) · /.test(e.textContent)) e.textContent = e.textContent.replace(/ · .*/, ''); });
+    m.querySelector('.sub').textContent = m.querySelector('.sub').textContent.replace('factures originales et ', '').replace('expéditions, billets', 'expéditions et billets'); }
+  zoneMain.addEventListener('click', e => { const t = e.target.closest('[data-lgtrip],[data-lgresto],[data-lgtripnew],[data-lgcopy]'); if (!t) return; const d = t.dataset; if (d.lgcopy) { e.stopPropagation(); navigator.clipboard.writeText(d.lgcopy).then(() => toast('Coordonnées copiées'), () => toast(d.lgcopy)); return; }
+    if (d.lgtripnew) return lgTripOpen(lf.form, ''); const [sid, id] = (d.lgtrip || d.lgresto).split('|'); (d.lgtrip ? lgTripOpen : lgRestoOpen)(sid, id); });
+  zoneMain.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-lgtrip],[data-lgresto]')) e.target.click(); });
   function refocus(id, sel) { const n = racine.getElementById(id); if (n && racine.activeElement !== n) try { n.focus({ preventScroll: true }); if (sel && n.setSelectionRange) n.setSelectionRange(sel[0], sel[1]); } catch (e) {} }
   // une étape de « ← Retour » quand on choisit un partenaire
   racine.addEventListener('click', e => { const t = e.target.closest && e.target.closest('[data-psc]'); if (t && filt.client !== t.dataset.psc) empiler(); }, true);
-  const etatEc = () => ({ filt: { ...filt }, tab: DS.tab, dq: DS.q, act: DS.act, plm: +PLM, plr: { ...PLR, att: false }, dpf: DPV.f, es: ES_F, at: { q: AT.q, cli: AT.cli, form: AT.form, du: AT.du, au: AT.au, st: AT.st, ref: AT.ref, kpi: AT.kpi, avenir: AT.avenir, lim: AT.lim } });
-  const remettre = x => { if (!x) { filt = { q: '', client: '', statut: '', prio: '' }; PS_Q = ''; DS.q = ''; return; } filt = { ...x.filt }; DS.tab = x.tab; DS.q = x.dq; DS.act = x.act; PLM = new Date(x.plm); Object.assign(PLR, x.plr); DPV.f = x.dpf; ES_F = x.es; Object.assign(AT, x.at); };
+  const etatEc = () => ({ filt: { ...filt }, tab: DS.tab, dq: DS.q, act: DS.act, plm: +PLM, plr: { ...PLR, att: false }, dpf: DPV.f, es: ES_F, at: { q: AT.q, cli: AT.cli, form: AT.form, du: AT.du, au: AT.au, st: AT.st, ref: AT.ref, kpi: AT.kpi, avenir: AT.avenir, lim: AT.lim }, lg: { t: lTab, f: { ...lf }, a: lgAct, g: lgGrpF, m: lgMore }, tn: { ...TN, v: TK_VUE.v, p: TK_VUE.p } });
+  const remettre = x => { if (!x) { filt = { q: '', client: '', statut: '', prio: '' }; PS_Q = ''; DS.q = ''; return; } filt = { ...x.filt }; DS.tab = x.tab; DS.q = x.dq; DS.act = x.act; PLM = new Date(x.plm); Object.assign(PLR, x.plr); DPV.f = x.dpf; ES_F = x.es; Object.assign(AT, x.at); lTab = x.lg.t; lf = { ...x.lg.f }; lgAct = x.lg.a; lgGrpF = x.lg.g; lgMore = x.lg.m; TN.m = x.tn.m; TN.tag = x.tn.tag; TK_VUE.v = x.tn.v; TK_VUE.p = x.tn.p; };
   function vue(c, v) {
-    const nom = { sessions: 'Sessions', planning: 'Planning', documents: 'Suivi des documents', dossiers: 'Dossiers post-formation', envois: 'Envois de la semaine', attestations: 'Attestations' }[v];
+    const nom = { sessions: 'Sessions', planning: 'Planning', documents: 'Suivi des documents', dossiers: 'Dossiers post-formation', envois: 'Envois de la semaine', attestations: 'Attestations', logistique: 'Logistique', taches: 'Mes tâches' }[v]; if (v === 'taches' && E.tq.cote) { TK_VUE.v = E.tq.cote === 'conf' ? 'conf' : 'mes'; E.tq.cote = ''; }
     if (v === 'sessions' && E.filtres.q) { filt.q = E.filtres.q; E.filtres.q = ''; } if (v === 'documents' && E.docs.tab && E.docs.tab !== 'sem') { DS.tab = { proch: 'sem2', fin: 'apres', j30: 'plus' }[E.docs.tab] || 'sem'; E.docs.tab = 'sem'; }
     hote.dataset.theme = document.documentElement.classList.contains('sombre') ? 'dark' : 'light'; styles();
     ajout(c, h('div', { class: 'fil' }, boutonRetour(), h('span', {}, 'Formation continue › ', h('b', {}, nom))), v === 'sessions' && E.total ? creationsEnAttente() : null, hote);

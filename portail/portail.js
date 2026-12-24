@@ -546,7 +546,7 @@
     ajout(c, h('div', { class: 'veq' }, V.eq.map(k => h('button', { type: 'button', class: 'veq-p', disabled: estMoi(k), title: estMoi(k) ? 'Vous' : 'Écrire à ' + nomComplet(k), onclick: () => { E.wa = { ...(E.wa || {}), k: 'p:' + k, q: '', mode: '' }; aller('messages'); } }, avatar(k), h('span', {}, nomDe(k))))));
     ajout(c, h('div', { class: 'vtus' }, L.main.map(v => tu(VOL_V[v][1], VOL_V[v][0], v === 'sessions' && e === 'mba' ? 'Les sessions du MBA Corporate' : VOL_V[v][2], nb[v], () => aller(v), v === 'planning', v)), tu('evenements', 'Nouveautés', 'Tâches, rapports, avis et messages reçus', pl(N.length, 'non lue', 'non lues'), ouvrirNotifications, true, 'nouveautes')));
     if (L.plus.length) ajout(c, h('h2', { class: 'vh2' }, 'Suivi et gestion'), h('div', { class: 'vpts' }, L.plus.map(v => h('button', { type: 'button', class: 'vpt', 'data-tuile': v, onclick: () => aller(v) }, h('span', { class: 'vtu-i' }, volIco(VOL_V[v][1], 20)), h('b', {}, VOL_V[v][0])))));
-    ajout(c, h('h2', { class: 'vh2' }, 'Prochaines sessions'), tableSessions(A.slice(0, 5)));
+    ajout(c, h('h2', { class: 'vh2' }, 'Prochaines sessions'), e === 'mba' ? tableSessions(A.slice(0, 5)) : A.length ? h('div', { class: 'psa' }, A.slice(0, 6).map(s => h('button', { type: 'button', 'data-psa': s.id, onclick: () => ficheSession(s.id) }, h('span', { class: 'psa-d' }, enCours(s) ? (s.debut === aj ? 'Aujourd\'hui' : 'En cours') : s.debut === aj ? 'Aujourd\'hui' : dateFr(s.debut, true).replace(/^\S+ /, '')), h('span', { class: 'psa-t' }, logo(s.data.client), h('span', {}, h('b', {}, s.data.client || '—'), ' · ' + (s.data.titre || s.id))), h('span', { class: 'psa-f' }, s.data.formateur || '')))) : h('p', { class: 'vide' }, 'Aucune session à venir.'));
   }
 
   // v55 : une étape = l'écran, le dossier ouvert, la fenêtre et la hauteur de lecture. « ← Retour » revient exactement là où l'on était.
@@ -1329,6 +1329,7 @@
     [['ouvertes', 'À traiter'], ['retard', 'En retard'], ['cours', 'En cours'], ['bloq', 'Bloquées'], ['finies', 'Achevées'], ['toutes', 'Toutes']].map(([v, l]) =>
       h('button', { class: 'chip' + (cur === v ? ' actif' : ''), onclick: () => chg(v) }, l, h('small', {}, filtreStatut(L, v).length))));
   function vTaches(c) {
+    if (SC() !== 'mba') return EC().vue(c, 'taches'); // v57 : même écran que l'application ; la suite ne sert plus qu'au volet MBA
     const conf = E.lt && E.tq.cote === 'conf', C = E.lt ? E.taches.filter(t => t.data.parM === E.profil.cle && t.pour !== E.profil.cle) : [], L = conf ? C : mesTaches(), st = E.tq.stMoi || 'ouvertes';
     const ouv = L.filter(t => !estFini(t)), ret = L.filter(t => etatTache(t)[0] === 'retard');
     entete(c, 'Mes tâches', conf ? 'Les tâches que vous avez confiées à vos collègues, et où elles en sont.' : E.lt ? 'Les tâches qui vous sont confiées. Indiquez quand vous commencez, quand c\'est achevé ou si quelque chose bloque.' : 'Les tâches qui vous sont confiées dans l\'application. Indiquez quand vous commencez, quand c\'est achevé ou si quelque chose bloque : l\'application est mise à jour à la synchronisation suivante (toutes les heures, du dimanche au jeudi).');
@@ -2175,6 +2176,7 @@ function bilanCalc(ev, rets, a, b, jourDe){
       h('div', { class: 'ti' }, h('div', {}, h('b', {}, titreLogi(x))), h('div', { class: 'sous-t' }, [cl, s ? s.data.titre : d.formation, d.interv || d.prestataire, d.ville].filter(Boolean).join(' · '))),
       h('div', { class: 'et' }, etatLogi(x))); };
   async function vLogistique(c) {
+    if (SC() !== 'mba') return EC().vue(c, 'logistique'); // v57 : même écran que l'application ; la suite ne sert plus qu'au volet MBA
     if (!E.logi) { ajout(c, h('p', { class: 'vide' }, 'Chargement…')); await chargerLogi(); if (E.vue === 'logistique') aller('logistique', !E.pile.length); return; }
     entete(c, 'Logistique', peutLogi() ? 'Hôtels, déplacements, restauration, fournitures et envois de chaque session. Ouvrez une fiche pour la modifier : toute l\'équipe voit le changement aussitôt.' : 'Hôtels, vols, fournitures et prestataires de chaque session.');
     const o = E.lgF = E.lgF || { r: '', q: '' }, zone = h('div', { class: 'liste' }), q = h('input', { type: 'search', placeholder: 'Rechercher : session, prestataire, ville…', value: o.q }), T = logisVus();
@@ -3315,7 +3317,7 @@ function bindRi2(m){
   })();
 
   // ---------- v57 : Sessions, Planning, Suivi des documents, Dossiers et Envois, repris tels quels de l'application (ecrans.js) ----------
-  let EC0 = null; const EC = () => EC0 = EC0 || window.EVIDENCIA_ECRANS({ version: VERSION_PORTAIL, E, h, ajout, vider, api, toast, aller, empiler, boutonRetour, fermerPanneau, ouvrirPanneau, ficheSession, nouvelleSession, creationsEnAttente, valEtape, envoyerRetour, sessionDe, deux, SC, lateral, JM, renvoyer, peutRenvoyer, boutonMarquer, fichePresence, pdfPresence, pdfEval, LOGO_EXT, logoCle, exclue, valMarq, complements, ficheAttest, envoyerAttest, attEnAttente, attModifiable, rangAttest, cibleAt, attRaison, telecharger, imprimer });
+  let EC0 = null; const EC = () => EC0 = EC0 || window.EVIDENCIA_ECRANS({ version: VERSION_PORTAIL, E, h, ajout, vider, api, toast, aller, empiler, boutonRetour, fermerPanneau, ouvrirPanneau, ficheSession, nouvelleSession, creationsEnAttente, valEtape, envoyerRetour, sessionDe, deux, SC, lateral, JM, renvoyer, peutRenvoyer, boutonMarquer, fichePresence, pdfPresence, pdfEval, LOGO_EXT, logoCle, exclue, valMarq, complements, ficheAttest, envoyerAttest, attEnAttente, attModifiable, rangAttest, cibleAt, attRaison, telecharger, imprimer, chargerLogi, ficheLogi, nouvelleLogi, peutLogi, alea, carteTache, formTache, photoDe, INITIALES, initiales, nomComplet, marquerLu, ouvrirNotifications, cloche, dansPerim });
 
   // ---------- Événements ----------
   // v55 : dans la fenêtre aussi, chaque fiche ouverte depuis une autre garde la précédente ; « ← Retour » la rouvre (à jour, sauf si un texte y était en cours).
@@ -3465,7 +3467,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 57;
+  const VERSION_PORTAIL = 58;
   const occupe = () => { const a = document.activeElement; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.CRM && CRM.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {

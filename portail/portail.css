@@ -759,3 +759,6 @@ html.sombre .rpx{--rf:#7CCBFF;--rft:#12304F;--rfo:#072F61;--rc:#C0ACFF;--rct:#2A
 /* CRM : rappels à l'heure dite */
 #crm-rappels{position:fixed;right:16px;top:16px;z-index:28;display:grid;gap:10px;width:min(340px,calc(100vw - 32px))}.crm-rp{background:#fff;color:#072F61;border-radius:14px;padding:14px 16px;box-shadow:0 10px 30px rgba(7,47,97,.25)}.crm-rp b,.crm-rp small{display:block}.crm-rp div{display:flex;gap:8px;margin-top:10px}.sombre .crm-rp{background:#14233c;color:#EAF2FB}
 #crm-hote{display:block}
+
+/* v58 : prochaines sessions de l'accueil, comme dans l'application */
+.psa{background:var(--carte);border:1px solid var(--ligne);border-radius:14px;overflow:hidden}.psa button{display:grid;grid-template-columns:104px minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;border:0;border-bottom:1px solid var(--ligne);background:none;color:var(--texte);padding:11px 13px;text-align:left;font:inherit;font-weight:500;cursor:pointer}.psa button:last-child{border-bottom:0}.psa button:hover{background:var(--ciel-pale)}.psa button:focus-visible{outline:2px solid #38B6FF;outline-offset:-2px}.psa-t{display:flex;align-items:center;gap:9px;min-width:0}.psa-t img{width:24px;height:24px;object-fit:contain;flex:none}@media(max-width:700px){.psa button{grid-template-columns:76px minmax(0,1fr);gap:8px}.psa-f{display:none}}
