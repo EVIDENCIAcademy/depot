@@ -550,25 +550,26 @@
   }
 
   // v55 : une étape = l'écran, le dossier ouvert, la fenêtre et la hauteur de lecture. « ← Retour » revient exactement là où l'on était.
-  function empiler() { const f = PAN.ferme || (!$('voile').hidden ? figer() : null); PAN.ferme = null; if (E.vue) E.pile.push({ v: E.vue, jm: JM.etat(), pan: f, y: scrollY }); if (E.pile.length > 60) E.pile.shift(); }
+  function empiler() { const f = PAN.ferme || (!$('voile').hidden ? figer() : null); PAN.ferme = null; if (E.vue) E.pile.push({ v: E.vue, jm: JM.etat(), ec: EC0 && EC0.etat(), pan: f, y: scrollY }); if (E.pile.length > 60) E.pile.shift(); }
   function reculer() {
     const p = E.pile.pop(); fermerPanneau(); PAN.ferme = null; if (!p) return aller('accueil', true);
-    JM.remettre(p.jm); aller(p.v, false, true); if (p.pan) rouvrir(p.pan); window.scrollTo(0, p.y || 0);
+    JM.remettre(p.jm); if (EC0) EC0.remettre(p.ec); aller(p.v, false, true); if (p.pan) rouvrir(p.pan); window.scrollTo(0, p.y || 0);
   }
   const boutonRetour = () => E.vue === 'accueil' && !E.pile.length ? null : h('button', { type: 'button', class: 'btn btn-petit', 'data-retour': '1', title: 'Revenir à l\'écran précédent (Alt + ←)', onclick: reculer }, '← Retour');
   function aller(v, racine, empile) {
     if (deux() && !visible(v)) { const e = SC() === 'fc' ? 'mba' : 'fc', av = E.volet; choisirVolet(e); if (!visible(v)) choisirVolet(av); } // un lien ouvre aussi son volet
     const meme = E.vue === v, y0 = scrollY;
     if (!racine && !empile && E.vue && !meme) empiler();
-    if (!empile && !meme) JM.remettre(null);
+    if (!empile && !meme) { JM.remettre(null); if (EC0) EC0.remettre(null); }
     if (racine) E.pile = [];
     E.vue = v; history.replaceState(null, '', '#' + v);
     $('ecran-portail').classList.remove('menu-ouvert');
     lateral();
     const ae = document.activeElement, foc = ae && ae.closest && ae.closest('#composeur, .rp') ? ae : null, sel = foc && (foc.tagName === 'TEXTAREA' || foc.id === 'rp-q') ? [foc.selectionStart, foc.selectionEnd] : null; // v29
-    const c = vider($('contenu'));
+    const ecS = EC0 && meme ? EC0.saisie() : null, c = vider($('contenu'));
     ({ accueil: vAccueil, choix: vChoix, evaluations: vEvaluations, journee: vJournee, monplanning: vMonPlanning, sessions: vSessions, documents: vDocuments, planning: vPlanning, taches: vTaches, messages: vMessages, prospection: vProspection, equipe: vEquipe, monrapport: vMonRapport, repertoire: vRepertoire, logistique: vLogistique, rapports: vRapports, dossiers: vDossiers, envois: vEnvois, attestations: vAttestations, ...Object.fromEntries(VOL_CRM.map(k => [k, vCrmEcran])) }[v] || vJournee)(c);
     try { if (E.profil && !EVP.dernier) presTic(); else presMaj(); } catch (e) {} // v32
+    if (ecS) EC0.refocus(ecS.id, ecS.sel);
     if (foc && foc.isConnected) { if (document.activeElement !== foc) try { foc.focus({ preventScroll: true }); if (sel) foc.setSelectionRange(sel[0], sel[1]); } catch (e) {} }
     else window.scrollTo(0, meme ? y0 : 0);
   }
@@ -661,6 +662,7 @@
     remplir();
   }
   function vSessions(c) {
+    if (SC() !== 'mba') return EC().vue(c, 'sessions'); // v57 : même écran que l'application ; la suite ne sert plus qu'au volet MBA
     const f = E.filtres, base = E.sessions, aj = auj(), dl = new Date(aj + 'T12:00:00'), dim = ajoutJours(aj, -dl.getDay()), sam = ajoutJours(dim, 6);
     const L0 = filtrerPf(base, f.pf);
     entete(c, 'Sessions', 'ⓘ Toutes les sessions de l\'école, tous portefeuilles confondus : ' + L0.filter(s => s.debut >= '2026-11-01' || (s.fin || s.debut) >= aj).length + ' session(s) · depuis le 1er novembre 2026 et à venir' + '. Le point de couleur indique le portefeuille.');
@@ -1012,6 +1014,7 @@
 
   // ---------- Suivi des documents et des envois ----------
   function vDocuments(c) {
+    if (SC() !== 'mba') return EC().vue(c, 'documents'); // v57 : même écran que l'application ; la suite ne sert plus qu'au volet MBA
     const o = E.docs, aj = auj(), dl = new Date(aj + 'T12:00:00'), lundi = ajoutJours(aj, -((dl.getDay() + 6) % 7));
     // Semaine de travail : du dimanche au samedi (comme dans l'application)
     const dim = ajoutJours(aj, -dl.getDay()), sam = ajoutJours(dim, 6), dim2 = ajoutJours(dim, 7), sam2 = ajoutJours(dim, 13);
@@ -1210,6 +1213,7 @@
   }
 
   function vPlanning(c, mien) {
+    if (!mien && SC() !== 'mba') return EC().vue(c, 'planning'); // v57 : même écran que l'application ; la suite ne sert plus qu'au volet MBA
     const now = new Date(); if (!E.mois) E.mois = [now.getFullYear(), now.getMonth()];
     const [an, mo] = E.mois, prem = new Date(an, mo, 1), nb = new Date(an, mo + 1, 0).getDate();
     const iso = j => an + '-' + String(mo + 1).padStart(2, '0') + '-' + String(j).padStart(2, '0');
@@ -2474,6 +2478,7 @@ function bilanCalc(ev, rets, a, b, jourDe){
   const ouvres = (iso, n) => { const d = new Date(String(iso).slice(0, 10) + 'T12:00:00'); let k = 0; while (k < n) { d.setDate(d.getDate() + 1); if (d.getDay() !== 5 && d.getDay() !== 6) k++; } return ymd(d); };
   const debSem = iso => { const d = new Date(String(iso).slice(0, 10) + 'T12:00:00'); d.setDate(d.getDate() - d.getDay()); return ymd(d); };
   function vDossiers(c) {
+    if (SC() !== 'mba') return EC().vue(c, 'dossiers'); // v57 : même écran que l'application ; la suite ne sert plus qu'au volet MBA
     const aj = auj(), f = E.dpf = E.dpf || 'todo', w0 = debSem(aj), lo = ajoutJours(w0, -49), hi = ajoutJours(w0, 13);
     const fin = s => s.fin || s.debut || '', finie = s => fin(s) < aj;
     const base = filtrerPf(E.sessions.filter(s => s.esp === 'fc' && !exclue(s) && fin(s) >= '2026-11-01' && s.data.form !== 'N/A' && s.data.rapport !== 'N/A' && fin(s) >= lo && (s.debut || fin(s)) <= hi), E.filtres.pf);
@@ -2548,6 +2553,7 @@ function bilanCalc(ev, rets, a, b, jourDe){
     return h('td', { class: 'es na' }, c.st === 'na' ? 'Non requis' : '—');
   }
   async function vEnvois(c) {
+    if (SC() !== 'mba') return EC().vue(c, 'envois'); // v57 : même écran que l'application ; la suite ne sert plus qu'au volet MBA
     if (!E.rep) { try { E.rep = await api('p_repertoire?select=id,cat,data'); } catch (e) { E.rep = []; } }
     const f = E.esf = E.esf || 'tous';
     const L = filtrerPf(E.sessions.filter(s => s.esp === 'fc' && !exclue(s) && s.data.statut !== 'Clôturée'), E.filtres.pf).filter(s => { const d = ecart(s.debut), e = ecart(s.fin || s.debut); return d !== null && d <= 13 && e >= -2; })
@@ -2677,6 +2683,7 @@ function bilanCalc(ev, rets, a, b, jourDe){
       h('p', { class: 'chapo' }, r.refs ? 'Numéros de série : ' + r.refs + '.' : 'Aucun numéro de série attribué pour le moment.'), noteAttente(s.id)];
   }
   function vAttestations(c) {
+    if (SC() !== 'mba') return EC().vue(c, 'attestations'); // v57 : même écran que l'application ; la suite ne sert plus qu'au volet MBA
     const o = E.at = E.at || { q: '', cli: '', st: '', avenir: false, open: new Set(), lim: 60 };
     const brut = lignesAttest(), tous = filtrerPf(brut.map(r => Object.assign(r, { pf: r.s ? r.s.pf : null, esp: 'fc' })), E.filtres.pf === 'moi' && !monPf() ? 'tous' : E.filtres.pf);
     const K = [['tot', 'Total des attestations', r => !r.fut, r => r.nb], ['aenv', 'Formations terminées, attestations à envoyer', r => !r.fut && r.fin && r.fin < auj() && !['env', 'recu'].includes(r.st), () => 1],
@@ -3011,7 +3018,7 @@ function bindEvals(m){
   const v = m.querySelector('#ev-vu'); if (v) v.onclick = () => { try { localStorage.setItem(evVuKey + ':' + E.profil.cle, new Date().toISOString()); } catch(e){} render(); };
   const a = m.querySelector('#ev-all'); if (a) a.onclick = () => { EVQ.sel = ''; render(); };
   const on = (sel, f) => m.querySelectorAll(sel).forEach(x => x.addEventListener('click', ev => { ev.stopPropagation(); f(x, ev); }));
-  on('[data-evsel]', x => { EVQ.sel = x.dataset.evsel; EVQ.tab = 'sug'; evStopShow(); render(); m.scrollIntoView?.({block: 'start'}); });
+  on('[data-evsel]', x => { EVQ.sel = x.dataset.evsel; EVQ.tab = 'sug'; evStopShow(); render(); window.scrollTo(0, 0); });
   on('[data-evcli]', x => { EVQ.cli = x.dataset.evcli; render(); });
   on('[data-evetat]', x => { EVQ.etat = x.dataset.evetat; render(); });
   on('[data-evtests]', () => { EVQ.tests = !EVQ.tests; render(); });
@@ -3238,7 +3245,7 @@ function vRapi(){
 function bindRi2(m){
   if (E.vue !== 'rapports') return;
   const on = (sel, f) => m.querySelectorAll(sel).forEach(x => x.addEventListener('click', ev => { ev.stopPropagation(); f(x, ev); }));
-  on('[data-ri2sel]', x => { RI2.sel = x.dataset.ri2sel; RFV.tab = ''; RFV.corr = false; render(); m.scrollIntoView?.({block: 'start'}); });
+  on('[data-ri2sel]', x => { RI2.sel = x.dataset.ri2sel; RFV.tab = ''; RFV.corr = false; render(); window.scrollTo(0, 0); });
   on('[data-ri2cli]', x => { RI2.cli = x.dataset.ri2cli; render(); });
   on('[data-ri2etat]', x => { RI2.etat = x.dataset.ri2etat; render(); });
   on('[data-ri2tests]', () => { RI2.tests = !RI2.tests; render(); });
@@ -3304,8 +3311,11 @@ function bindRi2(m){
       z.addEventListener('click', e => { if (e.target.closest('#ev-vu')) toutVu(['ev:']); if (e.target.closest('#ri2-vu')) toutVu(['rap:', 'rapf:']); }, true);
       if (v === 'evaluations') bindEvals(z); else bindRi2(z);
     }
-    return { vue, etat, remettre, evGo, ri2Go, sel: () => EVQ.sel || RI2.sel || EVQ.show, dernier: sid => { lire(); return riLast(sid); }, _t: () => ({ S, EVAL, RI, RF }) };
+    return { vue, etat, remettre, evGo, ri2Go, donnees: () => { lire(); return { EVAL, RI }; }, sel: () => EVQ.sel || RI2.sel || EVQ.show, dernier: sid => { lire(); return riLast(sid); }, _t: () => ({ S, EVAL, RI, RF }) };
   })();
+
+  // ---------- v57 : Sessions, Planning, Suivi des documents, Dossiers et Envois, repris tels quels de l'application (ecrans.js) ----------
+  let EC0 = null; const EC = () => EC0 = EC0 || window.EVIDENCIA_ECRANS({ version: VERSION_PORTAIL, E, h, ajout, vider, api, toast, aller, empiler, boutonRetour, fermerPanneau, ouvrirPanneau, ficheSession, nouvelleSession, creationsEnAttente, valEtape, envoyerRetour, sessionDe, deux, SC, lateral, JM, renvoyer, peutRenvoyer, boutonMarquer, fichePresence, pdfPresence, pdfEval, LOGO_EXT, logoCle, exclue, valMarq, complements, ficheAttest, envoyerAttest, attEnAttente, attModifiable, rangAttest, cibleAt, attRaison, telecharger, imprimer });
 
   // ---------- Événements ----------
   // v55 : dans la fenêtre aussi, chaque fiche ouverte depuis une autre garde la précédente ; « ← Retour » la rouvre (à jour, sauf si un texte y était en cours).
@@ -3455,7 +3465,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 56;
+  const VERSION_PORTAIL = 57;
   const occupe = () => { const a = document.activeElement; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.CRM && CRM.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
