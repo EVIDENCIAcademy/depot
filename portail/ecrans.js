@@ -1107,7 +1107,7 @@ function tnAuto(mid){
       const tags = ['Rapport'].concat(s.pres === 'Oui' ? [] : ['Évaluations']);
       if (dpIn(s) && dpComplet(s)){ const e = dpEch(s); add(s, 'rpf', `Dossier complet (feuille signée, évaluations, rapport de l'intervenant) · rapport final à transmettre au client avant le ${tnD(e)}`, ['Rapport'], e < t ? 'r' : 'o', e); } // patch51
       { const rr = riLast(s.id); if (rr && !dpComplet(s)) add(s, 'rpi', `📄 Rapport ${riLib(s)} de l'intervenant reçu le ${tnD(rr.t.slice(0, 10))} · préparer la version finale`, ['Rapport'], fin < t && dEnd > 7 ? 'r' : 'o', fin); } // patch44
-      { const st = evStat(s.id); if (st && st.n && !dpComplet(s)) add(s, 'eval', `${st.n} évaluation${st.n > 1 ? 's' : ''} à chaud reçue${st.n > 1 ? 's' : ''} · ${st.glob.toFixed(1).replace('.', ',')}/5, ${st.sat} % de satisfaits · synthèse à intégrer au rapport`, ['Évaluations', 'Rapport'], fin < t && -days(fin) >= 2 ? 'o' : 'i', fin); }
+      { const st = evStat(s.id); if (st && st.n && !dpComplet(s)) add(s, 'eval', `${st.n} évaluation${st.n > 1 ? 's' : ''} à chaud reçue${st.n > 1 ? 's' : ''} · ${st.glob.toFixed(1).replace('.', ',')}/5, ${st.sat} % de satisfaction · synthèse à intégrer au rapport`, ['Évaluations', 'Rapport'], fin < t && -days(fin) >= 2 ? 'o' : 'i', fin); }
       if (fin >= w0 && fin <= w1) add(s, 'actif', `Rapport actif cette semaine · fin ${tnD(fin)}`, tags, fin < t ? 'o' : 'i', fin);
       else if (fin < t && dEnd > 7) add(s, 'instance', `Rapport en instance depuis ${dEnd - 7} j (fin le ${tnD(fin)})`, tags, 'r', fin);
       else if (fin < t) add(s, 'actif', `Rapport à rédiger · fin ${tnD(fin)}`, tags, 'o', fin);
@@ -1145,7 +1145,7 @@ function evStat(sid){
   const n = reps.length; if (!n) return {n: 0, reps, e};
   const moy = [0, 1, 2, 3, 4].map(i => reps.reduce((a, r) => a + (+r.q[i] || 0), 0) / n);
   const all = reps.flatMap(r => r.q.map(Number)), glob = all.reduce((a, b) => a + b, 0) / all.length;
-  const sat = Math.round(100 * all.filter(v => v >= 4).length / all.length);
+  const sat = Math.round(100 * all.reduce((a, b) => a + b, 0) / (5 * all.length)); // taux = moyenne des 5 critères, jamais la part des notes 4 et 5
   return {n, reps, e, moy, glob, sat, last: reps[0].t};
 }
 const TAG_COL = {Documents: '#2E86DE', Logistique: '#8E44AD', Intervenant: '#16A085', 'Liste apprenants': '#CA6F1E', Attestations: '#1F5FA8', Rapport: '#27AE60', 'Évaluations': '#38B6FF', BC: '#B7950B', Facture: '#7281A4', Urgent: '#E74C3C'};
@@ -1448,7 +1448,7 @@ function dpRow(s){
   const cF = F ? dpCell('ok', 'Reçue', 'le ' + esc(tnD(F)) + (s.fpscan ? ' · <a href="#" data-dpscan="' + esc(s.id) + '">scan</a>' : ''))
     : ended ? dpCell(dEnd > 3 ? 'ko' : 'wait', 'À récupérer', 'auprès de l\'intervenant', `<button type="button" class="dpa" data-dpfp="${esc(s.id)}">Marquer reçue</button>`)
     : dpCell('soon', enCours ? 'Session en cours' : 'À venir', fpSent(s) ? 'feuille envoyée le ' + esc(tnD(fpSent(s))) : 'feuille vierge non envoyée');
-  const cE = st && st.n ? dpCell(ended ? 'ok' : 'wait', `${st.n} réponse${st.n > 1 ? 's' : ''}`, `${st.glob.toFixed(1).replace('.', ',')} / 5 · ${st.sat} % satisfaits`, `<button type="button" class="dpa" data-dpev="${esc(s.id)}">PDF</button>`)
+  const cE = st && st.n ? dpCell(ended ? 'ok' : 'wait', `${st.n} réponse${st.n > 1 ? 's' : ''}`, `${st.glob.toFixed(1).replace('.', ',')} / 5 · ${st.sat} % de satisfaction`, `<button type="button" class="dpa" data-dpev="${esc(s.id)}">PDF</button>`)
     : ended ? dpCell(dEnd > 2 ? 'ko' : 'wait', 'Aucune réponse', s.qrenv ? 'QR envoyé le ' + esc(tnD(s.qrenv)) : 'QR code non envoyé', `<button type="button" class="dpa" data-dpqr="${esc(s.id)}">${s.qrenv ? 'Renvoyer' : 'Envoyer'}</button>`)
     : dpCell('soon', enCours ? 'Session en cours' : 'À venir', s.qrenv ? 'QR envoyé le ' + esc(tnD(s.qrenv)) : 'QR à envoyer');
   const cR = R ? dpCell('ok', 'Reçu', 'le ' + esc(tnD(R.t.slice(0, 10))), `<button type="button" class="dpa" data-dpri="${esc(s.id)}">Lire</button>`)

@@ -2786,7 +2786,7 @@ function evStat(sid){
   const n = reps.length; if (!n) return {n: 0, reps, e};
   const moy = [0, 1, 2, 3, 4].map(i => reps.reduce((a, r) => a + (+r.q[i] || 0), 0) / n);
   const all = reps.flatMap(r => r.q.map(Number)), glob = all.reduce((a, b) => a + b, 0) / all.length;
-  const sat = Math.round(100 * all.filter(v => v >= 4).length / all.length);
+  const sat = Math.round(100 * all.reduce((a, b) => a + b, 0) / (5 * all.length)); // taux = moyenne des 5 critères, jamais la part des notes 4 et 5
   return {n, reps, e, moy, glob, sat, last: reps[0].t};
 }
 function evSynth(sid){
@@ -2794,7 +2794,7 @@ function evSynth(sid){
   const head = s ? `${s.titre} · ${s.client} · ${s.formateur || ''} · ${qrDates(s)}` : `${e.formation} · ${e.client} · ${e.formateur} · ${e.dates}`;
   const f1 = v => v.toFixed(1).replace('.', ',');
   const coms = (k, lib) => { const l = st.reps.map(r => r[k]).filter(v => evPlein(v)); return l.length ? `\n${lib} :\n` + l.map(x => '- ' + x).join('\n') : ''; };
-  return `ÉVALUATION À CHAUD\n${head}\nRépondants : ${st.n}${s?.nbapp ? ' sur ' + s.nbapp + ' apprenants (' + Math.round(100 * st.n / s.nbapp) + ' %)' : ''}\nNote moyenne : ${f1(st.glob)} / 5 · Satisfaction (notes 4 et 5) : ${st.sat} %\n`
+  return `ÉVALUATION À CHAUD\n${head}\nRépondants : ${st.n}${s?.nbapp ? ' sur ' + s.nbapp + ' apprenants (' + Math.round(100 * st.n / s.nbapp) + ' %)' : ''}\nNote moyenne : ${f1(st.glob)} / 5 · Taux de satisfaction (moyenne des notes) : ${st.sat} %\n`
     + EV_ITEMS.map((l, i) => `- ${l} : ${f1(st.moy[i])} / 5`).join('\n')
     + coms('sug', 'Suggestions d\'amélioration') + coms('sou', 'Formations souhaitées') + coms('com', 'Commentaires');
 }
@@ -2854,7 +2854,7 @@ function evGrid(L){
   const nNew = R.reduce((a, x) => a + x.nw, 0), nRel = V.filter(x => x.etat === 'relance').length;
   return `<div class="ev2-kpi"><div><b>${tot}</b><span>réponses reçues</span></div><div><b>${R.length}</b><span>session${R.length > 1 ? 's' : ''} évaluée${R.length > 1 ? 's' : ''}</span></div>
     <div><b>${reps.length ? evF1(reps.reduce((a, b) => a + b, 0) / reps.length) : '—'}</b><span>note moyenne / 5</span></div>
-    <div><b>${reps.length ? Math.round(100 * reps.filter(v => v >= 4).length / reps.length) + ' %' : '—'}</b><span>notes 4 et 5</span></div>
+    <div><b>${reps.length ? Math.round(100 * reps.reduce((a, b) => a + b, 0) / (5 * reps.length)) + ' %' : '—'}</b><span>taux de satisfaction</span></div>
     <div class="${nRel ? 'hot' : ''}"><b>${nRel}</b><span>à relancer</span></div>${nNew ? `<div class="new"><b>${nNew}</b><span>nouvelles réponses</span></div>` : ''}</div>
   <div class="ev2-chips" role="group" aria-label="Filtrer par client"><button type="button" class="ev2-chip" data-evcli="" aria-pressed="${!EVQ.cli}">Tous les clients <small>${V.length}</small></button>
     ${clis.map(x => { const k = evCliKey(x); return `<button type="button" class="ev2-chip" data-evcli="${esc(k)}" aria-pressed="${EVQ.cli === k}">${evLg(x.client, 's')}${esc(String(x.client || '').slice(0, 26))} <small>${V.filter(y => evCliKey(y) === k).length}</small></button>`; }).join('')}</div>
@@ -2873,7 +2873,7 @@ function evDetail(L, x){
   const pct = st && nb ? Math.round(100 * st.n / nb) : null;
   const hero = `<div class="ev2-hero"><div class="ev2-hl">${evLg(x.client, 'xl')}</div><div><h2>${esc(x.titre || 'Session')}</h2>
     <div class="ev2-hm">${esc(x.client || '')} · ${esc(x.dates || '')} · ${esc(x.form || 'intervenant à préciser')}${s ? '' : ` · session non reconnue (${esc(x.sid)})`}${x.test ? ' · session de test' : ''}</div>
-    <div class="ev2-hk">${st ? `<div><b>${st.n}${nb ? '<small> / ' + nb + '</small>' : ''}</b><span>réponses${pct != null ? ' · ' + pct + ' %' : ''}</span></div><div><b>${evF1(st.glob)}</b><span>note moyenne / 5</span></div><div><b>${st.sat} %</b><span>notes 4 et 5</span></div>`
+    <div class="ev2-hk">${st ? `<div><b>${st.n}${nb ? '<small> / ' + nb + '</small>' : ''}</b><span>réponses${pct != null ? ' · ' + pct + ' %' : ''}</span></div><div><b>${evF1(st.glob)}</b><span>note moyenne / 5</span></div><div><b>${st.sat} %</b><span>taux de satisfaction</span></div>`
       : `<div><b>0</b><span>réponse</span></div><div><b>${EV2_LAB[x.etat]}</b><span>état</span></div>`}</div></div></div>`;
   if (!st){
     const msg = x.etat === 'relance' ? `Le QR a été envoyé le ${esc(fd(s.qrenv || s.j7env))} et la session s'est terminée le ${esc(fd(s.fin || s.debut))}, sans aucune réponse. Pensez à relancer l'intervenant.`
@@ -2908,7 +2908,7 @@ function evShow(L){
   const quote = x => { const l = x.st.reps.map(r => evPlein(r.com) ? evClean(r.com) : evPlein(r.sug) ? evClean(r.sug) : '').filter(v => v.length > 12); return l.length ? '« ' + l[Math.floor(Date.now() / 8000) % l.length] + ' »' : ''; };
   return `<div class="ev2-show${EVQ.fs ? ' fs' : ''}" id="ev2-show"><div class="ev2-slides" id="ev2-slides">${R.map((x, k) => `<div class="ev2-slide" aria-roledescription="diapositive" aria-label="${k + 1} sur ${R.length}">
       <div>${evLg(x.client, 'xl')}<h2>${esc(x.titre || '')}</h2><div class="ev2-hm">${esc(x.client || '')} · ${esc(x.dates || '')} · ${esc(x.form || '')}</div></div>
-      <div><div class="ev2-big">${evF1(x.st.glob)}<small> / 5 · ${x.st.n} réponse${x.st.n > 1 ? 's' : ''} · ${x.st.sat} % de 4 et 5</small></div>
+      <div><div class="ev2-big">${evF1(x.st.glob)}<small> / 5 · ${x.st.n} réponse${x.st.n > 1 ? 's' : ''} · ${x.st.sat} % de satisfaction</small></div>
         ${EV_ITEMS.map((l, j) => `<div class="ev2-sb"><span>${l}</span><b>${evF1(x.st.moy[j])}</b><i><em style="width:${x.st.moy[j] / 5 * 100}%"></em></i></div>`).join('')}
         ${quote(x) ? `<div class="ev2-sq">${esc(quote(x))}</div>` : ''}</div></div>`).join('')}</div>
     <div class="ev2-tm"><em id="ev2-tm" class="${EVQ.play ? '' : 'pause'}"></em></div>
@@ -3467,7 +3467,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 60;
+  const VERSION_PORTAIL = 61;
   const occupe = () => { const a = document.activeElement; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.CRM && CRM.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
