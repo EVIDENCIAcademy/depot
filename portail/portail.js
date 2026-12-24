@@ -15,7 +15,7 @@
   // Menu : [clé, libellé, icône, module requis]
   const MENU = [
     ['accueil', 'Accueil', '🏠', '*'], ['choix', 'Choix du volet', '🏠', '*'], ['journee', 'Ma journée', '🏠', 'journee'], ['monplanning', 'Mon planning', '📅', 'planning'], ['taches', 'Mes tâches', '✅', 'taches'], ['messages', 'Messagerie', '💬', '*'],
-    ['sessions', 'Sessions', '📚', 'sessions'], ['prospection', 'Prospection MBA Corporate', '📈', 'prospection'], ['planning', 'Planning', '🗓️', 'planning'], ['documents', 'Suivi des documents', '📨', 'documents'], ['equipe', 'Tâches de l\'équipe', '👥', 'equipe'],
+    ['sessions', 'Sessions', '📚', 'sessions'], ['prospection', 'Prospection MBA Corporate', '📈', 'prospection'], ['planning', 'Planning', '🗓️', 'planning'], ['documents', 'Suivi des documents', '📨', 'documents'], ['equipe', 'Tâches de l\'équipe', '👥', 'equipe'], ['monrapport', 'Mon rapport', '📊', '*'],
     ['logistique', 'Logistique', '✈️', 'logistique'], ['rapports', 'Rapport post-formation', '📝', 'rapports'], ['evaluations', 'Évaluations à chaud', '⭐', 'evaluations'], ['dossiers', 'Dossiers post-formation', '🗂️', 'dossiers'], ['envois', 'Envois de la semaine', '📤', 'envois'], ['attestations', 'Attestations', '🎓', 'attestations'], ['repertoire', 'Répertoire', '📇', 'repertoire']];
   // Code couleur de l'application (option B) : collaborateurs et portefeuilles
   const EQUIPE = {
@@ -126,7 +126,7 @@
     filtres: { q: '', per: 'avenir', pf: null }, docs: { tab: 'sem', q: '', todo: false }, tq: { st: 'ouvertes', qui: 'tous', q: '' },
     repCat: 'intervenant', repQ: '', mois: null, pile: [] };
   const a = m => E.profil && E.profil.modules.includes(m);
-  const visible = v => { const m = MENU.find(x => x[0] === v); return !!m && (m[3] === '*' || a(m[3])) && !(v === 'choix' && !deux()) && !(v === 'documents' && SC() === 'mba') && !(v === 'prospection' && SC() === 'fc'); };
+  const visible = v => { const m = MENU.find(x => x[0] === v); return !!m && (m[3] === '*' || a(m[3])) && !(v === 'choix' && !deux()) && !(v === 'monrapport' && ['direction', 'fethi'].includes(E.profil.cle)) && !(v === 'documents' && SC() === 'mba') && !(v === 'prospection' && SC() === 'fc'); };
   const mesTaches = () => E.taches.filter(t => t.pour === E.profil.cle);
   const cleVu = () => 'evp-vu-' + E.profil.cle;
   // Périmètre du poste (sessions où l'on agit) ; le planning, lui, montre l'agenda complet
@@ -495,14 +495,14 @@
   // ---------- Volets (22/12/2026) : MBA Corporate et Formation continue, chacun avec son équipe et un accueil à icônes ----------
   const VOL_ICO = {"accueil": "M3 11l9-8 9 8M5 9.5V21h5v-6h4v6h5V9.5", "afaire": "M9 11l3 3 8-8M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h10", "sessions": "M4 5a2 2 0 0 1 2-2h14v15H6a2 2 0 0 0-2 2zM4 20a2 2 0 0 0 2 2h14v-4M9 7h7M9 11h5", "planning": "M4 6h16v15H4zM4 10h16M8 3v4M16 3v4M8 14h3M13 14h3M8 17.5h3", "rapports": "M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7", "evaluations": "M12 3l2.7 5.7 6.3.8-4.6 4.3 1.2 6.2-5.6-3.1L6.400 20l1.200-6.200L3 9.500l6.300-.8z", "evenements": "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4", "documents": "M3 6h6l2 3h10v11H3zM8 14.500l2.500 2.500L15.500 12", "logistique": "M2 7h12v10H2zM14 10h4l4 4v3h-8zM6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", "attestations": "M12 14a5.500 5.500 0 1 0 0-11 5.500 5.500 0 0 0 0 11zM8.500 13L7 22l5-3 5 3-1.500-9", "envois": "M21 3L10 14M21 3l-7 18-4-7-7-4z", "dossiers": "M4 4h16v4H4zM5 8v12h14V8M10 12h4", "clients": "M4 21V4h10v17M14 9h6v12M2 21h20M7.500 8h3M7.500 12h3M7.500 16h3", "pipeline": "M3 4h18l-7 9v7l-4-2v-5z", "facturation": "M5 3h14v18l-2.500-2-2.300 2-2.200-2-2.200 2-2.300-2L5 21zM9 8h6M9 12h6", "repertoire": "M5 3h14v18H5zM12 11a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM8 17c.5-2.500 2-3.500 4-3.500s3.500 1 4 3.500", "pilotage": "M4 20V10M10 20V4M16 20v-7M22 20H2", "prospects": "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c.6-4.500 3-7 7-7s6.400 2.500 7 7M18 8v6M21 11h-6", "promotions": "M2 9l10-5 10 5-10 5zM6 11.500V17c3 2.500 9 2.500 12 0v-5.500M22 9v6", "appels": "M5 3h4l2 5-2.500 2a12 12 0 0 0 5.500 5.500L16 13l5 2v4a2 2 0 0 1-2 2C10 21 3 14 3 5a2 2 0 0 1 2-2z", "direction": "M12 3l8 3v6c0 5-3.500 8-8 9.500C7.500 20 4 17 4 12V6zM9 12l2 2 4-4", "reglages": "M4 7h10M18 7h2M4 17h2M10 17h10M16 9.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM8 19.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z", "hebdo": "M4 6h16v15H4zM4 10h16M8 3v4M16 3v4M8 18v-3M12 18v-5M16 18v-2", "finances": "M3 7h18v12H3zM3 11h18M7 15h4", "messages": "M4 4h16v12H9l-5 4z", "taches": "M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2", "equipe": "M8 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM2 20c.5-4 2.700-6 6-6s5.500 2 6 6M16 4.500a3.500 3.500 0 0 1 0 6.500M17 14c3 .4 4.600 2.500 5 6"};
   const volIco = (k, s) => { const n = 'http://www.w3.org/2000/svg', g = document.createElementNS(n, 'svg'), p = document.createElementNS(n, 'path'); for (const [a, v] of Object.entries({ viewBox: '0 0 24 24', width: s || 20, height: s || 20, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) g.setAttribute(a, v); p.setAttribute('d', VOL_ICO[k] || VOL_ICO.sessions); g.append(p); return g; };
-  const VOL_V = { choix: ['Choix du volet', 'accueil'], accueil: ['Accueil', 'accueil'], journee: ['Ma journée', 'afaire'], monplanning: ['Mon planning', 'planning'], taches: ['Mes tâches', 'taches'], messages: ['Messagerie', 'messages'], equipe: ['Tâches de l\'équipe', 'equipe'],
+  const VOL_V = { choix: ['Choix du volet', 'accueil'], accueil: ['Accueil', 'accueil'], journee: ['Ma journée', 'afaire'], monplanning: ['Mon planning', 'planning'], taches: ['Mes tâches', 'taches'], messages: ['Messagerie', 'messages'], equipe: ['Tâches de l\'équipe', 'equipe'], monrapport: ['Mon rapport', 'rapports'],
     sessions: ['Sessions', 'sessions', 'Toutes les formations de l\'école'], planning: ['Planning', 'planning', 'Le calendrier commun et la recherche'], rapports: ['Rapport post-formation', 'rapports', 'Rapport de l\'intervenant et rapport final'], evaluations: ['Évaluations à chaud', 'evaluations', 'Les notes et avis des apprenants'],
     prospection: ['Prospection', 'prospects', 'Les appels et le suivi des conseillers'], documents: ['Suivi des documents', 'documents', 'Ce qui est envoyé, reçu ou manquant'], logistique: ['Logistique', 'logistique', 'Hôtels, vols et fournitures'], attestations: ['Attestations', 'attestations', 'Numéros, étapes et envois'],
     envois: ['Envois de la semaine', 'envois'], dossiers: ['Dossiers post-formation', 'dossiers', 'Le dossier complet de chaque session'], repertoire: ['Répertoire', 'repertoire', 'Intervenants et contacts'] };
   const VOLS = { mba: { nom: 'MBA Corporate', ico: 'promotions', eq: ['mohamed', 'akila', 'imene', 'radia', 'amine'], main: ['prospection', 'sessions', 'planning', 'repertoire'], plus: ['rapports', 'evaluations', 'attestations', 'envois', 'dossiers', 'logistique'] },
     fc: { nom: 'Formation continue', ico: 'sessions', eq: ['sabrina', 'rahim', 'ouarda', 'loudmila', 'lynda', 'mohamed', 'amine'], main: ['sessions', 'planning', 'rapports', 'evaluations', 'documents'], plus: ['logistique', 'attestations', 'envois', 'dossiers', 'repertoire'] } };
   const VOL_POSTE = { ouarda: ['logistique', 'attestations'], loudmila: ['dossiers'] }; // les écrans du poste restent toujours visibles
-  const VOL_COMMUN = ['journee', 'monplanning', 'taches', 'messages', 'equipe'];
+  const VOL_COMMUN = ['journee', 'monplanning', 'taches', 'messages', 'equipe', 'monrapport'];
   const deux = () => !!E.profil && (E.profil.scope === 'tout' || double());
   const volListe = e => { const V = VOLS[e] || VOLS.fc, pr = (e === 'fc' && VOL_POSTE[E.profil.cle]) || []; return { main: [...V.main, ...V.plus.filter(v => pr.includes(v))].filter(visible), plus: V.plus.filter(v => !pr.includes(v)).filter(visible) }; };
   const volPlus = () => localStorage.getItem('ev-vol-plus') === '1';
@@ -551,7 +551,7 @@
     lateral();
     const ae = document.activeElement, foc = ae && ae.closest && ae.closest('#composeur, .rp') ? ae : null, sel = foc && (foc.tagName === 'TEXTAREA' || foc.id === 'rp-q') ? [foc.selectionStart, foc.selectionEnd] : null; // v29
     const c = vider($('contenu'));
-    ({ accueil: vAccueil, choix: vChoix, evaluations: vEvaluations, journee: vJournee, monplanning: vMonPlanning, sessions: vSessions, documents: vDocuments, planning: vPlanning, taches: vTaches, messages: vMessages, prospection: vProspection, equipe: vEquipe, repertoire: vRepertoire, logistique: vLogistique, rapports: vRapports, dossiers: vDossiers, envois: vEnvois, attestations: vAttestations }[v] || vJournee)(c);
+    ({ accueil: vAccueil, choix: vChoix, evaluations: vEvaluations, journee: vJournee, monplanning: vMonPlanning, sessions: vSessions, documents: vDocuments, planning: vPlanning, taches: vTaches, messages: vMessages, prospection: vProspection, equipe: vEquipe, monrapport: vMonRapport, repertoire: vRepertoire, logistique: vLogistique, rapports: vRapports, dossiers: vDossiers, envois: vEnvois, attestations: vAttestations }[v] || vJournee)(c);
     try { if (E.profil && !EVP.dernier) presTic(); else presMaj(); } catch (e) {} // v32
     if (foc && foc.isConnected) { if (document.activeElement !== foc) try { foc.focus({ preventScroll: true }); if (sel) foc.setSelectionRange(sel[0], sel[1]); } catch (e) {} }
     else window.scrollTo(0, 0);
@@ -1513,7 +1513,7 @@
     q.addEventListener('input', () => { o.q = q.value; dessinerListe(); });
     const actions = h('div', { class: 'wa-actions' },
       h('button', { class: 'btn btn-petit', onclick: () => { o.mode = o.mode === 'prive' ? '' : 'prive'; dessinerListe(); } }, '＋ Discussion privée'),
-      h('button', { class: 'btn btn-petit', onclick: () => { o.mode = o.mode === 'groupe' ? '' : 'groupe'; dessinerListe(); } }, '＋ Nouveau groupe'),
+      h('button', { class: 'btn btn-petit bt-grp', title: 'Seules les personnes choisies verront ce groupe', onclick: () => { o.mode = o.mode === 'groupe' ? '' : 'groupe'; o.fg = null; dessinerListe(); } }, '＋ Groupe privé'),
       h('button', { class: 'btn btn-petit btn-plein bt-mail-l', onclick: () => ecrireMail(o.k) }, '✉ Écrire un e-mail'));
     const zl = h('div', { class: 'wa-items' });
     liste.append(q, h('div', { class: 'pres-rangee' }), actions, zl);
@@ -1524,7 +1524,8 @@
         for (const k of DEST()) if (!qq || norm(EQUIPE[k][0] + ' ' + (((E.annu && E.annu.get(k)) || {}).nom || '')).includes(qq)) zl.append(h('button', { class: 'wa-item', onclick: () => { o.k = 'p:' + k; o.mode = ''; aller('messages', !E.pile.length); } }, avatar(k), h('span', { class: 'wa-tx' }, h('b', {}, EQUIPE[k][0]), h('small', {}, EQUIPE[k][2] || ''))));
         return;
       }
-      if (o.mode === 'groupe') { zl.append(formGroupe()); return; }
+      if (o.mode === 'modif' && !infoConv(o.k).g) o.mode = '';
+      if (o.mode === 'groupe' || o.mode === 'modif') { zl.append(formGroupe(o.mode === 'modif' ? infoConv(o.k).g : null)); return; }
       for (const x of convs) { const inf = infoConv(x.k), m = x.ms[0];
         if (qq && !norm(inf.titre + ' ' + inf.sous).includes(qq)) continue;
         zl.append(h('button', { class: 'wa-item' + (o.k === x.k ? ' actif' : ''), onclick: () => { o.k = x.k; aller('messages', !E.pile.length); } }, avatarConv(x.k, inf),
@@ -1532,7 +1533,8 @@
           h('span', { class: 'wa-meta' }, m ? h('small', {}, heureCourte(m.cree)) : null, x.nl ? h('span', { class: 'wa-nl' }, x.nl) : null))); }
     }
     function formGroupe(g) {
-      const nom = h('input', { type: 'text', maxlength: '60', placeholder: 'Nom du groupe (ex. Session AGB janvier)', value: g ? g.nom : '' }), choisis = new Set(g ? g.membres.filter(x => !estMoi(x)) : []), msg = h('p', { class: 'msg' });
+      const cleF = g ? g.id : 'nouveau'; if (!o.fg || o.fg.id !== cleF) o.fg = { id: cleF, nom: g ? g.nom : '', qui: new Set(g ? g.membres.filter(x => !estMoi(x)) : []) }; // la saisie survit au rafraîchissement
+      const nom = h('input', { type: 'text', maxlength: '60', placeholder: 'Nom du groupe (ex. Session AGB janvier)', value: o.fg.nom }), choisis = o.fg.qui, msg = h('p', { class: 'msg' }); nom.addEventListener('input', () => { o.fg.nom = nom.value; });
       const chips = h('div', { class: 'wa-membres' }, DEST().map(k => { const b = h('button', { type: 'button', class: 'chip tag' + (choisis.has(k) ? ' actif' : '') }, avatar(k, 'mini'), EQUIPE[k][0].replace(/^Dr /, '').split(' ')[0]);
         b.addEventListener('click', () => { choisis.has(k) ? choisis.delete(k) : choisis.add(k); b.classList.toggle('actif', choisis.has(k)); }); return b; }));
       const ok = h('button', { class: 'btn btn-plein', onclick: async () => {
@@ -1541,10 +1543,10 @@
         try {
           if (g) await api('p_conv?id=eq.' + g.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ nom: n, membres, maj: new Date().toISOString() }) });
           else await api('p_conv', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ nom: n, membres, cree_par: E.profil.cle }) });
-          await chargerGroupes(); if (!g) { const nv = (E.groupes || []).filter(x => x.nom === n && x.cree_par === E.profil.cle).pop(); if (nv) o.k = 'g:' + nv.id; } o.mode = ''; toast(g ? 'Groupe « ' + n + ' » mis à jour.' : 'Groupe « ' + n + ' » créé avec ' + [...choisis].map(nomDe).join(', ') + '.'); aller('messages', !E.pile.length);
+          await chargerGroupes(); if (!g) { const nv = (E.groupes || []).filter(x => x.nom === n && x.cree_par === E.profil.cle).pop(); if (nv) o.k = 'g:' + nv.id; } o.mode = ''; o.fg = null; toast(g ? 'Groupe « ' + n + ' » mis à jour.' : 'Groupe « ' + n + ' » créé avec ' + [...choisis].map(nomDe).join(', ') + '.'); aller('messages', !E.pile.length);
         } catch (e) { msg.textContent = 'Échec : ' + e.message; ok.disabled = false; }
       } }, g ? '✓ Enregistrer' : '✓ Créer le groupe');
-      return h('div', { class: 'wa-form' }, h('b', {}, g ? 'Modifier le groupe' : 'Nouveau groupe'), nom, h('small', {}, 'Membres (vous en faites partie) :'), chips, h('div', { class: 'bas-comp' }, ok, h('button', { class: 'btn btn-petit btn-lien', onclick: () => { o.mode = ''; aller('messages', !E.pile.length); } }, 'Annuler'), msg));
+      return h('div', { class: 'wa-form' }, h('b', {}, g ? 'Modifier le groupe' : 'Nouveau groupe privé'), nom, h('small', {}, '🔒 Seules les personnes choisies le verront. Vous en faites partie.'), chips, h('div', { class: 'bas-comp' }, ok, h('button', { class: 'btn btn-petit btn-lien', onclick: () => { o.mode = ''; o.fg = null; aller('messages', !E.pile.length); } }, 'Annuler'), msg), g ? h('button', { type: 'button', class: 'btn btn-petit bt-supg', onclick: () => supprimerGroupe(g) }, '🗑 Supprimer le groupe') : null);
     }
     dessinerListe();
     // --- fil de la discussion
@@ -1552,7 +1554,8 @@
     const peutModif = inf.g && (inf.g.cree_par === E.profil.cle || E.profil.scope === 'tout');
     fil.append(h('div', { class: 'wa-tete' }, avatarConv(o.k, inf), h('div', { class: 'wa-tx' }, h('b', {}, inf.titre), inf.perso && !estMoi(inf.perso) ? h('small', {}, h('span', { 'data-prestx': inf.perso, class: 'pres-tx ' + presEtat(inf.perso) }, presTexte(inf.perso)), inf.sous ? ' · ' + inf.sous : '') : h('small', {}, inf.sous)),
       inf.perso ? boutonsAppel(inf.perso) : null,
-      peutModif ? h('button', { class: 'btn btn-petit', onclick: () => { vider(zl); zl.append(formGroupe(inf.g)); } }, '✎ Membres / nom') : null));
+      peutModif ? h('button', { class: 'btn btn-petit', 'data-ico': '✎', 'aria-label': 'Modifier les membres ou le nom', onclick: () => { o.mode = 'modif'; o.fg = null; dessinerListe(); } }, '✎ Membres / nom') : null,
+      peutModif ? h('button', { class: 'btn btn-petit bt-supg', 'data-ico': '🗑', 'aria-label': 'Supprimer le groupe', title: 'Supprimer le groupe pour tous ses membres', onclick: () => supprimerGroupe(inf.g) }, '🗑 Supprimer le groupe') : null));
     const zm = h('div', { class: 'wa-msgs' }); let jour = '';
     if (!ms.length) zm.append(h('p', { class: 'vide' }, o.k.startsWith('p:') ? 'Aucun message avec ' + inf.titre + ' pour l\'instant. Écrivez le premier ci-dessous : lui seul (elle seule) le lira.' : 'Aucun message pour l\'instant.'));
     const vusPar = dernierVu(ms, o.k);
@@ -1935,7 +1938,87 @@
     ta.addEventListener('paste', e => { const L = [...(e.clipboardData && e.clipboardData.files || [])]; if (L.length) { e.preventDefault(); ajouterPj(L); } });
     return comp;
   }
+  // 24/12 : un groupe créé, modifié ou supprimé par un collègue apparaît ou disparaît sans recharger
+  async function suivreGroupes() {
+    const av = E.groupes, sg = L => JSON.stringify((L || []).map(g => [g.id, g.nom, g.membres])); await chargerGroupes(); if (!av || sg(av) === sg(E.groupes)) return false;
+    const ici = new Set(E.groupes.map(g => g.id)), nv = E.groupes.filter(g => !av.some(x => x.id === g.id) && !estMoi(g.cree_par)), partis = av.filter(g => !ici.has(g.id));
+    if (nv.length) { bip(); toast('👥 ' + nomDe(nv[0].cree_par) + ' vous a ajouté au groupe « ' + nv[0].nom + ' ».'); }
+    if (partis.length) { oublierGroupes(partis); toast('Le groupe « ' + partis[0].nom + ' » n\'est plus disponible : il a été supprimé, ou vous n\'en faites plus partie.'); }
+    lateral(); return true;
+  }
+  function oublierGroupes(L) {
+    const S = new Set(L.map(g => String(g.id))); E.msgs = E.msgs.filter(m => !m.conv || !S.has(String(m.conv)));
+    if (E.wa && S.has(String(E.wa.k).slice(2)) && E.wa.k.startsWith('g:')) { if (document.body.classList.contains('m-conv')) document.querySelector('.m-retour')?.click(); E.wa.k = 'equipe'; if (E.wa.mode === 'modif') E.wa.mode = ''; }
+  }
+  function supprimerGroupe(g) { // toujours une validation ; « Annuler » est présélectionné
+    document.querySelector('.stk-conf')?.remove(); const avant = document.activeElement, fermer = () => { z.remove(); avant && avant.isConnected && avant.focus(); };
+    const err = h('p', { class: 'skc-err', role: 'alert', hidden: true }), non = h('button', { type: 'button', class: 'non', onclick: fermer }, 'Annuler');
+    const oui = h('button', { type: 'button', class: 'oui danger', onclick: async () => { if (oui.disabled) return; oui.disabled = non.disabled = true; oui.textContent = 'Suppression…'; err.hidden = true;
+      try { await api('rpc/p_groupe_supprimer', { method: 'POST', body: JSON.stringify({ p_id: g.id }) }); E.groupes = (E.groupes || []).filter(x => x.id !== g.id); z.remove(); oublierGroupes([g]); if (E.wa) { E.wa.mode = ''; E.wa.fg = null; } toast('🗑 Groupe « ' + g.nom + ' » supprimé pour tous ses membres.'); lateral(); aller('messages', !E.pile.length); }
+      catch (e) { err.textContent = 'Groupe non supprimé : ' + e.message; err.hidden = false; oui.disabled = non.disabled = false; oui.textContent = 'Réessayer'; } } }, 'Supprimer');
+    const z = h('div', { class: 'stk-conf', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Confirmer la suppression du groupe' }, h('div', {}, h('p', {}, 'Supprimer le groupe ', h('b', {}, '« ' + g.nom + ' »'), ' ?'),
+      h('p', { class: 'skc-n' }, 'Le groupe et tous ses messages disparaîtront pour ses ' + g.membres.length + ' membres : ' + g.membres.map(x => estMoi(x) ? 'vous' : nomMsg(x)).join(', ') + '.'), h('div', { class: 'skc-b' }, non, oui), err));
+    z.addEventListener('keydown', e => { if (e.key === 'Escape' && !oui.disabled) fermer(); }); document.body.append(z); non.focus();
+  }
   async function chargerGroupes() { try { E.groupes = await api('p_conv?select=id,nom,membres,cree_par,cree,maj&order=id'); } catch (e) { E.groupes = E.groupes || []; } }
+
+  // ---------- Mon rapport (24/12/2026) : se remplit seul, même code couleur que « Rapports de l'équipe » côté direction ----------
+// ==== Rapport d'un collaborateur (24/12/2026) : même calcul dans l'application de la direction et dans celle de l'équipe ====
+// Deux sources réunies sans doublon : le journal de l'application et les actions faites sur evidencia.dz/app (p_retours).
+// Une même étape d'une même session ne compte qu'une fois ; une case décochée ou « N/A » ne compte pas.
+const BIL_FAM = {prep: 'Préparer', clot: 'Clôturer', prosp: 'Prospecter', tach: 'Tâches et mises à jour'};
+const BIL_L = {bc: ['Bons de commande reçus', 'prep'], form: ['Intervenants confirmés', 'prep'], liste: ['Listes d\'apprenants reçues', 'prep'], docs: ['Documents envoyés', 'prep'], prep: ['Documents préparés', 'prep'], logist: ['Logistiques validées', 'prep'],
+  sess_new: ['Sessions créées', 'prep'], pipe_new: ['Demandes créées', 'prep'], pipe_suivi: ['Demandes avancées', 'prep'], logi: ['Fiches de logistique remplies', 'prep'], champ: ['Fiches de session complétées', 'prep'], renvoi: ['Documents renvoyés aux intervenants', 'prep'], envoi: ['Envois aux intervenants suivis', 'prep'],
+  pres: ['Présences et évaluations', 'clot'], fprecu: ['Feuilles de présence reçues', 'clot'], qrenv: ['QR d\'évaluation transmis', 'clot'], rprecu: ['Rapports d\'intervenants reçus', 'clot'], suprecu: ['Supports reçus', 'clot'], rapred: ['Rapports rédigés', 'clot'], rapport: ['Rapports transmis aux clients', 'clot'],
+  at: ['Étapes d\'attestations', 'clot'], attest: ['Attestations envoyées', 'clot'], factenv: ['Factures envoyées', 'clot'], regle: ['Règlements saisis', 'clot'],
+  appel: ['Prospects contactés', 'prosp'], etape: ['Prospects avancés d\'une étape', 'prosp'],
+  tache_fait: ['Tâches achevées', 'tach'], tnouv: ['Tâches confiées', 'tach'], remarque: ['Remarques ajoutées', 'tach'], corrige: ['Fiches du Répertoire corrigées', 'tach'], interv: ['Intervenants ajoutés', 'tach']};
+// « 1 liste d'apprenants reçue », « 2 listes d'apprenants reçues »
+const bilLib = (l, n, deb) => { const t = n > 1 ? l : l.replace(/(^|d'|aux |\s)([\p{L}]+)/gu, (z, p, m) => p === "d'" || p === 'aux ' || /^transmis$/.test(m) ? z : p + m.replace(/s$/, '')); return deb || /^\p{Lu}{2}/u.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1); };
+function bilanCalc(ev, rets, a, b, jourDe){
+  const M = new Map(), lire = t => { try { return JSON.parse(t) || {}; } catch(e){ return {}; } }; let i = 0, neufs = 0, dir = 0;
+  const pose = (k, ref, ok, jour, un) => { if (!BIL_L[k]) return; const c = un ? k + '|' + ref + '|' + (i++) : k + '|' + ref, o = M.get(c) || {k, ref, n: 0}; o.n = ok; o.jour = jour; M.set(c, o); };
+  for (const e of ev){ if (e.jour < a || e.jour > b) continue; const s = +e.s || 0;
+    if (e.t === 'prosp_new'){ neufs += s; continue; } // un prospect reçu n'est pas une action
+    if (e.t === 'appel' || e.t === 'etape' || e.t === 'pipe_suivi'){ if (s > 0) pose(e.t, e.ref || e.cl || '', 1, e.jour, 1); continue; }
+    pose(e.t, e.ref || '', s > 0 ? (e.pour ? 2 : 1) : 0, e.jour); }
+  for (const r of rets.slice().sort((x, y) => x.id - y.id)){ const j = jourDe(r.cree); if (j < a || j > b || /^refus/i.test(r.resultat || '')) continue;
+    if (r.type === 'etape' || r.type === 'doc'){ const x = lire(r.texte), ok = x.v && x.v !== 'N/A' && x.v !== 'Non' ? 1 : 0; pose(r.type === 'doc' && !BIL_L[x.k] ? 'envoi' : x.k, r.cible, ok, j); }
+    else if (r.type === 'champ'){ const at = lire(r.texte).at; if (at) pose('at', r.cible + '~' + at.k, at.v === false ? 0 : 1, j); else pose('champ', r.cible, 1, j); }
+    else pose(r.type === 'nouvelle' ? 'sess_new' : r.type, r.cible, 1, j); }
+  const L = {}, fam = {}, jours = {}; let n = 0;
+  for (const o of M.values()){ if (!o.n) continue; n++; if (o.n === 2) dir++; const [lib, f] = BIL_L[o.k]; fam[f] = (fam[f] || 0) + 1; jours[o.jour] = (jours[o.jour] || 0) + 1;
+    (L[o.k] ||= {k: o.k, lib, fam: f, n: 0, refs: []}).n++; const ref = String(o.ref).split('~')[0]; if (ref && !L[o.k].refs.includes(ref)) L[o.k].refs.push(ref); }
+  return {n, fam, jours, dir, neufs, lignes: Object.values(L).sort((x, y) => y.n - x.n)};
+}
+  const bilTxt = t => String(t).replace(/\s+\([^)]{4,}\)/g, '').replace(/plus de 48 h/, 'plus de 2 jours').replace(/^(\d+) (.*)$/, (z, n, r) => n + ' ' + r.replace(/\((s|x|es)\)/g, +n > 1 ? '$1' : ''));
+  const RQ_ET = { r: 'À traiter', o: 'À surveiller', g: 'Tout va bien' };
+  async function vMonRapport(c) {
+    if (!E.mr || Date.now() - E.mr.le > 60000) {
+      const neuf = !E.mr; if (neuf) ajout(c, h('p', { class: 'vide' }, 'Chargement…'));
+      try { E.mr = { le: Date.now(), L: await api('p_retours?select=id,type,cible,texte,cree,resultat&cree=gte.' + ajoutJours(auj(), -70) + '&order=id.desc&limit=1000') }; } catch (e) { E.mr = { le: Date.now(), L: E.retours || [], err: 1 }; }
+      if (a('prospection') && E.mba === undefined) try { const L = await api('p_mba?select=data,maj'); E.mba = L[0] || null; } catch (e) { E.mba = null; }
+      if (E.vue !== 'monrapport') return; vider(c);
+    }
+    const off = E.mrOff || 0, d0 = new Date(auj() + 'T12:00:00'), deb = o => ajoutJours(auj(), -d0.getDay() + 7 * o), cal = o => bilanCalc([], E.mr.L, deb(o), ajoutJours(deb(o), 6), x => ymd(new Date(x)));
+    const b = cal(off), av = cal(off - 1).n, me = E.profil.cle, mb = E.mba && E.mba.data && (E.mba.data.conseillers || {})[me], va = o => { E.mrOff = o; aller('monrapport', !E.pile.length); };
+    const al = off ? [] : [...alertes().map(x => [x.niv === 'rouge' ? 'r' : 'o', x.titre, x.go]), ...((mb && mb.alertes) || []).filter(x => x[0] >= 2).map(x => [x[0] >= 3 ? 'r' : 'o', bilTxt(x[1]), () => aller('prospection')])].sort((x, y) => (x[0] === 'r' ? 0 : 1) - (y[0] === 'r' ? 0 : 1));
+    const e = off ? 'x' : al.some(x => x[0] === 'r') ? 'r' : al.length ? 'o' : 'g', coul = f => 'var(--f-' + f + ')', J = [0, 1, 2, 3, 4, 5, 6].map(i => ajoutJours(deb(off), i)).filter((d, i) => i < 5 || b.jours[d]), mx = Math.max(1, ...J.map(d => b.jours[d] || 0));
+    entete(c, 'Mon rapport', 'Il se remplit seul, à partir de ce que vous faites ici. Vous et la direction êtes seuls à le voir.', 'Mon espace');
+    const li = l => { const Q = l.refs.map(r => (E.brut || E.tout).find(x => x.id === r)).filter(Boolean), t = [h('i', { style: { background: coul(l.fam) } }), bilLib(l.lib, l.n, 1), h('b', {}, l.n)];
+      return Q.length ? h('details', { class: 'rqx-li' }, h('summary', {}, t), h('ul', {}, Q.map(s => h('li', {}, h('button', { type: 'button', onclick: () => ficheSession(s.id) }, (s.data.client || '') + ' · ' + (s.data.titre || s.id)))))) : h('div', { class: 'rqx-li' }, h('p', {}, t)); };
+    ajout(c, h('div', { class: 'rqx' },
+      h('div', { class: 'rqx-b' }, h('button', { type: 'button', class: 'btn btn-petit', 'aria-label': 'Semaine précédente', onclick: () => va(off - 1) }, '‹'), h('b', {}, 'Semaine du ' + dateFr(deb(off)) + ' au ' + dateFr(ajoutJours(deb(off), 4))), h('button', { type: 'button', class: 'btn btn-petit', 'aria-label': 'Semaine suivante', disabled: off >= 0, onclick: () => va(off + 1) }, '›')),
+      E.mr.err ? h('p', { class: 'rqx-w', role: 'status' }, 'Vos actions n\'ont pas pu être relues : les chiffres peuvent être incomplets.') : null,
+      h('div', { class: 'rqx-c ' + e, style: { marginBottom: '16px' } }, h('div', { class: 'rqx-h' }, avatar(me), h('div', {}, h('b', {}, nomDe(me)), h('small', {}, (EQUIPE[me] || [])[2] || '')), off ? null : h('span', { class: 'rqx-p' }, RQ_ET[e])),
+        h('div', { class: 'rqx-n' }, h('b', {}, b.n), h('span', {}, 'action' + (b.n > 1 ? 's' : '')), h('small', {}, av + (off ? ' la semaine d\'avant' : ' la semaine dernière'))),
+        h('div', { class: 'rqx-m', role: 'img', 'aria-label': Object.keys(BIL_FAM).filter(f => b.fam[f]).map(f => BIL_FAM[f] + ' ' + b.fam[f]).join(', ') || 'Aucune action' }, Object.keys(BIL_FAM).filter(f => b.fam[f]).map(f => h('i', { title: BIL_FAM[f] + ' : ' + b.fam[f], style: { flex: String(b.fam[f]), background: coul(f) } }))),
+        al.length ? h('div', { class: 'rqx-a' }, al.slice(0, 3).map(([k, t, go]) => h('button', { type: 'button', class: k, onclick: go }, t)), al.length > 3 ? h('button', { type: 'button', class: 'x', onclick: () => aller('journee') }, al.length === 4 ? 'Voir l\'autre point dans Ma journée' : 'Voir les ' + (al.length - 3) + ' autres dans Ma journée') : null) : off ? null : h('p', { class: 'rqx-t' }, 'Rien en retard.')),
+      h('div', { class: 'rqx-d' }, h('div', {}, h('h3', {}, 'Ce que vous avez fait'), b.lignes.length ? b.lignes.map(li) : h('p', { class: 'rqx-t v' }, 'Aucune action enregistrée ici cette semaine-là.')),
+        h('div', {}, h('h3', {}, 'Jour par jour'), h('div', { class: 'rqx-j' }, J.map(d => { const n = b.jours[d] || 0; return h('div', { class: n ? '' : 'z' }, h('b', {}, d > auj() ? '' : n), h('i', { style: { height: (n ? Math.max(8, Math.round(90 * n / mx)) : 3) + 'px' } }), new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' })); })),
+          mb && mb.semaine && !off ? h('p', { class: 'rqx-t' }, 'Fenekio, 7 derniers jours lus : ' + (+mb.semaine.tent || 0) + ' tentatives d\'appel, ' + (+mb.semaine.joints || 0) + ' prospects joints.') : null)),
+      h('div', { class: 'rqx-lg' }, [['prep', 'Préparer la session'], ['clot', 'Clôturer la session'], ['tach', 'Tâches et mises à jour']].map(([f, l]) => h('span', {}, h('i', { style: { background: coul(f) } }), l)))));
+  }
 
   // ---------- Prospection MBA Corporate (v14, 22/12) : chiffres Fenekio du matin, lecture seule ----------
   const MBA_CONS = ['mohamed', 'akila', 'radia', 'amine'];
@@ -2822,7 +2905,7 @@
       const max = E.msgs.reduce((x, m) => Math.max(x, +m.id || 0), 0);
       const L = await api('p_messages?select=id,de,a,sess,tache,texte,cree,tags,conv,repond,modifie,supprime&order=id.desc&limit=50&id=gt.' + max).then(X => X.filter(x => !E.masq || !E.masq.has(x.id)));
       const saisieAilleurs = () => !!(document.activeElement && /TEXTAREA|INPUT|SELECT/.test(document.activeElement.tagName) && !document.activeElement.closest('#composeur') && document.activeElement.type !== 'range');
-      if (await relireMsgs()) { lateral(); if (!L.length && E.vue === 'messages' && !cache && !E.voc && !E.wa.edit && !saisieAilleurs()) aller('messages', !E.pile.length); }
+      if ([await suivreGroupes(), await relireMsgs()].some(Boolean)) { lateral(); if (!L.length && E.vue === 'messages' && !cache && !E.voc && !E.wa.edit && !saisieAilleurs()) aller('messages', !E.pile.length); }
       if (!L.length) return;
       E.msgs = [...L, ...E.msgs]; if (L.some(m => m.conv && !groupeDe(m.conv))) await chargerGroupes(); await chargerPj();
       const nv = L.filter(m => !estMoi(m.de)); // v16 : la base ne renvoie que les messages qui vous concernent (privés, groupes, équipe, tags)
