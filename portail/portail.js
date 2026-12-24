@@ -1967,29 +1967,46 @@
     if (!ids.length) ajout(c, h('p', { class: 'vide' }, 'Aucun chiffre pour votre compte dans le dernier relevé Fenekio.'));
   }
 
-  // ---------- Répertoire ----------
+  // ---------- Répertoire (24/12/2026 : une couleur par rubrique, cartes ou liste ; mêmes couleurs que la direction) ----------
   async function vRepertoire(c) {
     if (!E.rep) { ajout(c, h('p', { class: 'vide' }, 'Chargement…')); E.rep = await api('p_repertoire?select=id,cat,data'); return aller('repertoire', !E.pile.length); }
-    entete(c, 'Répertoire', 'Intervenants, contacts des partenaires et prestataires, tels qu\'ils sont dans l\'application.', 'Ressources');
-    if (E.total) ajout(c, h('div', { class: 'puces' }, h('button', { class: 'btn btn-plein', onclick: () => nouvelIntervenant('') }, '＋ Ajouter un intervenant')));
-    const cats = [['intervenant', 'Intervenants'], ['contact', 'Contacts clients'], ['prestataire', 'Prestataires']];
-    const q = h('input', { type: 'search', placeholder: 'Rechercher un nom, une entreprise, une ville…', value: E.repQ });
-    const zone = h('div', { class: 'defile' });
-    const lien = (pre, v) => v ? h('a', { href: pre + String(v).split(/[\/;,]/)[0].replace(/\s+/g, '') }, v) : '';
+    entete(c, 'Répertoire', 'Intervenants, chargés de formation chez les clients et partenaires, et prestataires.', 'Ressources');
+    const R = { intervenant: ['f', 'Intervenants', 'Les formateurs et consultants', '🎓'], contact: ['c', 'Chargés de formation', 'Les contacts chez les clients et partenaires', '🏢'], prestataire: ['p', 'Prestataires', 'Traiteurs, hôtels, transport et autres', '🚚'] };
+    const ORD = Object.keys(R), PATHS = { tel: 'M5 4h4l2 5-2.500 1.500a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2', wa: 'M21 11.500a8.500 8.500 0 0 1-12.600 7.400L3 21l2.100-5.400A8.500 8.500 0 1 1 21 11.500z', mail: 'M3 6h18v12H3zM3 7l9 6 9-6', edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
+      intervenant: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M16 3.500a4 4 0 0 1 0 7M18 14.500a7 7 0 0 1 4 6.500', contact: 'M4 21V4h10v17M14 9h6v12M2 21h20M7 8h1M10 8h1M7 12h1M10 12h1M7 16h1M10 16h1M17 13h1M17 17h1', prestataire: 'M2 6h12v11H2zM14 10h4l4 4v3h-8M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4z' };
+    const ic = (k, n) => { const N = 'http://www.w3.org/2000/svg', s = document.createElementNS(N, 'svg'), p = document.createElementNS(N, 'path'); for (const [a, b] of Object.entries({ width: n || 16, height: n || 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) s.setAttribute(a, b); p.setAttribute('d', PATHS[k]); s.append(p); return s; };
+    const emo = n => { const t = nrm(n); return /traiteur|restaur/.test(t) ? '🍽️' : /hotel/.test(t) ? '🏨' : /fedex|express|transport/.test(t) ? '📦' : /billet|fly|voyage/.test(t) ? '✈️' : /impression|abcom/.test(t) ? '🖨️' : /achat|courses/.test(t) ? '🛒' : '🤝'; };
+    const intl = v => { const t = String(v || '').split(/\s*(?:\/|;|,|\bou\b)\s*/)[0].replace(/[^\d+]/g, '').replace(/^(?:\+|00)?2130(?=\d{8,9}$)/, '+213'); return !t ? '' : t.startsWith('+') ? t.slice(1) : t.startsWith('00') ? t.slice(2) : t.startsWith('0') ? '213' + t.slice(1) : /^[567]\d{8}$/.test(t) ? '213' + t : t; };
+    if (!R[E.repCat]) E.repCat = 'intervenant'; E.repVille = E.repVille || ''; let vue = localStorage.getItem('ev-rep-vue') === 'liste' ? 'liste' : 'cartes';
+    const q = h('input', { type: 'search', placeholder: 'Rechercher un nom, une entreprise, une spécialité, une ville…', 'aria-label': 'Rechercher dans le Répertoire', value: E.repQ });
+    const rac = h('div', { class: 'rpx' }), tu = h('div', { class: 'rpx-tu' }), fi = h('div', { class: 'rpx-fi' }), au = h('div', { class: 'rpx-au' }), zone = h('div', {});
+    const bouton = (l, on, f, d) => h('button', { type: 'button', 'aria-pressed': String(on), 'data-r': d, onclick: f }, l);
+    const cherche = (cat, t) => E.rep.filter(r => { if (r.cat !== cat || (t && !nrm(Object.values(r.data).join(' ')).includes(t))) return false; const v = nrm(r.data.ville || ''), a = v.includes('alger'), o = v.includes('oran'); return !E.repVille || (E.repVille === 'alger' ? a : E.repVille === 'oran' ? o : !!v && !a && !o); });
+    const fiche = r => { const d = r.data, n = intl(d.tel), ml = String(d.email || '').trim(), mob = /^213[567]\d{8}$/.test(n) || (n && !n.startsWith('213') && n.length > 9);
+      const B = [n ? h('a', { href: 'tel:+' + n, title: 'Appeler ' + (d.nom || '') }, ic('tel'), 'Appeler') : null, mob ? h('a', { href: 'https://wa.me/' + n, target: '_blank', rel: 'noopener', title: 'WhatsApp avec ' + (d.nom || '') }, ic('wa'), 'WhatsApp') : null,
+        /^[^\s@<>"]+@[^\s@<>"]+$/.test(ml) ? h('a', { href: 'mailto:' + ml, title: 'Écrire à ' + (d.nom || '') }, ic('mail'), 'E-mail') : null].filter(Boolean);
+      return [h('div', { class: 'rpx-c' }, d.tel ? h('span', {}, d.tel) : null, ml ? h('span', {}, ml) : null, d.tel || ml ? null : h('span', { class: 'v' }, 'Aucune coordonnée'), d.ville ? h('span', { class: 'v' }, d.ville) : null), B.length ? h('div', { class: 'rpx-b' }, B) : null]; };
+    const mod = r => E.direct ? h('button', { type: 'button', class: 'rpx-m', title: 'Corriger les coordonnées de ' + (r.data.nom || ''), 'aria-label': 'Corriger les coordonnées de ' + (r.data.nom || ''), onclick: () => corrigerFiche(r) }, ic('edit')) : null;
+    const plus = E.total ? h('button', { type: 'button', class: 'rpx-add', onclick: () => nouvelIntervenant('') }, '+ Ajouter un intervenant') : null;
+    const tri = (a, b) => nrm(a || '').localeCompare(nrm(b || ''), 'fr'), ent = r => r.data.entreprise || r.data.nom || '';
+    const cartes = (L, cat) => {
+      if (cat === 'intervenant') return L.slice().sort((a, b) => tri(a.data.nom, b.data.nom)).map(r => h('article', { class: 'rpx-k' }, h('div', { class: 'rpx-r' }, h('div', { class: 'rpx-n' }, h('span', { class: 'rpx-i', 'aria-hidden': 'true' }, initiales(r.data.nom)), h('div', {}, h('b', {}, r.data.nom || ''), r.data.spec ? h('small', {}, r.data.spec) : null), mod(r)), r.data.domaine ? h('span', { class: 'rpx-d' }, r.data.domaine) : null, fiche(r))));
+      const G = new Map(); for (const r of L) { const k = nrm(ent(r)); if (!G.has(k)) G.set(k, []); G.get(k).push(r); }
+      return [...G.values()].sort((a, b) => tri(ent(a[0]), ent(b[0]))).map(g => h('article', { class: 'rpx-k' }, h('div', { class: 'rpx-h' }, cat === 'contact' ? logo(ent(g[0])) : h('span', { class: 'rpx-e', 'aria-hidden': 'true' }, emo(ent(g[0]))), h('b', {}, ent(g[0])), g.length > 1 ? h('em', {}, g.length + ' contacts') : null),
+        g.map(r => { const f = r.data.fonction || r.data.note; return h('div', { class: 'rpx-r' }, h('div', { class: 'rpx-n' }, h('div', {}, h('b', {}, r.data.nom || 'Contact'), f ? h('small', {}, f) : null), mod(r)), fiche(r)); }))); };
+    const liste = (L, cat) => { const i = cat === 'intervenant'; return h('div', { class: 'rpx-t' }, h('table', {}, h('thead', {}, h('tr', {}, [i ? 'Domaine' : 'Entreprise', 'Nom', i ? 'Spécialités' : 'Fonction', 'Téléphone', 'E-mail', 'Ville'].map(x => h('th', {}, x)))),
+      h('tbody', {}, L.slice().sort((a, b) => tri(i ? a.data.domaine : ent(a), i ? b.data.domaine : ent(b)) || tri(a.data.nom, b.data.nom)).map(r => h('tr', E.direct ? { 'data-rpe': r.id, title: 'Corriger la fiche', onclick: () => corrigerFiche(r) } : {}, h('td', {}, i ? r.data.domaine || '' : ent(r)), h('td', {}, h('b', {}, r.data.nom || '')), h('td', {}, (i ? r.data.spec : r.data.fonction || r.data.note) || ''), h('td', {}, r.data.tel || ''), h('td', {}, r.data.email || ''), h('td', {}, r.data.ville || '')))))); };
+    const choisir = k => { E.repCat = k; maj(); };
     const maj = () => {
-      E.repQ = q.value; const t = nrm(q.value);
-      const L = E.rep.filter(r => r.cat === E.repCat && (!t || nrm(Object.values(r.data).join(' ')).includes(t)))
-        .sort((x, y) => nrm(x.data.entreprise || x.data.domaine || '').localeCompare(nrm(y.data.entreprise || y.data.domaine || '')) || nrm(x.data.nom).localeCompare(nrm(y.data.nom)));
-      const intv = E.repCat === 'intervenant';
-      vider(zone).append(L.length ? h('table', { class: 'table' },
-        h('thead', {}, h('tr', {}, [intv ? 'Domaine' : 'Entreprise', 'Nom', intv ? 'Spécialités' : 'Fonction', 'Téléphone', 'E-mail', 'Ville'].map(x => h('th', {}, x)))),
-        h('tbody', {}, L.map(r => h('tr', {}, h('td', {}, intv ? (r.data.domaine || '') : h('div', { class: 'sess-c' }, logo(r.data.entreprise, true), r.data.entreprise || '')), h('td', {}, h('b', {}, r.data.nom || ''), E.direct ? h('button', { class: 'btn btn-petit', title: 'Corriger les coordonnées de ' + (r.data.nom || ''), style: { marginLeft: '8px' }, onclick: () => corrigerFiche(r) }, '✏️ Corriger') : null),
-          h('td', {}, (intv ? r.data.spec : r.data.fonction || r.data.note) || ''), h('td', {}, lien('tel:', r.data.tel)), h('td', {}, lien('mailto:', r.data.email)), h('td', {}, r.data.ville || ''))))) :
-        h('p', { class: 'vide' }, 'Aucun résultat.'));
+      E.repQ = q.value; const t = nrm(q.value), T = Object.fromEntries(ORD.map(k => [k, cherche(k, t)])), cat = E.repCat, L = T[cat], autres = t ? ORD.filter(k => k !== cat && T[k].length) : [];
+      rac.className = 'rpx rx-' + R[cat][0]; if (plus) plus.hidden = cat !== 'intervenant';
+      vider(tu).append(...ORD.map(k => h('button', { type: 'button', class: 'rx-' + R[k][0], 'data-rt': R[k][0], 'aria-pressed': String(k === cat), onclick: () => choisir(k) }, h('i', { 'aria-hidden': 'true' }, ic(k, 28)), h('span', {}, h('b', {}, R[k][1]), h('small', {}, R[k][2])), h('em', { title: t || E.repVille ? 'fiches trouvées' : 'fiches' }, String(T[k].length)))));
+      vider(fi).append(...[['', 'Toutes les villes'], ['alger', 'Alger'], ['oran', 'Oran'], ['autre', 'Autres villes']].map(([v, l]) => bouton(l, v === E.repVille, () => { E.repVille = v; maj(); }, 'v-' + v)), h('span', { class: 'rpx-vu' }, [['cartes', '▦ Cartes'], ['liste', '☰ Liste']].map(([v, l]) => bouton(l, v === vue, () => { vue = v; localStorage.setItem('ev-rep-vue', v); maj(); }, v))));
+      au.hidden = !autres.length; vider(au).append('Aussi trouvé :', ...autres.map(k => h('button', { type: 'button', class: 'rx-' + R[k][0], onclick: () => choisir(k) }, T[k].length + ' dans ' + R[k][1])));
+      vider(zone); if (!L.length) zone.append(h('p', { class: 'rpx-0' }, 'Aucune fiche ne correspond dans cette rubrique.')); else zone.append(vue === 'liste' ? liste(L, cat) : h('div', { class: 'rpx-g' }, cartes(L, cat)));
     };
     q.addEventListener('input', maj);
-    ajout(c, h('div', { class: 'puces-filtre' }, cats.map(([v, l]) => h('button', { class: 'chip' + (E.repCat === v ? ' actif' : ''), onclick: () => { E.repCat = v; aller('repertoire', !E.pile.length); } }, l, h('small', {}, E.rep.filter(r => r.cat === v).length)))),
-      h('div', { class: 'bloc' }, h('div', { class: 'outils' }, q), zone)); maj();
+    ajout(rac, tu, h('div', { class: 'rpx-ba' }, q, plus), fi, au, zone); ajout(c, rac); maj();
   }
 
   // ---------- Logistique (v44 : modifiable par toute l'équipe, chacun dans son volet ; les montants restent à la direction) ----------
