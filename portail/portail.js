@@ -1651,10 +1651,31 @@
   const NOM_BRAVO = 'Bravo EVIDENCIA.gif'; // v52
   const OBS = 'IntersectionObserver' in window ? new IntersectionObserver(L => { for (const x of L) if (x.isIntersecting) { OBS.unobserve(x.target); x.target.__voir(); } }, { rootMargin: '300px' }) : null;
   function quandVisible(el, f, vite) { if (vite || !OBS) return f(); el.__voir = f; OBS.observe(el); }
+  // v54 : vidéo lue dans la discussion ; la même balise est gardée au redessin, la lecture continue
+  const VIDS = new Map(), sansExt = n => String(n || '').replace(/\.\w+$/, ''), estVideo = p => /^video\//.test(p.type || ''), estImg = p => /^image\/(png|jpe?g|gif|webp)$/.test(p.type || '');
+  function creerVideo(p, d) {
+    const v = document.createElement('video'); v.controls = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.title = p.nom; let essai = 0;
+    const b = atob(d.slice(d.indexOf(',') + 1)), u8 = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u8[i] = b.charCodeAt(i);
+    v.addEventListener('play', () => { v.__joue = true; VOC_AU.forEach(a => { try { a.pause(); } catch (e) {} }); VIDS.forEach(x => { if (x !== v) x.pause(); }); }); v.addEventListener('pause', () => { v.__joue = false; }); v.addEventListener('loadedmetadata', caler);
+    v.addEventListener('error', () => { if (!essai++) { v.src = d; v.play().catch(() => {}); return; } VIDS.delete(p.id); const z = v.parentNode; if (z) { vider(z); z.textContent = '🎬 Lecture impossible ici : téléchargez avec ⬇'; } });
+    v.src = URL.createObjectURL(new Blob([u8], { type: /quicktime/.test(p.type) ? 'video/mp4' : p.type.split(';')[0] })); VIDS.set(p.id, v); return v;
+  }
+  function lecteurVideo(p, aff, dl) {
+    const z = h('div', { class: 'pj-vid' + (aff ? ' aff' : '') }), lib = aff ? '▶ Musique' : '▶', carte = h('div', { class: 'pj-c pj-img' }, z, h('div', { class: 'pj-t' }, h('b', { title: p.nom }, sansExt(p.nom)), h('small', {}, '🎬 Vidéo avec le son · ' + taillePj(p.taille))), dl), deja = VIDS.get(p.id);
+    z.addEventListener('click', e => { e.stopPropagation(); const b = z.querySelector('.vid-bt'); if (aff && b && !b.contains(e.target)) b.click(); }); // toute l'image lance la musique
+    if (deja) { const joue = deja.__joue; z.append(deja); if (joue) setTimeout(() => { if (deja.isConnected) deja.play().catch(() => {}); }, 0); return carte; }
+    const bt = h('button', { type: 'button', class: 'vid-bt', title: 'Lire la vidéo avec le son', 'aria-label': 'Lire la vidéo « ' + sansExt(p.nom) + ' »' }, lib); z.append(bt);
+    bt.addEventListener('click', async () => { if (bt.disabled) return; bt.disabled = true; bt.textContent = '⏳';
+      try { const d = PJ_DATA.get(p.id) || await dataPj(p), v = VIDS.get(p.id) || creerVideo(p, d), ici = bt.isConnected ? bt.parentNode : document.querySelector('.pj-vid[data-vid="' + p.id + '"]'); if (!ici) return; const im = ici.querySelector('img'); if (im) v.addEventListener('ended', () => { VIDS.delete(p.id); bt.disabled = false; bt.textContent = lib; if (v.parentNode) v.parentNode.replaceChildren(im, bt); }); /* fin : le GIF revient */ vider(ici); ici.append(v); v.play().catch(() => {}); }
+      catch (e) { toast('Vidéo indisponible : ' + e.message); bt.disabled = false; bt.textContent = lib; } });
+    z.dataset.vid = p.id;
+    quandVisible(carte, async () => { if (aff) try { const d = await dataPj(aff); if (!z.querySelector('video,img')) { const im = h('img', { alt: sansExt(p.nom) }); im.addEventListener('load', caler); im.src = d; z.prepend(im); } } catch (e) {} if (p.taille <= 3 * 1048576) dataPj(p).catch(() => {}); }, !!aff && PJ_DATA.has(aff.id)); // chargée d'avance : la lecture part au premier clic, Safari compris
+    return carte;
+  }
   function lignePj(m) {
-    const L = pjDe(m); if (!L.length) return null;
+    const T = pjDe(m); if (!T.length) return null; const afficheDe = p => T.find(x => estImg(x) && sansExt(x.nom) === sansExt(p.nom)), L = T.filter(p => !(estImg(p) && T.some(x => estVideo(x) && sansExt(x.nom) === sansExt(p.nom))));
     return h('div', { class: 'pj-l' }, L.map(p => { if (/^audio\//.test(p.type)) return lecteurVocal(p); if (p.nom === NOM_BRAVO) return imgGif(stkDe(BRAVO), m.de, true); const img = /^image\/(png|jpe?g|gif|webp)$/.test(p.type), doc = !img && estDoc(p);
-      const dl = h('button', { type: 'button', class: 'pj-dl', title: 'Télécharger « ' + p.nom + ' »' }, '⬇'); dl.addEventListener('click', e => { e.stopPropagation(); telechargerPj(p, dl); });
+      const dl = h('button', { type: 'button', class: 'pj-dl', title: 'Télécharger « ' + p.nom + ' »' }, '⬇'); dl.addEventListener('click', e => { e.stopPropagation(); telechargerPj(p, dl); }); if (estVideo(p)) return lecteurVideo(p, afficheDe(p), dl);
       const carte = h('div', { class: 'pj-c' + (img ? ' pj-img' : '') + (doc ? ' pj-img pj-doc' : '') }, img || doc ? h('div', { class: 'pj-ap' }, '⏳') : h('span', { class: 'pj-ic' }, iconePj(p.type, p.nom)), h('div', { class: 'pj-t' }, h('b', { title: p.nom }, p.nom), h('small', {}, taillePj(p.taille))), dl);
       if (doc) { const z = carte.querySelector('.pj-ap'), poser = x => { const im = h('img', { alt: 'Aperçu de ' + p.nom }); im.addEventListener('load', caler); im.src = x; vider(z); z.append(im); }; z.title = 'Voir le contenu';
         const mini = () => dataPj(p).then(d => APD.mini(p.id, d, p.type, p.nom)).then(poser).catch(() => { z.textContent = '👁 Aperçu impossible pour ce fichier'; });
@@ -2918,7 +2939,7 @@ function bilanCalc(ev, rets, a, b, jourDe){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 53;
+  const VERSION_PORTAIL = 54;
   const occupe = () => { const a = document.activeElement; if ((a && a.id === 'rp-d') || document.querySelector('.ecml')) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   async function verifierVersion() {
