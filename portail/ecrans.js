@@ -1,7 +1,7 @@
 // EVIDENCIA · v57 : écrans repris TELS QUELS de l'application de la direction. Fichier produit par construire_v57.mjs : ne pas le modifier ici.
 // Chaque écran s'affiche dans une zone isolée (shadow DOM) avec les styles de l'application : rien ne déborde sur le reste du site, et inversement.
 window.EVIDENCIA_ECRANS = P0 => {
-  const { E, h, ajout, vider, api, toast, aller, empiler, boutonRetour, fermerPanneau, ouvrirPanneau, ficheSession, nouvelleSession, creationsEnAttente, valEtape, envoyerRetour, sessionDe, deux, SC, lateral, JM, renvoyer, peutRenvoyer, boutonMarquer, fichePresence, pdfPresence, pdfEval, LOGO_EXT, logoCle, exclue, valMarq, complements, ficheAttest, envoyerAttest, attEnAttente, attModifiable, rangAttest, cibleAt, attRaison, telecharger, imprimer, chargerLogi, ficheLogi, nouvelleLogi, peutLogi, alea, carteTache, formTache, photoDe, INITIALES, initiales, nomComplet, marquerLu, ouvrirNotifications, cloche, dansPerim } = P0;
+  const { E, h, libre, ajout, vider, api, toast, aller, empiler, boutonRetour, fermerPanneau, ouvrirPanneau, ficheSession, nouvelleSession, creationsEnAttente, valEtape, envoyerRetour, sessionDe, deux, SC, lateral, JM, renvoyer, peutRenvoyer, boutonMarquer, fichePresence, pdfPresence, pdfEval, LOGO_EXT, logoCle, exclue, valMarq, complements, ficheAttest, envoyerAttest, attEnAttente, attModifiable, rangAttest, cibleAt, attRaison, telecharger, imprimer, chargerLogi, ficheLogi, nouvelleLogi, peutLogi, alea, carteTache, formTache, photoDe, INITIALES, initiales, nomComplet, marquerLu, ouvrirNotifications, cloche, dansPerim } = P0;
   const hote = document.createElement('div'); hote.className = 'jm2'; const racine = hote.attachShadow({ mode: 'open' });
   const corps = document.createElement('div'); corps.className = 'corps prem'; const zoneMain = document.createElement('main'); zoneMain.id = 'main'; corps.append(zoneMain);
   const feuille = document.createElement('link'); feuille.rel = 'stylesheet'; feuille.href = 'ecrans.css?v=' + P0.version;
@@ -56,7 +56,7 @@ window.EVIDENCIA_ECRANS = P0 => {
   const tnUnread = mid => mid === E.profil.cle ? cloche(true).filter(n => !n.lu) : [], tnOpen = () => ouvrirNotifications();
   const tnMarkRead = async () => { try { await marquerLu(tkNonLues().map(tkNid)); lateral(); render(); } catch (e) { toast('Échec : ' + e.message); } };
   const tkOpen = () => formTache({ pour: isDirU() ? TN.m : '' }), tkConfirm = () => {};
-  const tkRetour = async (type, id, texte) => { await envoyerRetour(type, id, texte || ''); lateral(); lire(); render(); };
+  const tkRetour = async (type, id, texte) => { await envoyerRetour(type, id, texte || ''); await libre(); lateral(); lire(); render(); };
   async function tkStart(id) { try { await tkRetour('tache_cours', id); toast('Tâche en cours'); } catch (e) { toast('Échec : ' + e.message); } }
   function tkDetail(id) { const t = E.taches.find(y => y.id === id); if (t) { ajout(vider(document.getElementById('p-corps')), h('h2', {}, 'Ma tâche'), carteTache(t)); ouvrirPanneau(); } }
   function tkAct(id, quoi) { const x = TK.find(y => y.id === id); if (!x || !['fait', 'bloq'].includes(quoi)) return; const fait = quoi === 'fait', s = x.sess ? sessionDe(x.sess) : null, S1 = x.sess ? par(x.sess) : null, dest = mName(tkGv(x));
@@ -910,17 +910,20 @@ const fdr = (s, f) => fd(s) + (f && f !== s ? ' → ' + fd(f) : '');
 const fTok = t => gNorm(t).split(' ').filter(w => w.length > 2);
 function sameTrainer(a, b){ const A = fTok(a), B = fTok(b); if (!A.length || !B.length) return false; const [x, y] = A.length <= B.length ? [A, B] : [B, A]; return x.length >= 2 ? x.every(w => y.includes(w)) : A.join(' ') === B.join(' '); }
 let CF_K = '', CF = [], CF_IDS = new Set();
+const cfNom = (f, t) => { const x = String(f || '').trim(); if (x && !/définir|confirmer|\?/i.test(x)) return x; const m = /intervention\s+(?:de\s+|d['’]\s*)([^()|]{4,60})/i.exec(String(t || '')); return m && !/définir|confirmer|\?/i.test(m[1]) ? m[1].trim().replace(/^(?:(?:dr|pr|prof|mr|mme|mlle|madame|monsieur|docteur|m)(?:\s*\.\s*|\s+))+/i, '') : ''; };
+const cfF = s => cfNom(s.formateur, s.titre); // v62 : intervenant du champ, sinon du titre
 const cfSig = (a, b) => [a, b].sort((x, y) => x.id < y.id ? -1 : 1).map(s => [s.id, fTok(s.formateur).join(' '), s.debut, s.fin || s.debut].join('~')).join('|');
 const cfOk = (a, b) => { const g = cfSig(a, b); return [[a, b], [b, a]].map(([x, y]) => x.cfok && x.cfok[y.id]).find(o => o && o.sig === g) || null; };
 function confl(){
-  const key = S.length + '|' + S.reduce((a, s) => a + (s.formateur || '') + (s.debut || '') + (s.fin || '') + (s.statut || '').length + (s.cfok ? JSON.stringify(s.cfok) : ''), '');
+  const key = S.length + '|' + S.reduce((a, s) => a + cfF(s) + (s.debut || '') + (s.fin || '') + (s.statut || '').length + (s.cfok ? JSON.stringify(s.cfok) : ''), '');
   if (key === CF_K) return CF;
-  const L = S.filter(s => s.formateur && s.debut && !['Annulée','Reportée'].includes(s.statut) && days(s.fin || s.debut) >= 0 && !/définir|confirmer|\?/i.test(s.formateur));
+  const L = S.filter(s => cfF(s) && s.debut && !['Annulée','Reportée'].includes(s.statut) && days(s.fin || s.debut) >= 0);
   const out = [];
   for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++){ const a = L[i], b = L[j];
-    if (a.debut <= (b.fin || b.debut) && b.debut <= (a.fin || a.debut) && sameTrainer(a.formateur, b.formateur) && !cfOk(a, b)) out.push([a, b]); }
+    if (a.debut <= (b.fin || b.debut) && b.debut <= (a.fin || a.debut) && sameTrainer(cfF(a), cfF(b)) && !cfOk(a, b)) out.push([a, b]); }
   CF_K = key; CF = out.sort((x, y) => x[0].debut.localeCompare(y[0].debut)); CF_IDS = new Set(out.flat().map(s => s.id)); return CF;
 }
+const cfDbl = (a, b) => gNorm(a.titre) === gNorm(b.titre) && a.debut === b.debut;
 const confIds = () => { confl(); return CF_IDS; };
 let PLM = (() => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), 1); })();
 const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -1026,6 +1029,8 @@ racine.addEventListener('keydown', e => { if (e.target.id !== 'plr-q') return; i
   if (e.key === 'Enter'){ e.preventDefault(); const r = plrFind(); if (r && r.L.length) plrGo(r.L[0].id); else if (r && r.date) plrMois(r.date[0]); } });
 racine.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#plr button'); if (!b) return;
   if (b.dataset.plrgo) plrGo(b.dataset.plrgo); else if (b.dataset.plrf) openS(b.dataset.plrf); else if (b.dataset.plrm) plrMois(b.dataset.plrm); else if (b.id === 'plr-plus'){ PLR.plus = true; plrMaj(); } else if (b.id === 'plr-x') plrClear(); });
+racine.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-pltout]')) { e.stopPropagation(); PL_TOUT = true; render(); } }, true);
+let PL_TOUT = false; // v62 : « + n autre(s) » montre toutes les sessions
 function vPlan(){
   const y = PLM.getFullYear(), mo = PLM.getMonth(), first = new Date(y, mo, 1), start = new Date(y, mo, 1 - first.getDay()), td = iso(today());
   const base = S.filter(s => s.debut && s.statut !== 'Annulée' && (!PF || pfOf(s.client) === PF));
@@ -1036,19 +1041,19 @@ function vPlan(){
     const segs = base.map(s => { const f = (s.fin && s.fin > s.debut) ? s.fin : s.debut; if (s.debut > b || f < a) return null;
         const c0 = s.debut < a ? 0 : K.indexOf(s.debut), c1 = f > b ? 6 : K.indexOf(f); return c0 < 0 || c1 < c0 ? null : {s, c0, c1, l: s.debut < a, r: f > b, n: spanDays(s.debut, f) || 1, f}; })
       .filter(Boolean).sort((x, y) => (y.s.id === PLR.sid) - (x.s.id === PLR.sid) || x.c0 - y.c0 || (y.c1 - y.c0) - (x.c1 - x.c0) || x.s.client.localeCompare(y.s.client));
-    const lanes = [], hid = [0, 0, 0, 0, 0, 0, 0], MAXL = 4;
+    const lanes = [], hid = [0, 0, 0, 0, 0, 0, 0], MAXL = PL_TOUT ? 99 : 4;
     for (const g of segs){ let L = lanes.findIndex(u => !u.some(c => c >= g.c0 && c <= g.c1)); if (L < 0){ L = lanes.length; lanes.push([]); }
       if (L >= MAXL){ g.L = -1; for (let c = g.c0; c <= g.c1; c++) hid[c]++; continue; } g.L = L; for (let c = g.c0; c <= g.c1; c++) lanes[L].push(c); }
     const NL = Math.min(lanes.length, MAXL);
     cells += `<div class="cal plw" style="grid-template-rows:22px repeat(${NL}, auto) auto minmax(0, 1fr)">${DD.map((d, j) => `<div class="day ${d.getDay() === 5 || d.getDay() === 6 ? 'we' : ''} ${d.getMonth() !== mo ? 'out' : ''} ${K[j] === td ? 'td' : ''}" data-j="${K[j]}" style="grid-column:${j + 1};grid-row:1 / -1"><span class="dn">${d.getDate()}</span></div>`).join('')}`
       + segs.filter(g => g.L >= 0).map(({s, c0, c1, l, r, n, f, L}) => `<button type="button" class="ev plb ${pfCls(s.client)} ${ids.has(s.id) ? 'cf' : ''} ${l ? 'pl-l' : ''} ${r ? 'pl-r' : ''}" style="grid-column:${c0 + 1} / ${c1 + 2};grid-row:${L + 2}" data-open="${esc(s.id)}" title="${esc(s.client + ' · ' + s.titre + (s.formateur ? ' · ' + s.formateur : '') + ' · ' + (n > 1 ? fdr(s.debut, f) + ' (' + n + ' jours)' : fd(s.debut)) + (ids.has(s.id) ? ' · ⚠ conflit de formateur' : ''))}">${l ? '<span class="pl-ar">◂</span> ' : ''}${esc(s.client)}${n > 1 ? ` <span class="pl-nj">${n} jours</span>` : ''} · ${esc(s.titre)}${r ? ' <span class="pl-ar">▸</span>' : ''}</button>`).join('')
-      + hid.map((x, j) => x ? `<span class="ev more" style="grid-column:${j + 1};grid-row:${NL + 2}">+ ${x} autre(s)</span>` : '').join('') + `</div>`; }
+      + hid.map((x, j) => x ? `<button type="button" class="ev more" data-pltout title="Voir toutes les sessions" style="grid-column:${j + 1};grid-row:${NL + 2}">+ ${x} autre(s)</button>` : '').join('') + `</div>`; }
   const cf = confl().filter(([a, b]) => !PF || pfOf(a.client) === PF || pfOf(b.client) === PF);
   const nm = base.filter(s => s.debut.slice(0, 7) === iso(first).slice(0, 7)).length;
   return `<h1>Planning</h1><p class="sub">Vue mensuelle des sessions · une session de plusieurs jours forme une seule barre · vendredi et samedi grisés · touchez une session pour ouvrir sa fiche.</p>
   ${plrBar()}
   ${pfBar()}
-  ${cf.length ? `<div class="box" style="margin-bottom:16px;border:2px solid #C0392B;background:light-dark(#fff5f3,#2a1414)"><h3 style="color:#C0392B">⚠ ${cf.length} conflit(s) d'intervenant non réglé(s)</h3><p class="note">Même formateur sur deux sessions aux dates qui se chevauchent (sessions à venir). Il peut s'agir d'un doublon de saisie : vérifiez, rien n'a été modifié.</p><div class="alist">${cf.map(([a, b]) => `<div class="arow" style="cursor:default"><span class="pill p-r">${esc(a.formateur)}</span><button type="button" class="btn alt sm" data-open="${esc(a.id)}">${esc(a.client)} · ${fd(a.debut)}</button><button type="button" class="btn alt sm" data-open="${esc(b.id)}">${esc(b.client)} · ${fd(b.debut)}</button>${evCanVal() ? `<button type="button" class="btn sm" data-cfreg="${esc(a.id)}" data-cfo="${esc(b.id)}">✓ Conflit réglé</button>` : ''}</div>`).join('')}</div></div>` : ''}
+  ${cf.length ? `<div class="box" style="margin-bottom:16px;border:2px solid #C0392B;background:light-dark(#fff5f3,#2a1414)"><h3 style="color:#C0392B">⚠ ${cf.length} conflit(s) d'intervenant non réglé(s)</h3><p class="note">Même formateur sur deux sessions aux dates qui se chevauchent (sessions à venir). Il peut s'agir d'un doublon de saisie : vérifiez, rien n'a été modifié.</p><div class="alist">${cf.map(([a, b]) => `<div class="arow" style="cursor:default"><span class="pill p-r">${esc(cfF(a))}</span>${cfDbl(a, b) ? '<span class="pill p-o">session saisie deux fois ?</span>' : ''}<button type="button" class="btn alt sm" data-open="${esc(a.id)}">${esc(a.client)} · ${fd(a.debut)}</button><button type="button" class="btn alt sm" data-open="${esc(b.id)}">${esc(b.client)} · ${fd(b.debut)}</button>${evCanVal() ? `<button type="button" class="btn sm" data-cfreg="${esc(a.id)}" data-cfo="${esc(b.id)}">✓ Conflit réglé</button>` : ''}</div>`).join('')}</div></div>` : ''}
   <div class="bar"><button type="button" class="btn alt" id="pl-prev" aria-label="Mois précédent">‹</button><h2 style="margin:0;font-size:20px;min-width:180px;text-align:center">${first.toLocaleDateString('fr-FR', {month:'long', year:'numeric'})}</h2><button type="button" class="btn alt" id="pl-next" aria-label="Mois suivant">›</button><button type="button" class="btn alt" id="pl-today">Ce mois-ci</button><span class="note">${nm} session(s) débutent ce mois</span></div>
   <div class="legend"><span><i style="background:#2b8fd6"></i>Sabrina</span><span><i style="background:#072F61"></i>Rahim</span><span><i style="background:#7281A4"></i>MBA et autres</span><span><i style="background:#C0392B"></i>⚠ Conflit d'intervenant (en rouge)</span></div>
   <div class="cal">${['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'].map(x => `<div class="dh">${x}</div>`).join('')}</div><div class="plws">${cells}</div>`;
@@ -2016,7 +2021,7 @@ const pastilles = (() => {
     if (!E.rep && m.includes('repertoire')) att.push(api('p_repertoire?select=id,cat,data').then(r => E.rep = r));
     if (!E.logi && m.includes('logistique')) att.push(chargerLogi());
     if (!E.histo) att.push(complements('session').then(r => E.histo = r.map(x => ({ ...x, histo: true }))));
-    if (!att.length) return; await Promise.all(att.map(p => p.catch(() => {}))); if (VUES[E.vue] && hote.isConnected) { lire(); render(); }
+    if (!att.length) return; await Promise.all(att.map(p => p.catch(() => {}))); await libre(); if (VUES[E.vue] && hote.isConnected) { lire(); render(); }
     setTimeout(() => presEn = false, 6e4);
   }
   // ---------- Affichage ----------

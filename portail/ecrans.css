@@ -748,3 +748,5 @@ tr[data-crm]{cursor:pointer}
 main{padding:0;overflow:visible}
 
 @media (max-width:760px){.tnr{flex-wrap:wrap!important}.tnr>div{min-width:0;max-width:100%}.tnr .acts{width:100%;flex-wrap:wrap!important}.sptab,.dpt,.estab,.at-tab{display:block!important;max-width:100%!important;min-width:0!important;width:100%!important;overflow-x:auto!important;-webkit-overflow-scrolling:touch}.at-cpt{display:block!important}.at-cpt>*{margin:0 0 10px!important;min-width:0!important}.at-cpt .at-btns{flex-wrap:wrap}}
+
+table.dpt tbody tr{cursor:default}table.dpt td[data-open]{cursor:pointer}tr.at-r,tr.ubmore{cursor:default}

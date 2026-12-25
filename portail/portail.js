@@ -101,26 +101,49 @@
   async function jeton(grant, corps) {
     const r = await fetch(C.url + '/auth/v1/token?grant_type=' + grant, { method: 'POST', headers: enTetes(), body: JSON.stringify(corps) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error_description || j.msg || j.message || 'Connexion refusée');
+    if (!r.ok) throw Object.assign(new Error(j.error_description || j.msg || j.message || 'Connexion refusée'), { statut: r.status });
     return { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: Math.floor(Date.now() / 1000) + (j.expires_in || 3600) };
   }
-  async function valide() {
-    if (!auth) throw new Error('non connecté');
-    if (auth.expires_at - 60 < Date.now() / 1000) {
-      try { garder(await jeton('refresh_token', { refresh_token: auth.refresh_token })); }
-      catch (e) { garder(null); throw new Error('session expirée'); }
+  // v62 (25/12) : une coupure de réseau (Mac qui se réveille, Wi-Fi coupé) n'efface plus la connexion ; un seul renouvellement à la fois, partagé entre les onglets.
+  // Seul un vrai refus du serveur ferme la session, et l'écran de connexion s'affiche alors tout de suite.
+  const HORS_LIGNE = 'pas de connexion Internet pour le moment. Rien n\'est perdu : réessayez dans quelques secondes.';
+  const aQui = x => { try { return JSON.parse(atob(x.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub || ''; } catch (e) { return ''; } };
+  const bonne = x => !!x && x.expires_at - 60 >= Date.now() / 1000;
+  const autreOnglet = () => { const x = lireAuth(cleAuth); return x && x.refresh_token && auth && x.refresh_token !== auth.refresh_token && aQui(x) === aQui(auth) ? x : null; };
+  let renouvele = null;
+  async function renouveler() {
+    const x = autreOnglet(); if (x) { auth = x; if (bonne(x)) return; }
+    try { garder(await jeton('refresh_token', { refresh_token: auth.refresh_token })); }
+    catch (e) {
+      if (!(e.statut >= 400 && e.statut < 500) || e.statut === 408 || e.statut === 429) throw new Error(HORS_LIGNE);
+      const y = autreOnglet(); if (bonne(y)) { auth = y; return; }
+      garder(null); fermerPanneau(); afficherConnexion('Votre session a expiré, reconnectez-vous.'); throw new Error('session expirée');
     }
+  }
+  async function valide(force) {
+    if (!auth) { if (E.profil && $('ecran-connexion').hidden) afficherConnexion('Votre session a expiré, reconnectez-vous.'); throw new Error('non connecté'); }
+    if (force === true || !bonne(auth)) await (renouvele = renouvele || renouveler().finally(() => { renouvele = null; }));
     return auth.access_token;
   }
   async function api(chemin, opts) {
-    const t = await valide();
-    const r = await fetch(C.url + '/rest/v1/' + chemin, Object.assign({ headers: Object.assign(enTetes(t), (opts && opts.headers) || {}) }, opts && { method: opts.method, body: opts.body }));
+    const lancer = t => fetch(C.url + '/rest/v1/' + chemin, Object.assign({ headers: Object.assign(enTetes(t), (opts && opts.headers) || {}) }, opts && { method: opts.method, body: opts.body })).catch(() => { throw new Error(HORS_LIGNE); });
+    let r = await lancer(await valide()); if (r.status === 401 && auth) r = await lancer(await valide(true)); // v62 : jeton périmé, on le renouvelle une fois avant de redemander le mot de passe
     if (r.status === 401) { garder(null); afficherConnexion('Votre session a expiré, reconnectez-vous.'); throw new Error('401'); }
     if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.message || ('Erreur ' + r.status)); }
     if (r.status === 204) return null;
     if (r.status === 201) { const x = await r.text().catch(() => ''); try { return x ? JSON.parse(x) : null; } catch (e) { return null; } } // v21 : 201 + return=representation renvoie la ligne créée
     return r.json();
   }
+
+  // v62 : l'écran ne se redessine jamais sous la souris (le clic en cours serait perdu) ni sous une liste ouverte
+  let appui = false, geste = 0; const attenteAppui = [];
+  addEventListener('pointerdown', () => { appui = true; geste = Date.now(); }, true);
+  for (const k of ['pointerup', 'pointercancel', 'blur', 'dragend']) addEventListener(k, e => { if (k === 'blur' && e.target !== window) return; if (!appui) return; appui = false; geste = Date.now(); setTimeout(() => { if (!appui) for (const f of attenteAppui.splice(0)) f(); }, 60); }, true);
+  addEventListener('keydown', () => { geste = Date.now(); }, true);
+  const libre = () => appui ? new Promise(ok => { attenteAppui.push(ok); setTimeout(ok, 4000); }) : Promise.resolve();
+  const enListe = () => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return !!a && (a.tagName === 'SELECT' || a.type === 'date') && Date.now() - geste < 15000; };
+  const CONTENU = ['brut', 'taches', 'retours', 'rf', 'rapports', 'evals', 'attest', 'mba', 'nouv', 'ouv'];
+  const empreinte = () => JSON.stringify(CONTENU.map(k => E[k]));
 
   // ---------- État ----------
   const E = { profil: null, tout: [], sessions: [], lus: new Map(), msgs: [], fil: {}, taches: [], retours: [], rep: null, logi: null, rapports: null, evals: null, sync: null, vue: null,
@@ -303,9 +326,13 @@
   const cfTok = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(w => w.length > 2).join(' ');
   const cfOk = (a, b) => { const g = [a, b].sort((x, y) => x.id < y.id ? -1 : 1).map(s => [s.id, cfTok(s.data.formateur), s.debut, s.fin || s.debut].join('~')).join('|');
     return [[a, b], [b, a]].some(([x, y]) => { const o = x.data.cfok && x.data.cfok[y.id]; return !!o && o.sig === g; }); };
+  // v62 : si le champ « intervenant » est vide, le nom écrit dans le titre « (Intervention de …) » compte aussi
+  const cfNom = (f, t) => { const x = String(f || '').trim(); if (x && !/définir|confirmer|\?/i.test(x)) return x; const m = /intervention\s+(?:de\s+|d['’]\s*)([^()|]{4,60})/i.exec(String(t || '')); return m && !/définir|confirmer|\?/i.test(m[1]) ? m[1].trim().replace(/^(?:(?:dr|pr|prof|mr|mme|mlle|madame|monsieur|docteur|m)(?:\s*\.\s*|\s+))+/i, '') : ''; };
+  const inter = s => cfNom(s.data.formateur, s.data.titre), memeInt = (a, b) => { const A = cfTok(inter(a)).split(' ').filter(Boolean), B = cfTok(inter(b)).split(' ').filter(Boolean); if (!A.length || !B.length) return false; const [x, y] = A.length <= B.length ? [A, B] : [B, A]; return x.length >= 2 ? x.every(w => y.includes(w)) : A.join(' ') === B.join(' '); };
+  const doublon = (a, b) => { const n = s => nrm(s.data.titre).replace(/[^a-z0-9]+/g, ' ').trim(); return n(a) === n(b) && a.debut === b.debut; };
   function conflits() {
-    const L = E.sessions.filter(s => !exclue(s) && (s.fin || s.debut) >= auj() && s.data.formateur), c = new Map();
-    for (const x of L) for (const y of L) if (x !== y && nrm(x.data.formateur) === nrm(y.data.formateur) && x.debut <= (y.fin || y.debut) && y.debut <= (x.fin || x.debut) && !cfOk(x, y)) c.set(x.id, y);
+    const L = E.sessions.filter(s => !exclue(s) && (s.fin || s.debut) >= auj() && inter(s)), c = new Map();
+    for (const x of L) for (const y of L) if (x !== y && memeInt(x, y) && x.debut <= (y.fin || y.debut) && y.debut <= (x.fin || x.debut) && !cfOk(x, y)) c.set(x.id, y);
     return c;
   }
   function alertes() {
@@ -324,7 +351,7 @@
     }
     // 2. Conflits d'intervenant
     if (!['loudmila', 'akila', 'radia', 'imene'].includes(E.profil.cle)) for (const [id, y] of conflits()) { const s = E.sessions.find(z => z.id === id); if (!filtrerPf([s], pf).length || id > y.id) continue;
-      A.push({ niv: 'rouge', pic: '⚠', titre: 'Conflit : ' + s.data.formateur, sous: (s.data.client || '') + ' et ' + (y.data.client || '') + ' se chevauchent', quand: jx(ecart(s.debut)), ordre: ecart(s.debut), go: () => ficheSession(s.id) }); }
+      A.push({ niv: 'rouge', pic: '⚠', titre: (doublon(s, y) ? 'Session saisie deux fois : ' : 'Conflit : ') + inter(s), sous: doublon(s, y) ? (s.data.client || '') + ' · mêmes dates et même titre, une des deux fiches est à retirer' : (s.data.client || '') + ' et ' + (y.data.client || '') + ' se chevauchent', quand: jx(ecart(s.debut)), ordre: ecart(s.debut), go: () => ficheSession(s.id) }); }
     // 3. Mes tâches : en retard, pour aujourd'hui, bloquées
     for (const t of mesTaches()) { const d = t.data; if (estFini(t)) continue;
       const n = ecart(echTache(t));
@@ -409,7 +436,7 @@
     const m = MISSION[E.profil.cle]; if (!m) return null;
     const n = alertes().filter(x => x.niv === 'rouge').length, x = SC() !== 'fc' && mbaEtat(E.profil.cle), p = x && mbaPhrase(x);
     return h('div', { class: 'mission' }, h('div', { class: 'mi-t' }, h('b', {}, m[0]), h('span', {}, m[1]), h('i', {}, 'EVIDENCIA · Learn Today, Lead Tomorrow')),
-      h('div', { class: 'mi-e' }, h('button', { type: 'button', class: 'etat ' + (n ? 'rouge' : 'vert'), onclick: () => aller('journee') }, n ? n + ' à traiter maintenant' : '✓ Tout est dans les délais'),
+      h('div', { class: 'mi-e' }, h('button', { type: 'button', class: 'etat ' + (n ? 'rouge' : 'vert'), onclick: () => { const z = E.vue === 'journee' && document.querySelector('.alertes'); if (z) z.scrollIntoView({ behavior: 'smooth' }); else aller('journee'); } }, n ? n + ' à traiter maintenant' : '✓ Tout est dans les délais'),
         p ? h('button', { type: 'button', class: 'etat ' + p[0], onclick: () => aller('prospection') }, p[1] + ' ' + p[2]) : null));
   }
   const LIB_RET = { tache_cours: 'Tâche commencée', tache_fait: 'Tâche achevée', tache_bloq: 'Tâche bloquée', tache_note: 'Note sur une tâche', tache_recu: 'Tâche bien reçue', remarque: 'Remarque de session', champ: 'Modification de la fiche session', nouvelle: 'Session créée', interv: 'Intervenant ajouté', corrige: 'Coordonnées corrigées', etape: 'Action de session cochée', doc: 'Document marqué envoyé ou reçu', renvoi: 'Renvoi à l\'intervenant', logi: 'Fiche logistique', tnouv: 'Tâche confiée', tmod: 'Tâche modifiée' };
@@ -435,7 +462,7 @@
   async function demarrer() {
     if (!auth) return afficherConnexion();
     try { if (!(await charger())) return; }
-    catch (e) { if (e.message !== '401') afficherConnexion(e.message === 'session expirée' ? 'Votre session a expiré, reconnectez-vous.' : 'Connexion impossible : ' + e.message); return; }
+    catch (e) { if (auth && e.message === HORS_LIGNE) { afficherConnexion('Pas de connexion Internet : l\'application s\'ouvrira toute seule dès son retour.'); setTimeout(() => { if (auth && !$('ecran-connexion').hidden && !$('c-mdp').value) demarrer(); }, 5000); return; } if (e.message !== '401') afficherConnexion(e.message === 'session expirée' ? 'Votre session a expiré, reconnectez-vous.' : 'Connexion impossible : ' + e.message); return; }
     $('c-moi').textContent = ''; try { caches.open('evidencia-reglages').then(c => c.put('moi', new Response(MOI))).catch(() => {}); } catch (e) {} // v42 : les alertes rouvrent le bon accès
     $('ecran-connexion').hidden = true; $('ecran-portail').hidden = false; if (window.EVA) EVA.demarrer(outilsAppel); if (window.EVN) EVN.demarrer({ api, h, toast, ouvrir: ouvrirLien }); if (window.CRM && a('crm')) CRM.demarrer(outilsCrm());
     const eq = EQUIPE[E.profil.cle] || [E.profil.nom, '#7281A4', ''];
@@ -453,8 +480,9 @@
   }
   // ---------- v35 : ce que vous avez raté, toujours visible en bas de l'écran ----------
   function placerWa() { // la messagerie s'arrête juste au-dessus du bandeau : la zone d'écriture n'est jamais couverte
-    const w = document.querySelector('.wa'); if (!w) return; const r = $('rates'); if (!r || innerWidth <= 900) { w.style.height = w.style.minHeight = ''; return; }
-    w.style.minHeight = '400px'; w.style.height = Math.max(400, innerHeight - (w.getBoundingClientRect().top + scrollY) - r.offsetHeight - 24) + 'px';
+    const w = document.querySelector('.wa'); if (!w) return; const r = $('rates'); if (innerWidth <= 900) { w.style.height = w.style.minHeight = ''; return; }
+    const cp = w.querySelector('.wa-comp'), tt = w.querySelector('.wa-tete'), mn = Math.max(400, cp ? cp.offsetHeight + (tt ? tt.offsetHeight : 0) + 170 : 0); // v62 : le bouton d'envoi reste entier, même dans une petite fenêtre
+    w.style.minHeight = mn + 'px'; if (!r) { w.style.height = ''; return; } w.style.height = Math.max(mn, innerHeight - (w.getBoundingClientRect().top + scrollY) - r.offsetHeight - 24) + 'px';
   }
   addEventListener('resize', placerWa);
   function majRates() {
@@ -558,7 +586,7 @@
   const boutonRetour = () => E.vue === 'accueil' && !E.pile.length ? null : h('button', { type: 'button', class: 'btn btn-petit', 'data-retour': '1', title: 'Revenir à l\'écran précédent (Alt + ←)', onclick: reculer }, '← Retour');
   function aller(v, racine, empile) {
     if (deux() && !visible(v)) { const e = SC() === 'fc' ? 'mba' : 'fc', av = E.volet; choisirVolet(e); if (!visible(v)) choisirVolet(av); } // un lien ouvre aussi son volet
-    const meme = E.vue === v, y0 = scrollY;
+    const meme = E.vue === v, y0 = scrollY; if (!meme && E.perime) { E.rep = null; E.logi = null; E.perime = false; }
     if (!racine && !empile && E.vue && !meme) empiler();
     if (!empile && !meme) { JM.remettre(null); if (EC0) EC0.remettre(null); }
     if (racine) E.pile = [];
@@ -574,18 +602,18 @@
     else window.scrollTo(0, meme ? y0 : 0);
   }
   // ---------- CRM : l'écran vient de crm.js ; la base ne donne à chacun que ses propres prospects ----------
-  function vCrmEcran(c) { if (!window.CRM || !a('crm')) return vJournee(c); const id = E.crmFiche; E.crmFiche = ''; CRM.afficher(c, E.vue, id); }
+  function vCrmEcran(c) { if (!window.CRM || !a('crm')) return vJournee(c); const id = E.crmFiche; E.crmFiche = ''; ajout(c, h('div', { class: 'fil' }, boutonRetour(), h('span', {}, 'CRM › ', h('b', {}, { crmacc: 'Accueil et chiffres', crm: 'Mes prospects', crmj: 'Rappels', crmdoc: 'Offres et devis', crmcamp: 'Campagnes', crmoff: 'Offres standard' }[E.vue] || 'CRM')))); CRM.afficher(c, E.vue, id); }
   function crmRappel(L) { // un rappel arrive à l'heure choisie, sur n'importe quel écran
-    let z = $('crm-rappels'); if (!z) { z = h('div', { id: 'crm-rappels', role: 'alert' }); document.body.append(z); } if (typeof bip === 'function') bip();
+    let z = $('crm-rappels'); if (!z) { z = h('div', { id: 'crm-rappels', role: 'alert' }); $('contenu').before(z); } if (typeof bip === 'function') bip();
     const liste = L.length > 2; if (liste) z.replaceChildren(); // beaucoup à la fois : une seule carte
     for (const x of liste ? [{ nom: L.length + ' rappels à faire', sous: L.slice(0, 3).map(y => y.nom).join(', ') + '…' }] : L) { const n = h('div', { class: 'crm-rp' }, h('b', {}, '⏰ ' + x.nom), h('small', {}, x.sous), h('div', {}, h('button', { type: 'button', class: 'btn btn-petit btn-plein', onclick: () => { n.remove(); if (liste) return aller('crmj'); E.crmFiche = x.id; aller('crm'); } }, liste ? 'Voir les rappels' : 'Ouvrir la fiche'), h('button', { type: 'button', class: 'btn btn-petit', onclick: () => n.remove() }, 'Fermer'))); z.append(n); }
   }
-  const outilsCrm = () => ({ api, toast, nomDe, couleur: k => (EQUIPE[k] || [0, '#7281A4'])[1], photoDe, cle: E.profil.cle, courriel: o => ecrireMail(null, o), montrer: v => aller(v), rappel: crmRappel });
+  const outilsCrm = () => ({ api, toast, libre, nomDe, couleur: k => (EQUIPE[k] || [0, '#7281A4'])[1], photoDe, cle: E.profil.cle, courriel: o => ecrireMail(null, o), montrer: v => aller(v), rappel: crmRappel });
   function entete(c, titre, chapo, rubrique) {
     const ret = boutonRetour();
     ajout(c, h('div', { class: 'fil' }, ret, h('span', {}, rubrique || (SC() === 'mba' ? 'MBA Corporate' : 'Formation continue'), ' › ', h('b', {}, titre))), h('h1', {}, titre), chapo ? h('p', { class: 'chapo' }, chapo) : null);
   }
-  const kpi = (n, lib, v, cls) => h('div', { class: 'kpi ' + (cls || ''), onclick: () => typeof v === 'function' ? v() : v && aller(v) }, h('b', {}, n), h('span', {}, lib));
+  const kpi = (n, lib, v, cls) => h('div', { class: 'kpi ' + (cls || '') + (v ? '' : ' fixe'), onclick: v ? () => typeof v === 'function' ? v() : aller(v) : null }, h('b', {}, n), h('span', {}, lib));
   function puce(x) {
     if (exclue(x)) return h('span', { class: 'etat gris' }, x.data.statut || '—');
     const r = D(x), n = x.debut > auj() ? jx(ecart(x.debut)) : enCours(x) ? 'en cours' : '';
@@ -1219,13 +1247,13 @@
     const iso = j => an + '-' + String(mo + 1).padStart(2, '0') + '-' + String(j).padStart(2, '0');
     const pl = mien ? 'tous' : E.filtres.plan || 'tous', T0 = (mien ? E.planListe : E.tout).filter(s => !exclue(s) && (s.fin || s.debut) >= iso(1) && s.debut <= iso(nb)), L = filtrerPf(T0, pl);
     const conflit = new Set();
-    for (const x of L) for (const y of L) if (x !== y && x.data.formateur && nrm(x.data.formateur) === nrm(y.data.formateur) && x.debut <= (y.fin || y.debut) && y.debut <= (x.fin || x.debut) && !cfOk(x, y)) conflit.add(x.id);
+    for (const x of L) for (const y of L) if (x !== y && memeInt(x, y) && x.debut <= (y.fin || y.debut) && y.debut <= (x.fin || x.debut) && !cfOk(x, y)) conflit.add(x.id);
     if (!mien) entete(c, 'Planning · ' + MOIS_L[mo] + ' ' + an, 'Agenda de toute l\'école, ou par portefeuille client. Chaque session porte le logo du partenaire et la couleur de son portefeuille ; une session de plusieurs jours forme une seule barre, avec son nombre de jours. En rouge : le même intervenant est prévu sur deux sessions en même temps.');
     const oP = SC() === 'mba' ? [['tous', 'Agenda complet', null]] : [['tous', 'Agenda complet', null], ...(monPf() ? [['moi', 'Mon portefeuille', PF_COUL[monPf()]]] : []), ['Sabrina', 'Sabrina', PF_COUL.Sabrina], ['Rahim', 'Rahim', PF_COUL.Rahim], ['hors', 'Hors portefeuille', PF_COUL.hors], ...(SC() === 'tout' ? [['mba', 'MBA Corporate', PF_COUL.mba]] : [])];
     if (!mien) ajout(c, h('div', { class: 'puces-filtre' }, h('span', { class: 'lib' }, 'Agenda'), oP.map(([v, l, col]) => h('button', { class: 'chip' + (pl === v ? ' actif' : ''), onclick: () => { E.filtres.plan = v; aller('planning', !E.pile.length); } }, col ? h('span', { class: 'pt', style: { background: col } }) : null, l, h('small', {}, filtrerPf(T0, v).length)))));
     // v11 (21/12) : une session de plusieurs jours = UNE seule barre (logo + « n jours »), coupée en fin de semaine avec ◂ / ▸
     const cal = h('div', { class: 'cal cal-barres' });
-    const dec = (prem.getDay() + 6) % 7, nSem = Math.ceil((dec + nb) / 7), MAXL = 4;
+    const dec = (prem.getDay() + 6) % 7, nSem = Math.ceil((dec + nb) / 7), MAXL = E.planTout ? 99 : 4;
     const nbJ = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5) + 1;
     for (let w = 0; w < nSem; w++) {
       const K = Array.from({ length: 7 }, (_, x) => { const n = w * 7 + x - dec + 1; return n >= 1 && n <= nb ? iso(n) : null; });
@@ -1249,7 +1277,7 @@
           g.g ? h('span', { class: 'b-fl' }, '◂') : null, k ? h('img', { src: 'logos/' + k + '.' + LOGO_EXT[k], alt: '' }) : null, cf ? '⚠ ' : '',
           h('span', { class: 'b-cl' }, s.data.client || s.data.titre || s.id), g.n > 1 ? h('span', { class: 'b-nj', title: g.n + ' jours d\'intervention' }, g.n, h('span', { class: 'b-nj-l' }, ' jours')) : null,
           h('span', { class: 'b-ti' }, s.data.titre ? ' · ' + s.data.titre : ''), g.d ? h('span', { class: 'b-fl' }, '▸') : null)); }
-      cache.forEach((n, x) => { if (n) sem.append(h('span', { class: 'plus', style: { gridColumn: String(x + 1), gridRow: String(NL + 2) } }, '+ ' + n + ' autre(s)')); });
+      cache.forEach((n, x) => { if (n) sem.append(h('button', { type: 'button', class: 'plus', title: 'Voir toutes les sessions de la semaine', style: { gridColumn: String(x + 1), gridRow: String(NL + 2) }, onclick: () => { E.planTout = true; aller(vv, !E.pile.length); } }, '+ ' + n + ' autre(s)')); });
       cal.append(sem);
     }
     const vv = mien ? 'monplanning' : 'planning', nav = n => { const x = new Date(an, mo + n, 1); E.mois = [x.getFullYear(), x.getMonth()]; aller(vv, !E.pile.length); };
@@ -1259,7 +1287,7 @@
         h('div', {}, h('button', { class: 'btn btn-petit', onclick: () => nav(-1) }, '‹ Mois précédent'), ' ',
           h('button', { class: 'btn btn-petit', onclick: () => { E.mois = null; aller(vv, !E.pile.length); } }, 'Ce mois'), ' ',
           h('button', { class: 'btn btn-petit', onclick: () => nav(1) }, 'Mois suivant ›'))),
-      conflit.size ? h('div', { class: 'alerte rouge' }, h('span', { class: 'pic' }, '⚠'), h('div', { class: 'txt' }, h('b', {}, conflit.size + ' session(s) en conflit d\'intervenant'), h('small', {}, 'Ouvrez la session pour voir le détail et prévenir le chargé de compte.'))) : null,
+      conflit.size ? h('div', { class: 'alerte rouge', onclick: () => aller('planning') }, h('span', { class: 'pic' }, '⚠'), h('div', { class: 'txt' }, h('b', {}, conflit.size + ' session(s) en conflit d\'intervenant'), h('small', {}, 'Ouvrez la session pour voir le détail et prévenir le chargé de compte.'))) : null,
       h('div', { class: 'cal-entete' }, ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'].map(x => h('div', {}, x))), cal,
       h('div', { class: 'legende' }, [['Sabrina', PF_COUL.Sabrina], ['Rahim', PF_COUL.Rahim], ['Hors portefeuille', PF_COUL.hors], ['MBA Corporate', PF_COUL.mba], ['Conflit', '#D63A2F']].filter(Boolean).map(([l, col]) => h('span', {}, h('i', { style: { background: col } }), l)))));
     rpMaj();
@@ -1952,7 +1980,7 @@
         if (pj.length) { if (!id) throw new Error('message créé sans numéro'); const rates = [], gardes = [];
           for (const f of pj) { try { await api('p_pj', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ msg: id, cle: E.profil.cle, nom: f.name.slice(0, 200), type: (f.type || 'application/octet-stream').slice(0, 120), taille: f.size, data: await lirePj(f) }) }); } catch (e) { rates.push(f.name); gardes.push(f); } }
           if (gardes.length === pj.length && /^(📎|🎤) /.test(t) && !(brut || '').trim()) { // rien n'est passé : on retire le message vide et on garde le vocal ou le fichier
-            try { await api('rpc/p_msg_action', { method: 'POST', body: JSON.stringify({ p_id: id, p_action: 'annuler', p_texte: null }) }); await api('p_msg_masque', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ msg: id, cle: E.profil.cle }) }); (E.masq = E.masq || new Set()).add(id); E.msgs = E.msgs.filter(x => x.id !== id); } catch (e) {}
+            try { await api('rpc/p_msg_action', { method: 'POST', body: JSON.stringify({ p_id: id, p_action: 'annuler', p_texte: null }) }); await api('p_msg_masque', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ msg: id, cle: E.profil.cle }) }).catch(() => {}); (E.masq = E.masq || new Set()).add(id); E.msgs = E.msgs.filter(x => x.id !== id); } catch (e) {}
             throw new Error('le fichier n\'est pas passé'); }
           if (rates.length) toast('⚠ Non joint(s) : ' + rates.join(', ') + '. Ils restent sous la zone de saisie : réessayez avec ➤.'); fichiers.splice(0, fichiers.length, ...gardes); }
         BR[k] = ''; delete CW[k]; E.wa.rep = null; // v29 : affiché aussitôt, rechargé ensuite en arrière-plan
@@ -2079,7 +2107,7 @@ function bilanCalc(ev, rets, a, b, jourDe){
     if (!D) return ajout(c, h('p', { class: 'vide' }, 'Pas encore de chiffres Fenekio : ils arrivent avec le rapport du matin.'));
     const C = D.conseillers || {}, ids = MBA_CONS.filter(k => C[k] && (toutVoir || k === me));
     const vieux = Date.now() - Date.parse(D.genere || E.mba.maj) > 36 * 3600e3;
-    ajout(c, h('div', { class: 'alerte ' + (vieux ? 'orange' : 'bleu') }, h('span', { class: 'pic' }, vieux ? '⚠' : 'ⓘ'), h('div', { class: 'txt' }, h('b', {}, 'Données Fenekio : ' + (D.periode || '') + (D.promo ? ' · promotion ' + D.promo : '')), h('small', {}, 'Lues le ' + dateFr(D.genere || E.mba.maj, true) + (vieux ? ' : le Mac de la direction n\'a pas pu relire Fenekio depuis.' : '') + (D.note ? ' · ' + D.note : '')))));
+    ajout(c, h('div', { class: 'alerte fixe ' + (vieux ? 'orange' : 'bleu') }, h('span', { class: 'pic' }, vieux ? '⚠' : 'ⓘ'), h('div', { class: 'txt' }, h('b', {}, 'Données Fenekio : ' + (D.periode || '') + (D.promo ? ' · promotion ' + D.promo : '')), h('small', {}, 'Lues le ' + dateFr(D.genere || E.mba.maj, true) + (vieux ? ' : le Mac de la direction n\'a pas pu relire Fenekio depuis.' : '') + (D.note ? ' · ' + D.note : '')))));
     const n = v => v === null || v === undefined ? '—' : String(v);
     if (toutVoir && ids.length > 1) {
       const S = k => ids.reduce((x, i) => x + (+((C[i].jour || {})[k]) || 0), 0);
@@ -2090,7 +2118,7 @@ function bilanCalc(ev, rets, a, b, jourDe){
       const lignes = [['Tentatives d\'appel', n(j.tent), 'moyenne ' + n(m4.tent) + ' / jour'], ['Prospects joints', n(j.joints), 'moyenne ' + n(m4.joints) + ' / jour'], ['Non joints', n(j.non_joints), ''], ['Rendez-vous / sessions d\'info', n(j.rdv), ''],
         ['Documentation envoyée', n(j.doc), ''], ['Progressions d\'étape', n(j.progressions), ''], ['Rappels créés', n(j.rappels_crees), ''], ['Perdus', n(j.perdus), '']];
       const etM = mbaEtat(k), phM = etM && mbaPhrase(etM);
-      ajout(c, h('div', { class: 'bloc mba-c' }, phM ? h('div', { class: 'alerte ' + phM[0], 'data-mbaetat': k }, h('span', { class: 'pic' }, phM[1]), h('div', { class: 'txt' }, h('b', {}, phM[2]), h('small', {}, phM[3]))) : null, h('div', { class: 'bloc-titre' }, h('h3', {}, avatar(k), nomComplet(k), h('span', { class: 'nb' }, (p.total || 0) + ' prospects ' + (p.promo || ''))), boutonsAppel(k)),
+      ajout(c, h('div', { class: 'bloc mba-c' }, phM ? h('div', { class: 'alerte fixe ' + phM[0], 'data-mbaetat': k }, h('span', { class: 'pic' }, phM[1]), h('div', { class: 'txt' }, h('b', {}, phM[2]), h('small', {}, phM[3]))) : null, h('div', { class: 'bloc-titre' }, h('h3', {}, avatar(k), nomComplet(k), h('span', { class: 'nb' }, (p.total || 0) + ' prospects ' + (p.promo || ''))), boutonsAppel(k)),
         h('div', { class: 'kpis' }, kpi(n(j.tent), 'tentatives (jour)'), kpi(n(sem.tent), 'tentatives (7 jours)'), kpi(n(rel.en_retard), 'rappels en retard', null, rel.en_retard ? 'urgent' : 'ok'),
           kpi(n(rc.en_attente_48h), 'nouveaux prospects jamais appelés (> 48 h)', null, rc.en_attente_48h ? 'urgent' : 'ok'), kpi(n(st['Prospect - Primaire']), 'en « Primaire » à travailler'), kpi(n(x.chauds_froids), 'chauds sans contact > 7 j', null, x.chauds_froids ? 'urgent' : 'ok')),
         h('div', { class: 'mba-grille' },
@@ -3317,7 +3345,7 @@ function bindRi2(m){
   })();
 
   // ---------- v57 : Sessions, Planning, Suivi des documents, Dossiers et Envois, repris tels quels de l'application (ecrans.js) ----------
-  let EC0 = null; const EC = () => EC0 = EC0 || window.EVIDENCIA_ECRANS({ version: VERSION_PORTAIL, E, h, ajout, vider, api, toast, aller, empiler, boutonRetour, fermerPanneau, ouvrirPanneau, ficheSession, nouvelleSession, creationsEnAttente, valEtape, envoyerRetour, sessionDe, deux, SC, lateral, JM, renvoyer, peutRenvoyer, boutonMarquer, fichePresence, pdfPresence, pdfEval, LOGO_EXT, logoCle, exclue, valMarq, complements, ficheAttest, envoyerAttest, attEnAttente, attModifiable, rangAttest, cibleAt, attRaison, telecharger, imprimer, chargerLogi, ficheLogi, nouvelleLogi, peutLogi, alea, carteTache, formTache, photoDe, INITIALES, initiales, nomComplet, marquerLu, ouvrirNotifications, cloche, dansPerim });
+  let EC0 = null; const EC = () => EC0 = EC0 || window.EVIDENCIA_ECRANS({ version: VERSION_PORTAIL, libre, E, h, ajout, vider, api, toast, aller, empiler, boutonRetour, fermerPanneau, ouvrirPanneau, ficheSession, nouvelleSession, creationsEnAttente, valEtape, envoyerRetour, sessionDe, deux, SC, lateral, JM, renvoyer, peutRenvoyer, boutonMarquer, fichePresence, pdfPresence, pdfEval, LOGO_EXT, logoCle, exclue, valMarq, complements, ficheAttest, envoyerAttest, attEnAttente, attModifiable, rangAttest, cibleAt, attRaison, telecharger, imprimer, chargerLogi, ficheLogi, nouvelleLogi, peutLogi, alea, carteTache, formTache, photoDe, INITIALES, initiales, nomComplet, marquerLu, ouvrirNotifications, cloche, dansPerim });
 
   // ---------- Événements ----------
   // v55 : dans la fenêtre aussi, chaque fiche ouverte depuis une autre garde la précédente ; « ← Retour » la rouvre (à jour, sauf si un texte y était en cours).
@@ -3412,7 +3440,7 @@ function bindRi2(m){
   setInterval(async () => {
     if (!E.profil || document.visibilityState !== 'visible' || !$('voile').hidden) return;
     const avant = cloche().length;
-    try { await charger(); E.rep = null; E.logi = null; aller(E.vue, !E.pile.length); const n = cloche().length - avant; if (n > 0) toast('🔔 ' + n + ' nouveauté(s) : ouvrez les notifications.'); } catch (e) {}
+    try { if (enListe()) return; const e0 = empreinte(); await charger(); await majEcran(e0); const n = cloche().length - avant; if (n > 0) toast('🔔 ' + n + ' nouveauté(s) : ouvrez les notifications.'); } catch (e) {}
   }, 300000);
   // v13 (22/12) : messages vérifiés toutes les 15 s (aussi fenêtre cachée), avec un bip et une alerte du Mac
   const SON_CLE = 'ev-son-messages';
@@ -3450,16 +3478,16 @@ function bindRi2(m){
     try {
       await rafraichirReac(); // v17
       { const av = JSON.stringify([...(E.vu || new Map())].map(([k, v]) => [k, v.length])); await chargerVu(); // v18
-        if (E.vue === 'messages' && !cache && !E.voc && av !== JSON.stringify([...E.vu].map(([k, v]) => [k, v.length])) && !(document.activeElement && /TEXTAREA|INPUT|SELECT/.test(document.activeElement.tagName) && document.activeElement.value)) { const z = document.querySelector('.wa-msgs'), bas = z && z.scrollHeight - z.scrollTop - z.clientHeight < 60; if (bas) aller('messages', !E.pile.length); } }
+        if (E.vue === 'messages' && !cache && !E.voc && av !== JSON.stringify([...E.vu].map(([k, v]) => [k, v.length])) && !(document.activeElement && /TEXTAREA|INPUT|SELECT/.test(document.activeElement.tagName) && document.activeElement.value)) { const z = document.querySelector('.wa-msgs'), bas = z && z.scrollHeight - z.scrollTop - z.clientHeight < 60; if (bas) { await libre(); if (E.vue === 'messages') aller('messages', !E.pile.length); } } }
       const max = E.msgs.reduce((x, m) => Math.max(x, +m.id || 0), 0);
       const L = await api('p_messages?select=id,de,a,sess,tache,texte,cree,tags,conv,repond,modifie,supprime&order=id.desc&limit=50&id=gt.' + max).then(X => X.filter(x => !E.masq || !E.masq.has(x.id)));
       const saisieAilleurs = () => !!(document.activeElement && /TEXTAREA|INPUT|SELECT/.test(document.activeElement.tagName) && !document.activeElement.closest('#composeur') && document.activeElement.type !== 'range');
-      if ([await suivreGroupes(), await relireMsgs()].some(Boolean)) { lateral(); if (!L.length && E.vue === 'messages' && !cache && !E.voc && !E.wa.edit && !saisieAilleurs()) aller('messages', !E.pile.length); }
+      if ([await suivreGroupes(), await relireMsgs()].some(Boolean)) { lateral(); if (!L.length && E.vue === 'messages' && !cache && !E.voc && !E.wa.edit && !saisieAilleurs()) { await libre(); if (E.vue === 'messages') aller('messages', !E.pile.length); } }
       if (!L.length) return;
       E.msgs = [...L, ...E.msgs]; if (L.some(m => m.conv && !groupeDe(m.conv))) await chargerGroupes(); await chargerPj();
       const nv = L.filter(m => !estMoi(m.de)); // v16 : la base ne renvoie que les messages qui vous concernent (privés, groupes, équipe, tags)
       lateral();
-      if (E.vue === 'messages' && !cache && !E.voc && !E.wa.edit && !saisieAilleurs()) aller('messages', !E.pile.length);
+      if (E.vue === 'messages' && !cache && !E.voc && !E.wa.edit && !saisieAilleurs()) { await libre(); if (E.vue === 'messages') aller('messages', !E.pile.length); }
       if (nv.length) { const tg = nv.filter(m => (m.tags || []).includes(E.profil.cle)); bip(); if (tg.length) setTimeout(bip, 650); alerteMac(nv);
         toast(tg.length ? '🏷 ' + [...new Set(tg.map(m => nomComplet(m.de)))].join(', ') + ' vous a tagué.' : '💬 ' + nv.length + ' nouveau(x) message(s) de ' + [...new Set(nv.map(m => nomComplet(m.de)))].join(', ') + '.'); }
     } catch (e) {} finally { veilleMsg = false; if (encoreMsg) setTimeout(veillerMsg, 50); }
@@ -3467,9 +3495,15 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 61;
-  const occupe = () => { const a = document.activeElement; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.CRM && CRM.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
+  const VERSION_PORTAIL = 62;
+  const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.CRM && CRM.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
+  // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé
+  async function majEcran(e0) {
+    if (empreinte() === e0 && !['logistique', 'repertoire', 'messages'].includes(E.vue)) { E.perime = true; lateral(); return false; }
+    await libre(); if (!E.profil || !$('voile').hidden || occupe()) { E.perime = true; return false; }
+    E.rep = null; E.logi = null; E.perime = false; aller(E.vue, !E.pile.length); return empreinte() !== e0;
+  }
   async function verifierVersion() {
     if (!E.profil) return;
     try {
@@ -3479,8 +3513,8 @@ function bindRi2(m){
       const [sy] = await api('p_sync?select=dernier,details');
       const ref = x => x && x.details && x.details.reflet || 0, neuf = sy && E.sync && ref(sy) > ref(E.sync); // v26 : un collègue vient d'enregistrer
       if (sy && E.sync && (neuf || sy.dernier !== E.sync.dernier) && $('voile').hidden && !occupe()) {
-        const avant = cloche().length; await charger(); E.rep = null; E.logi = null; aller(E.vue, !E.pile.length);
-        const n = cloche().length - avant; toast(n > 0 ? '🔔 ' + n + ' nouveauté(s) : ouvrez les notifications.' : neuf ? '☁ Un collègue vient d\'enregistrer un changement : données à jour.' : '☁ Données mises à jour depuis l\'application.');
+        const avant = cloche().length, e0 = empreinte(); await charger(); const ch = await majEcran(e0);
+        const n = cloche().length - avant; if (n > 0 || ch) toast(n > 0 ? '🔔 ' + n + ' nouveauté(s) : ouvrez les notifications.' : neuf ? '☁ Un collègue vient d\'enregistrer un changement : données à jour.' : '☁ Données mises à jour depuis l\'application.');
       }
     } catch (e) {}
   }

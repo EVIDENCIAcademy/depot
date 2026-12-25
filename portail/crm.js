@@ -521,7 +521,7 @@ async function lire(tout){
     loaded = true; return bouge; })().finally(() => { enCours = null; });
   return enCours; }
 const saisie = () => { const a = rac.activeElement; return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.id !== 'crm-q' && a.id !== 'crm-qa'; };
-async function battre(){ if (!O || !hote.isConnected || window.document.visibilityState !== 'visible' || !loaded) return; try { if (await lire(!LU) && !saisie()) render(); } catch(e){} }
+async function battre(){ if (!O || !hote.isConnected || window.document.visibilityState !== 'visible' || !loaded) return; try { if (await lire(!LU)) { if (O.libre) await O.libre(); if (!saisie()) render(); } } catch(e){} }
 // Rappels à l'heure dite, sur n'importe quel écran de l'application. Lecture légère : seulement les rappels du jour.
 const VU = new Set((() => { try { return JSON.parse(localStorage.getItem('ev-crm-vu') || '[]'); } catch(e){ return []; } })()); let RJ = [], luR = 0;
 async function rappels(){
