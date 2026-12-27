@@ -2713,19 +2713,23 @@ function bilanCalc(ev, rets, a, b, jourDe){
     ajout(c, h('h3', { style: { marginTop: '16px' } }, '🔢 Numéros de série', h('span', { class: 'nb' }, String(r.tousAp.length || L.length))), r.refs ? h('p', { class: 'chapo' }, (L.length ? L.length + ' numéro(s) déjà attribué(s) : ' : 'Attribués : ') + r.refs + (L.length && r.nb && r.nb !== L.length ? ' · ' + r.nb + ' attestation(s) indiquée(s), écart à vérifier' : '')) : null, h('div', { class: 'defile' }, tableNumeros(r, modif)));
     // 2) Apprenants et attribution
     if (peut && !arch && !L.length) { // un lot archivé garde ses numéros : pas de nouvelle attribution
-      if (sans.length && commence && !numAtt) { /* att27 */ let ok = false; const dern = h('input', { inputmode: 'numeric', maxlength: 11, placeholder: 'ex. 956', 'aria-label': 'Dernier numéro de série donné par la direction', style: { width: '110px', margin: '0 8px' } });
+      const champDern = () => h('input', { inputmode: 'numeric', maxlength: 11, placeholder: 'ex. 956', 'aria-label': 'Dernier numéro de série donné par la direction', style: { width: '110px', margin: '0 8px' } });
+      const lireDern = i => { const v = String(i.value || '').trim().replace(/^20\d\d\s*[|/-]\s*/, ''); if (/^\d{1,6}$/.test(v)) return parseInt(v, 10); toast('Saisissez d\'abord le dernier numéro de série donné par la direction'); i.focus(); return null; };
+      if (sans.length && commence && !numAtt) { /* att27 */ let ok = false; const dern = champDern();
         ajout(c, h('label', { class: 'note' }, 'Dernier n° de série donné par la direction', dern));
-        const btNum = h('button', { class: 'btn btn-plein', onclick: async e => { const b = e.target; const v = String(dern.value || '').trim().replace(/^20\d\d\s*[|/-]\s*/, ''); if (!/^\d{1,6}$/.test(v)) { toast('Saisissez d\'abord le dernier numéro de série donné par la direction'); dern.focus(); return; } const n = parseInt(v, 10);
+        const btNum = h('button', { class: 'btn btn-plein', onclick: async e => { const b = e.target; const n = lireDern(dern); if (n == null) return;
           if (!ok) { ok = true; b.textContent = 'Confirmer : n° ' + (n + 1) + ' à ' + (n + sans.length) + ' (définitifs)'; return; } b.disabled = true; if (await envoyerAttest(cible, { op: 'num', dernier: n }, 'Demande enregistrée : les numéros arrivent.')) rouvrir(); else b.disabled = false; } }, 'Attribuer les numéros (' + sans.length + ')'); dern.addEventListener('input', () => { ok = false; btNum.textContent = 'Attribuer les numéros (' + sans.length + ')'; }); ajout(c, btNum); }
       const ta = h('textarea', { rows: '6', placeholder: 'BENALI Amina\nKHIATI Djilali\n…', 'aria-label': 'Liste des apprenants' }), zone = h('div', {});
       const voir = () => { const deja = new Set(r.tousAp.map(a => canonAp(a.nom, a.pre))), vu = new Set(), P = lireListe(ta.value).map(x => { const k = canonAp(x.nom, x.pre), dup = deja.has(k) ? 'déjà dans la liste' : vu.has(k) ? 'en double' : ''; vu.add(k); return { ...x, dup }; }); vider(zone);
         if (!P.length) return ajout(zone, h('p', { class: 'msg' }, 'Aucun nom reconnu. Écrivez un apprenant par ligne.')); if (P.length > 120) return ajout(zone, h('p', { class: 'msg' }, '120 apprenants au maximum à la fois.'));
         const I = P.map(x => ({ x, n: h('input', { type: 'text', value: x.nom, maxlength: '60', 'aria-label': 'Nom' }), p: h('input', { type: 'text', value: x.pre, maxlength: '60', 'aria-label': 'Prénom' }), g: h('input', { type: 'checkbox', checked: !x.dup, 'aria-label': 'Garder' }) }));
-        const lire = () => I.filter(i => i.g.checked && i.n.value.trim()).map(i => [i.n.value.trim(), i.p.value.trim()]); let sur = '';
-        const go = num => async e => { const l = lire(), b = e.target; if (!l.length) return toast('Aucun apprenant coché.'); if (num && sur !== JSON.stringify(l)) { sur = JSON.stringify(l); b.textContent = 'Confirmer : ' + (l.length + sans.length) + ' numéro(s) définitif(s)'; return; }
-          b.disabled = true; if (await envoyerAttest(cible, { op: 'ap', l, num }, num ? 'Demande enregistrée : les numéros arrivent.' : 'Liste enregistrée.')) rouvrir(); else b.disabled = false; };
+        const lire = () => I.filter(i => i.g.checked && i.n.value.trim()).map(i => [i.n.value.trim(), i.p.value.trim()]); let sur = ''; const dl = champDern(), LIB = 'Enregistrer et attribuer les numéros';
+        const go = num => async e => { const l = lire(), b = e.target; if (!l.length) return toast('Aucun apprenant coché.'); let n = null; if (num) { n = lireDern(dl); if (n == null) return; const cle = JSON.stringify([n, l]); if (sur !== cle) { sur = cle; b.textContent = 'Confirmer : n° ' + (n + 1) + ' à ' + (n + l.length + sans.length) + ' (définitifs)'; return; } } // v66 : le dernier numéro part avec la liste
+          b.disabled = true; if (await envoyerAttest(cible, num ? { op: 'ap', l, num, dernier: n } : { op: 'ap', l, num }, num ? 'Demande enregistrée : les numéros arrivent.' : 'Liste enregistrée.')) rouvrir(); else b.disabled = false; };
+        const btAp = h('button', { class: 'btn btn-plein', onclick: go(true) }, LIB); dl.addEventListener('input', () => { sur = ''; btAp.textContent = LIB; });
         ajout(zone, h('p', { class: 'chapo' }, 'Vérifiez l\'orthographe : c\'est elle qui figurera sur l\'attestation.'), h('div', { class: 'defile' }, h('table', { class: 'tab-pres at-num' }, h('thead', {}, h('tr', {}, ['', 'Nom', 'Prénom', 'Contrôle'].map(x => h('th', {}, x)))), h('tbody', {}, I.map(i => h('tr', {}, h('td', {}, i.g), h('td', {}, i.n), h('td', {}, i.p), h('td', {}, i.x.dup ? h('span', { class: 'etat rouge' }, i.x.dup) : h('span', { class: 'etat vert' }, 'nouveau'))))))),
-          h('div', { class: 'puces' }, commence ? h('button', { class: 'btn btn-plein', onclick: go(true) }, 'Enregistrer et attribuer les numéros') : null, h('button', { class: 'btn' + (commence ? '' : ' btn-plein'), onclick: go(false) }, 'Enregistrer la liste seulement')),
+          commence ? h('label', { class: 'note' }, 'Dernier n° de série donné par la direction', dl) : null,
+          h('div', { class: 'puces' }, commence ? btAp : null, h('button', { class: 'btn' + (commence ? '' : ' btn-plein'), onclick: go(false) }, 'Enregistrer la liste seulement')),
           commence ? null : h('p', { class: 'chapo' }, 'Les numéros s\'attribuent à partir du premier jour de la formation.')); };
       ajout(c, h('h3', { style: { marginTop: '16px' } }, '👥 Ajouter des apprenants'), h('label', {}, 'Collez la liste, un apprenant par ligne (NOM Prénom), ou deux colonnes copiées d\'Excel', ta), h('button', { class: 'btn', onclick: voir }, 'Vérifier la liste'), zone);
     }
@@ -3526,7 +3530,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 65;
+  const VERSION_PORTAIL = 66;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.CRM && CRM.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé
