@@ -2405,7 +2405,7 @@ function bilanCalc(ev, rets, a, b, jourDe){
   const PRES = {};
   async function presencesDe(id, signatures) {
     const k = id + (signatures ? '#s' : '');
-    if (!PRES[k]) PRES[k] = await api('presences?session=eq.' + encodeURIComponent(id) + '&select=id,created_at,jour,nom,prenom,poste,entreprise,experience,email,mode' + (signatures ? ',signature' : '') + '&order=jour.asc,nom.asc');
+    if (!PRES[k]) PRES[k] = await api('presences?session=eq.' + encodeURIComponent(id) + '&select=id,created_at,jour,nom,prenom,poste,entreprise,telephone,email,mode' /* pres27 */ + (signatures ? ',signature' : '') + '&order=jour.asc,nom.asc');
     return PRES[k];
   }
   function blocResultats(s) {
@@ -2442,8 +2442,8 @@ function bilanCalc(ev, rets, a, b, jourDe){
       h('div', { class: 'puces' }, h('button', { class: 'btn', onclick: () => pdfPresence(s) }, '⬇ Télécharger la feuille signée (PDF)'), h('button', { class: 'btn btn-petit', onclick: () => csvPresence(s) }, '⬇ Excel (CSV)'), h('button', { class: 'btn btn-petit', onclick: () => ficheSession(s.id) }, 'Ouvrir la fiche session')),
       J.map(j => { const L = P.filter(p => p.jour === j);
         return [h('h3', { style: { marginTop: '16px' } }, 'Jour ' + j, h('span', { class: 'nb' }, L.length + ' signature' + (L.length > 1 ? 's' : ''))),
-          h('table', { class: 'tab-pres' }, h('thead', {}, h('tr', {}, ['N°', 'Nom', 'Prénom', 'Poste', 'Signé le', 'Signature'].map(t => h('th', {}, t)))),
-            h('tbody', {}, L.map((p, i) => h('tr', {}, h('td', {}, String(i + 1)), h('td', {}, String(p.nom || '').toUpperCase()), h('td', {}, p.prenom || ''), h('td', {}, p.poste || ''), h('td', {}, dateFr(p.created_at)),
+          h('table', { class: 'tab-pres' }, h('thead', {}, h('tr', {}, ['N°', 'Nom', 'Prénom', 'Entreprise', 'Poste', 'Signé le', 'Signature'].map(t => h('th', {}, t)))),
+            h('tbody', {}, L.map((p, i) => h('tr', {}, h('td', {}, String(i + 1)), h('td', {}, String(p.nom || '').toUpperCase()), h('td', {}, p.prenom || ''), h('td', {}, p.entreprise || ''), h('td', {}, p.poste || ''), h('td', {}, dateFr(p.created_at)),
               h('td', {}, /^data:image\/png;base64,/.test(p.signature || '') ? h('img', { src: p.signature, alt: 'signature', class: 'sig' }) : '—')))))]; }));
   }
   // Impression en PDF : une page propre, sans l'interface (choisir « Enregistrer en PDF » dans la fenêtre d'impression)
@@ -2484,8 +2484,8 @@ function bilanCalc(ev, rets, a, b, jourDe){
       h('p', { class: 'imp-sous' }, [s.data.titre, s.data.formateur ? 'Intervenant : ' + s.data.formateur : null, s.data.lieu].filter(Boolean).join(' · ')),
       J.map((j, n) => { const L = P.filter(p => p.jour === j);
         return h('div', { class: 'imp-jour' + (n ? ' saut' : '') }, h('h3', {}, 'Jour ' + j + ' · ' + L.length + ' présent' + (L.length > 1 ? 's' : '')),
-          h('table', { class: 'tab-pres' }, h('thead', {}, h('tr', {}, ['N°', 'Nom', 'Prénom', 'Poste', 'Heure', 'Signature'].map(t => h('th', {}, t)))),
-            h('tbody', {}, L.map((p, i) => h('tr', {}, h('td', {}, String(i + 1)), h('td', {}, String(p.nom || '').toUpperCase()), h('td', {}, p.prenom || ''), h('td', {}, p.poste || ''),
+          h('table', { class: 'tab-pres' }, h('thead', {}, h('tr', {}, ['N°', 'Nom', 'Prénom', 'Entreprise', 'Poste', 'Heure', 'Signature'].map(t => h('th', {}, t)))),
+            h('tbody', {}, L.map((p, i) => h('tr', {}, h('td', {}, String(i + 1)), h('td', {}, String(p.nom || '').toUpperCase()), h('td', {}, p.prenom || ''), h('td', {}, p.entreprise || ''), h('td', {}, p.poste || ''),
               h('td', {}, new Date(p.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })),
               h('td', {}, /^data:image\/png;base64,/.test(p.signature || '') ? h('img', { src: p.signature, alt: '', class: 'sig' }) : '—')))))); }),
       h('p', { class: 'imp-note' }, 'Signatures recueillies en ligne (téléphone personnel ou partagé). Données protégées (loi 18-07) : usage interne et pédagogique uniquement.'));
@@ -2497,7 +2497,7 @@ function bilanCalc(ev, rets, a, b, jourDe){
   }
   async function csvPresence(s) {
     let P; try { P = await presencesDe(s.id); } catch (e) { return toast('Lecture impossible : ' + e.message); }
-    telecharger('Presence_' + s.id, [['Session', 'Partenaire', 'Jour', 'Nom', 'Prénom', 'Poste', 'Années d\'expérience', 'E-mail', 'Signé le'], ...P.map(p => [s.id, s.data.client, p.jour, String(p.nom || '').toUpperCase(), p.prenom, p.poste, p.experience, p.email, p.created_at])]);
+    telecharger('Presence_' + s.id, [['Session', 'Partenaire', 'Jour', 'Nom', 'Prénom', 'Entreprise', 'Poste', 'Téléphone', 'E-mail', 'Signé le'], ...P.map(p => [s.id, s.data.client, p.jour, String(p.nom || '').toUpperCase(), p.prenom, p.entreprise, p.poste, p.telephone, p.email, p.created_at])]);
   }
   function csvEval(sid) {
     const L = (E.evals || []).filter(r => (r.session || '?') === sid);
@@ -3495,7 +3495,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 62;
+  const VERSION_PORTAIL = 63;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.CRM && CRM.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé
