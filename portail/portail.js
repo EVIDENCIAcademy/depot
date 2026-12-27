@@ -611,8 +611,8 @@
     for (const x of liste ? [{ nom: L.length + ' rappels à faire', sous: L.slice(0, 3).map(y => y.nom).join(', ') + '…' }] : L) { const n = h('div', { class: 'crm-rp' }, h('b', {}, '⏰ ' + x.nom), h('small', {}, x.sous), h('div', {}, h('button', { type: 'button', class: 'btn btn-petit btn-plein', onclick: () => { n.remove(); if (liste) return aller('crmj'); E.crmFiche = x.id; aller('crm'); } }, liste ? 'Voir les rappels' : 'Ouvrir la fiche'), h('button', { type: 'button', class: 'btn btn-petit', onclick: () => n.remove() }, 'Fermer'))); z.append(n); }
   }
   // ---------- v68 : Facturation EVIDENCIA (facturation.js). La base décide des droits : devis et bons de commande à créer, factures à consulter ----------
-  function vFacturation(c) { if (!window.FACT || !E.fac) return vJournee(c); const V = FACT.titre(E.vue); entete(c, V.t, V.s, 'Facturation EVIDENCIA'); FACT.afficher(c, E.vue); }
-  const outilsFac = () => ({ api, h, toast, nomDe, cle: E.profil.cle, logo: n => logo(n), lib: cloPdf, sessions: () => E.brut || [], fermer: fermerPanneau, panneau: (...x) => { ajout(vider($('p-corps')), ...x); ouvrirPanneau(); } });
+  function vFacturation(c) { if (!window.FACT || !E.fac) return vJournee(c); FACT.afficher(c, E.vue); } // v70 : le volet a son propre cadre, comme Fatoura
+  const outilsFac = () => ({ api, h, toast, nomDe, cle: E.profil.cle, logo: n => logo(n), lib: cloPdf, sessions: () => E.brut || [], fermer: fermerPanneau, aller: v => aller(v), panneau: (...x) => { ajout(vider($('p-corps')), ...x); ouvrirPanneau(); } });
   const ouvrirFac = voulu => { E.fac = false; if (!window.FACT) return; const moi = E.profil.cle; FACT.demarrer(outilsFac()).then(ok => { if (!E.profil || E.profil.cle !== moi) return; E.fac = ok; if (!ok) return; if (VOL_FAC.includes(voulu) && !E.pile.length) aller(voulu, true); else lateral(); }); };
   const outilsCrm = () => ({ api, toast, libre, nomDe, couleur: k => (EQUIPE[k] || [0, '#7281A4'])[1], photoDe, cle: E.profil.cle, courriel: o => ecrireMail(null, o), montrer: v => aller(v), rappel: crmRappel });
   function entete(c, titre, chapo, rubrique) {
@@ -3537,7 +3537,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 69;
+  const VERSION_PORTAIL = 70;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé
