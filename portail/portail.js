@@ -2685,7 +2685,10 @@ function bilanCalc(ev, rets, a, b, jourDe){
     ajout(c, h('h3', { style: { marginTop: '16px' } }, '🔢 Numéros de série', h('span', { class: 'nb' }, String(r.tousAp.length || L.length))), r.refs ? h('p', { class: 'chapo' }, (L.length ? L.length + ' numéro(s) déjà attribué(s) : ' : 'Attribués : ') + r.refs + (L.length && r.nb && r.nb !== L.length ? ' · ' + r.nb + ' attestation(s) indiquée(s), écart à vérifier' : '')) : null, h('div', { class: 'defile' }, tableNumeros(r, modif)));
     // 2) Apprenants et attribution
     if (peut && !arch && !L.length) { // un lot archivé garde ses numéros : pas de nouvelle attribution
-      if (sans.length && commence && !numAtt) { let ok = false; ajout(c, h('button', { class: 'btn btn-plein', onclick: async e => { const b = e.target; if (!ok) { ok = true; b.textContent = 'Confirmer : ' + sans.length + ' numéro(s) définitif(s)'; return; } b.disabled = true; if (await envoyerAttest(cible, { op: 'num' }, 'Demande enregistrée : les numéros arrivent.')) rouvrir(); else b.disabled = false; } }, 'Attribuer les numéros (' + sans.length + ')')); }
+      if (sans.length && commence && !numAtt) { /* att27 */ let ok = false; const dern = h('input', { inputmode: 'numeric', maxlength: 11, placeholder: 'ex. 956', 'aria-label': 'Dernier numéro de série donné par la direction', style: { width: '110px', margin: '0 8px' } });
+        ajout(c, h('label', { class: 'note' }, 'Dernier n° de série donné par la direction', dern));
+        const btNum = h('button', { class: 'btn btn-plein', onclick: async e => { const b = e.target; const v = String(dern.value || '').trim().replace(/^20\d\d\s*[|/-]\s*/, ''); if (!/^\d{1,6}$/.test(v)) { toast('Saisissez d\'abord le dernier numéro de série donné par la direction'); dern.focus(); return; } const n = parseInt(v, 10);
+          if (!ok) { ok = true; b.textContent = 'Confirmer : n° ' + (n + 1) + ' à ' + (n + sans.length) + ' (définitifs)'; return; } b.disabled = true; if (await envoyerAttest(cible, { op: 'num', dernier: n }, 'Demande enregistrée : les numéros arrivent.')) rouvrir(); else b.disabled = false; } }, 'Attribuer les numéros (' + sans.length + ')'); dern.addEventListener('input', () => { ok = false; btNum.textContent = 'Attribuer les numéros (' + sans.length + ')'; }); ajout(c, btNum); }
       const ta = h('textarea', { rows: '6', placeholder: 'BENALI Amina\nKHIATI Djilali\n…', 'aria-label': 'Liste des apprenants' }), zone = h('div', {});
       const voir = () => { const deja = new Set(r.tousAp.map(a => canonAp(a.nom, a.pre))), vu = new Set(), P = lireListe(ta.value).map(x => { const k = canonAp(x.nom, x.pre), dup = deja.has(k) ? 'déjà dans la liste' : vu.has(k) ? 'en double' : ''; vu.add(k); return { ...x, dup }; }); vider(zone);
         if (!P.length) return ajout(zone, h('p', { class: 'msg' }, 'Aucun nom reconnu. Écrivez un apprenant par ligne.')); if (P.length > 120) return ajout(zone, h('p', { class: 'msg' }, '120 apprenants au maximum à la fois.'));
@@ -3495,7 +3498,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 63;
+  const VERSION_PORTAIL = 64;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.CRM && CRM.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé
