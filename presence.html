@@ -68,8 +68,9 @@ button:disabled{opacity:.5}
 <form id="f" autocomplete="off" novalidate>
 <div class="code"><label for="code">Code du jour <i>(donné en salle)</i></label><input id="code" inputmode="numeric" maxlength="4" pattern="[0-9]*" required placeholder="• • • •"></div>
 <div class="row"><div><label for="nom">Nom</label><input id="nom" autocomplete="family-name" required></div><div><label for="prenom">Prénom</label><input id="prenom" autocomplete="given-name" required></div></div>
-<label for="poste">Poste occupé</label><input id="poste" required>
-<div class="row"><div><label for="exp">Années d'expérience</label><input id="exp" inputmode="numeric" maxlength="2" pattern="[0-9]*" required></div><div><label for="email">E-mail <i>(facultatif)</i></label><input id="email" type="email" autocomplete="email"></div></div>
+<label for="ent">Entreprise</label><input id="ent" autocomplete="organization" maxlength="120" required>
+<label for="poste">Poste occupé</label><input id="poste" maxlength="120" required>
+<div class="row"><div><label for="tel">Téléphone <i>(facultatif)</i></label><input id="tel" type="tel" inputmode="tel" autocomplete="tel" maxlength="20"></div><div><label for="email">E-mail <i>(facultatif)</i></label><input id="email" type="email" autocomplete="email" maxlength="160"></div></div>
 <p class="info" id="inff"></p>
 <label>Votre signature</label>
 <canvas id="sig" aria-label="Zone de signature"></canvas>
@@ -95,8 +96,6 @@ button:disabled{opacity:.5}
 var U='https://kmjmmyymmkczlaauyzlx.supabase.co/rest/v1/presences',K='sb_publishable_QVgT8RcDyY65O_wNODodVA_8rXbOvkJ';
 var q=new URLSearchParams(location.search),g=function(k,n){return (q.get(k)||'').replace(/[\u0000-\u001f]/g,' ').trim().slice(0,n||160)};
 var S=g('s',60),J=parseInt(q.get('j')||'1',10)||1,MBA=g('m')==='mba';
-// 19/12/2026 : MBA Corporate -> « Entreprise » au lieu des années d'expérience
-if(MBA){var xe=document.getElementById('exp');xe.removeAttribute('inputmode');xe.removeAttribute('pattern');xe.maxLength=120;xe.setAttribute('autocomplete','organization');document.querySelector('label[for=exp]').textContent='Entreprise';}
 var $=function(i){return document.getElementById(i)};
 function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
 // En-tête
@@ -121,6 +120,7 @@ var loi=$('loi');loi.appendChild(el('b',null,'Protection des données personnell
 loi.appendChild(document.createTextNode(MBA?'Toutes les données saisies sur cette feuille sont protégées et traitées exclusivement à des fins pédagogiques : émargement et suivi de votre parcours MBA Corporate. Elles ne sont accessibles qu\u2019à l\u2019équipe pédagogique d\u2019EVIDENCIA et ne sont jamais transmises à des tiers à d\u2019autres fins.':'Toutes les données saisies sur cette feuille sont protégées et traitées exclusivement à des fins pédagogiques : émargement, suivi de la formation et établissement de votre attestation. Elles ne sont accessibles qu\u2019à l\u2019équipe pédagogique d\u2019EVIDENCIA et ne sont jamais transmises à des tiers à d\u2019autres fins.'));
 document.title=(MBA?'MBA Corporate · ':'')+'Feuille de présence · EVIDENCIA';
 if(!S){$('f').innerHTML='<p>Lien incomplet : scannez à nouveau le QR code affiché en salle.</p>';return}
+var PENT=MBA?'':g('p',120);$('ent').value=PENT;
 var dev;try{dev=localStorage.getItem('ev_dev');if(!dev){dev='d'+Math.random().toString(36).slice(2)+Date.now().toString(36);localStorage.setItem('ev_dev',dev)}}catch(e){dev='d'+Math.random().toString(36).slice(2)+Date.now().toString(36)}
 var NOM=function(s){return s.trim().replace(/\s+/g,' ').toLocaleUpperCase('fr')};
 var PRE=function(s){return s.trim().replace(/\s+/g,' ').toLocaleLowerCase('fr').replace(/(^|[\s-])(\S)/g,function(m,a,b){return a+b.toLocaleUpperCase('fr')})};
@@ -136,20 +136,21 @@ $('eff').onclick=fit;
 function sigPng(){var o=document.createElement('canvas');o.width=480;o.height=Math.round(480*cv.height/cv.width);var x=o.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,o.width,o.height);x.drawImage(cv,0,0,o.width,o.height);return o.toDataURL('image/png')}
 function msg(t){$('m').textContent=t;$('m').className='m e'}
 var D=null,NB=0;
-function suivant(){['nom','prenom','poste','exp','email'].forEach(function(i){$(i).value=''});$('ok').checked=false;$('m').textContent='';$('go').disabled=false;
+function suivant(){['nom','prenom','poste','tel','email'].forEach(function(i){$(i).value=''});if(!MBA)$('ent').value=PENT;else $('ent').value='';$('ok').checked=false;$('m').textContent='';$('go').disabled=false;
  $('done').hidden=true;$('done').innerHTML='';$('f').hidden=false;$('hb').hidden=false;fit();ap();
  var c=$('cpt');c.hidden=false;c.textContent='Apprenant suivant · '+NB+(NB>1?' présences déjà enregistrées':' présence déjà enregistrée')+' sur ce téléphone';
  window.scrollTo(0,0);$('nom').focus()}
 $('f').onsubmit=function(e){e.preventDefault();
- var c=$('code').value.trim(),n=NOM($('nom').value),p=PRE($('prenom').value),em=$('email').value.trim(),po=$('poste').value.trim(),ex=$('exp').value.trim();
+ var c=$('code').value.trim(),n=NOM($('nom').value),p=PRE($('prenom').value),em=$('email').value.trim(),po=$('poste').value.trim(),en=$('ent').value.trim().replace(/\s+/g,' '),tl=$('tel').value.trim();
  if(!/^[0-9]{4}$/.test(c))return msg('Le code du jour comporte 4 chiffres.');
  if(n.length<2||p.length<2)return msg('Indiquez votre nom et votre prénom.');
  if(po.length<2)return msg('Indiquez votre poste occupé.');
- if(MBA){if(ex.length<2)return msg('Indiquez votre entreprise.');}else if(!/^[0-9]{1,2}$/.test(ex))return msg('Indiquez votre nombre d\u2019années d\u2019expérience (en chiffres).');
+ if(en.length<2)return msg('Indiquez le nom de votre entreprise.');
+ if(tl&&!/^[0-9+ ().-]{8,20}$/.test(tl))return msg('Le numéro de téléphone ne semble pas valide (chiffres uniquement).');
  if(em&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em))return msg('L\u2019adresse e-mail ne semble pas valide.');
  if(!drew)return msg('Merci de signer dans le cadre.');
  if(!$('ok').checked)return msg('Merci de cocher la case de consentement.');
- $('m').textContent='';D={session:S,jour:J,code:c,nom:n,prenom:p,poste:po.slice(0,120),experience:MBA?null:parseInt(ex,10),entreprise:MBA?ex.slice(0,120):null,email:em||null,consentement:true,nom_confirme:true,appareil:(dev+'.'+(NB+1)+'.'+Math.random().toString(36).slice(2,6)).slice(0,64),signature:sigPng()};
+ $('m').textContent='';D={session:S,jour:J,code:c,nom:n,prenom:p,poste:po.slice(0,120),entreprise:en.slice(0,120),telephone:tl||null,email:em||null,consentement:true,nom_confirme:true,appareil:(dev+'.'+(NB+1)+'.'+Math.random().toString(36).slice(2,6)).slice(0,64),signature:sigPng()};
  var cf=$('cfn');cf.innerHTML='';[['Nom',n],['Prénom',p]].forEach(function(x){var d=el('div');d.appendChild(el('span','sm',x[0]+' : '));d.appendChild(document.createTextNode(x[1]));cf.appendChild(d)});$('cf').hidden=false;$('cfo').focus();
 };
 $('cfk').onclick=function(){$('cf').hidden=true;$('nom').focus()};
