@@ -45,7 +45,7 @@ const CRM_SRC = ['Facebook Ads', 'Recommandé par un client', 'Réseau professio
 const CRM_PERTE = ['Prix', 'Calendrier', 'Pas de prise en charge employeur', 'Niveau ou prérequis', 'Concurrent', 'Sans réponse', 'Autre'];
 const CRM_CANAL = [['tel', 'Téléphone', '📞'], ['whatsapp', 'WhatsApp', '💬'], ['email', 'E-mail', '✉'], ['visite', 'En personne', '🤝']];
 const CRM_CCAN = {email: 'E-mailing', sms: 'SMS', whatsapp: 'WhatsApp', vocal: 'Agent vocal'};
-const CRM_DS = {brouillon: ['Brouillon', 'x'], envoye: ['Envoyé', 's'], accepte: ['Accepté', 'g'], refuse: ['Refusé', 'r'], emise: ['À encaisser', 's'], retard: ['En retard', 'r'], payee: ['Payée', 'g']};
+const CRM_DS = {brouillon: ['À envoyer', 'x'], envoye: ['Envoyé', 's'], accepte: ['Accepté', 'g'], refuse: ['Refusé', 'r'], emise: ['À encaisser', 's'], retard: ['En retard', 'r'], payee: ['Payée', 'g']};
 const CRM_PREUVE = {preconverti: ['Assessment réalisé', 'Session d\'information en présentiel', 'Session d\'information en ligne'], client: ['Contrat signé (particulier)', 'Bon de commande reçu (entreprise)']};
 let CRM_X = {};
 const crmX = p => CRM_X[p.id] || {};
