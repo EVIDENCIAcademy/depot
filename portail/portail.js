@@ -17,7 +17,7 @@
     ['accueil', 'Accueil', '🏠', '*'], ['choix', 'Choix du volet', '🏠', '*'], ['journee', 'Ma journée', '🏠', 'journee'], ['monplanning', 'Mon planning', '📅', 'planning'], ['taches', 'Mes tâches', '✅', 'taches'], ['messages', 'Messagerie', '💬', '*'],
     ['sessions', 'Sessions', '📚', 'sessions'], ['prospection', 'Prospection MBA Corporate', '📈', 'prospection'], ['planning', 'Planning', '🗓️', 'planning'], ['documents', 'Suivi des documents', '📨', 'documents'], ['equipe', 'Tâches de l\'équipe', '👥', 'equipe'], ['monrapport', 'Mon rapport', '📊', '*'],
     ['logistique', 'Logistique', '✈️', 'logistique'], ['rapports', 'Rapport post-formation', '📝', 'rapports'], ['evaluations', 'Évaluations à chaud', '⭐', 'evaluations'], ['dossiers', 'Dossiers post-formation', '🗂️', 'dossiers'], ['envois', 'Envois de la semaine', '📤', 'envois'], ['attestations', 'Attestations', '🎓', 'attestations'], ['repertoire', 'Répertoire', '📇', 'repertoire'],
-    ...['crmacc', 'crm', 'crmj', 'crmdoc', 'crmcamp', 'crmoff'].map(v => [v, 'CRM', '👥', 'crm']), ...['facdev', 'facbc', 'facfac'].map(v => [v, 'Facturation EVIDENCIA', '🧾', '*'])]; // v68 : la facturation s'ouvre quand la base répond oui (E.fac) ; CRM : module 'crm', donné personne par personne
+    ...['crmacc', 'crm', 'crmj', 'crmdoc', 'crmcamp', 'crmoff'].map(v => [v, 'CRM', '👥', 'crm']), ...['facfac', 'facav', 'facdev', 'facbc', 'faccli', 'facfour'].map(v => [v, 'Facturation EVIDENCIA', '🧾', '*'])]; // v68 : la facturation s'ouvre quand la base répond oui (E.fac) ; CRM : module 'crm', donné personne par personne
   // Code couleur de l'application (option B) : collaborateurs et portefeuilles
   const EQUIPE = {
     sabrina: ['Sabrina', '#38B6FF', 'Chargée de compte'], rahim: ['Rahim', '#072F61', 'Chargé de compte'],
@@ -532,8 +532,8 @@
     prospection: ['Prospection', 'prospects', 'Les appels et le suivi des conseillers'], documents: ['Suivi des documents', 'documents', 'Ce qui est envoyé, reçu ou manquant'], logistique: ['Logistique', 'logistique', 'Hôtels, vols et fournitures'], attestations: ['Attestations', 'attestations', 'Numéros, étapes et envois'],
     envois: ['Envois de la semaine', 'envois'], dossiers: ['Dossiers post-formation', 'dossiers', 'Le dossier complet de chaque session'], repertoire: ['Répertoire', 'repertoire', 'Intervenants et contacts'],
     crmacc: ['Accueil et chiffres', 'pilotage'], crm: ['Mes prospects', 'prospects'], crmj: ['Rappels', 'evenements'], crmdoc: ['Offres et devis', 'facturation'], crmcamp: ['Campagnes', 'envois'], crmoff: ['Offres standard', 'dossiers'],
-    facdev: ['Devis', 'documents'], facbc: ['Bons de commande', 'logistique'], facfac: ['Factures', 'facturation'] }; // v68
-  const VOL_CRM = ['crmacc', 'crm', 'crmj', 'crmdoc', 'crmcamp', 'crmoff'], VOL_FAC = ['facdev', 'facbc', 'facfac'];
+    facdev: ['Devis', 'documents'], facbc: ['Bons de commande', 'logistique'], facfac: ['Factures', 'facturation'], facav: ['Factures d\'avoir', 'facturation'], faccli: ['Clients', 'clients'], facfour: ['Fournisseurs', 'logistique'] }; // v68
+  const VOL_CRM = ['crmacc', 'crm', 'crmj', 'crmdoc', 'crmcamp', 'crmoff'], VOL_FAC = ['facfac', 'facav', 'facdev', 'facbc', 'faccli', 'facfour'];
   const VOLS = { mba: { nom: 'MBA Corporate', ico: 'promotions', eq: ['mohamed', 'akila', 'imene', 'radia', 'amine'], main: ['prospection', 'sessions', 'planning', 'repertoire'], plus: ['rapports', 'evaluations', 'attestations', 'envois', 'dossiers', 'logistique'] },
     fc: { nom: 'Formation continue', ico: 'sessions', eq: ['sabrina', 'rahim', 'ouarda', 'loudmila', 'lynda', 'mohamed', 'amine'], main: ['sessions', 'planning', 'rapports', 'evaluations', 'documents'], plus: ['logistique', 'attestations', 'envois', 'dossiers', 'repertoire'] } };
   const VOL_POSTE = { ouarda: ['logistique', 'attestations'], loudmila: ['dossiers'] }; // les écrans du poste restent toujours visibles
@@ -3537,7 +3537,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 68;
+  const VERSION_PORTAIL = 69;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé
