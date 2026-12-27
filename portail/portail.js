@@ -2370,7 +2370,8 @@ function bilanCalc(ev, rets, a, b, jourDe){
   function statsEval(L) {
     const crit = CRIT.map(([k, l]) => { const v = L.map(r => +r[k]).filter(n => n >= 1 && n <= 5); return { k, l, moy: v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0, nb: [5, 4, 3, 2, 1].map(n => [n, v.filter(x => x === n).length]) }; });
     const ok = crit.filter(x => x.moy), moy = ok.length ? ok.reduce((a, b) => a + b.moy, 0) / ok.length : 0;
-    return { n: L.length, moy, taux: Math.round(moy / 5 * 100), crit };
+    const T = CRIT.flatMap(([k]) => L.map(r => +r[k]).filter(n => n >= 1 && n <= 5)); // v67 : même calcul et même arrondi que evStat() de l'application
+    return { n: L.length, moy, taux: T.length ? Math.round(100 * T.reduce((a, b) => a + b, 0) / (5 * T.length)) : 0, crit };
   }
   function groupesEval() {
     const G = {};
@@ -3530,7 +3531,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 66;
+  const VERSION_PORTAIL = 67;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.CRM && CRM.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé

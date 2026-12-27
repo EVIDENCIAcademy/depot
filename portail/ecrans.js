@@ -13,7 +13,15 @@ window.EVIDENCIA_ECRANS = P0 => {
   const ROLE = { own: false, adm: false }, isDirU = () => ['direction', 'fethi'].includes(E.profil.cle);
   const evCanVal = () => false; // « Conflit réglé » s'enregistre dans l'application de la direction
   const par = id => S.find(s => s.id === id), closeD = () => fermerPanneau();
-  const openS = id => { if (id && sessionDe(id)) ficheSession(id); else if (!id) nouvelleSession(); else toast('Cette session n\'est pas dans votre espace.'); };
+  const openS = id => { const x = id && !sessionDe(id) && (E.histo || []).find(y => y.id === id); if (id && sessionDe(id)) ficheSession(id); else if (!id) nouvelleSession(); else if (x) ficheHisto(x); else toast('Cette session n\'est pas dans votre espace.'); };
+  // v67 : session terminée avant le 1er novembre, en consultation (ni montant, ni facture)
+  function ficheHisto(x) {
+    const c = vider(document.getElementById('p-corps')), jour = v => /^\d{4}-\d\d-\d\d$/.test(v || '') ? v.split('-').reverse().join('/') : v || '', L = [['Partenaire', x.client], ['Dates', x.fin && x.fin !== x.debut ? 'du ' + jour(x.debut) + ' au ' + jour(x.fin) : jour(x.debut)], ['Intervenant', x.formateur], ['Lieu', x.lieu], ['Parcours', x.parcours], ['Apprenants', x.nbapp], ['Portefeuille', x.pf], ['Statut', x.statut],
+      ['Documents de formation', x.docs], ['Rapport transmis au client', x.rapport], ['Attestations envoyées', x.attest], ['Numéros d\'attestation', x.attdeb ? x.attdeb + (x.attfin && x.attfin !== x.attdeb ? ' à ' + x.attfin : '') : '']];
+    ajout(c, h('h2', {}, x.titre || x.id), h('div', { class: 'alerte bleu' }, h('span', { class: 'pic' }, '👁'), h('div', { class: 'txt' }, h('b', {}, 'Session d\'avant le 1er novembre 2026'), h('small', {}, 'Elle est clôturée et consultable par toute l\'équipe. Pour la corriger, adressez-vous à la direction.'))),
+      h('dl', { class: 'champs' }, L.filter(y => y[1]).map(([k, v]) => [h('dt', {}, k), h('dd', {}, String(v))])), h('div', { class: 'puces' }, h('button', { class: 'btn', onclick: fermerPanneau }, 'Fermer')));
+    ouvrirPanneau();
+  }
   const qrOpen = id => { const s = sessionDe(id); if (s && peutRenvoyer(s, 'ev')) renvoyer(s, 'ev'); else openS(id); };
   const riOpen = id => { const s = sessionDe(id); if (riLast(id)) JM.ri2Go(id, 'int'); else if (s && peutRenvoyer(s, 'rp')) renvoyer(s, 'rp'); else openS(id); };
   const evPdf = id => pdfEval(id), dpVoirScan = s => s && openS(s.id);
@@ -1656,7 +1664,7 @@ function vAttn(){
   }
   return `<h1>Attestations</h1><p class="sub">Toutes les formations de l'application et l'historique des attestations, de la liste des apprenants jusqu'à la réception par le client.</p>
   <div class="at-cpt"><div><span>Dernier numéro utilisé</span><b>${last ? esc(atRefTxt(String(anC), last)) : '—'}</b>${cptTxt}</div><div><span>Prochain numéro disponible</span><b>${esc(atRefTxt(String(anC), last + 1))}</b></div>
-    <p class="note">Compteur unique et permanent : jamais remis à zéro, jamais réutilisé, même après annulation. Format EVIDENCIA « année|numéro ».</p>
+    <p class="note">Règle du 27/12 : le dernier numéro de série est donné à la main par la direction à chaque attribution ; l'application numérote les apprenants à la suite et refuse tout numéro déjà utilisé. Format EVIDENCIA « année|numéro ».</p>
     <div class="at-btns"><button class="btn alt s" id="at-imp">⇪ Importer un tableau PDF</button><button class="btn alt s" id="at-xls">⇩ Excel</button><button class="btn alt s" id="at-pdf">⇩ PDF</button>${ROLE && ROLE.adm ? '<button class="btn alt s" id="at-cj">Journal du compteur</button>' : ''}</div></div>
   <div class="at-kpis">${kp.map(([k, l, n]) => `<button data-dsrv="1" class="at-kpi${AT.kpi === k ? ' on' : ''}" data-atkpi="${k}"><b>${n}</b><span>${esc(l)}</span></button>`).join('')}<button class="at-kpi r${AT.st === 'anom' ? ' on' : ''}" data-atanom="1"><b>${anomN}</b><span>Formations en anomalie ou en retard</span></button></div>
   <div class="at-fl">
@@ -1784,8 +1792,8 @@ function plReps(sid){ const e = PRES[sid]; if (!e) return []; return Object.entr
 function plBase(s){
   const nj = Math.max(plJours(s).length, 1), m = new Map();
   for (const r of plReps(s.id)){ const k = (r.nom + '|' + r.prenom).toLocaleLowerCase('fr');
-    const x = m.get(k) || {nom: r.nom, prenom: r.prenom, poste: '', exp: '', email: '', jours: new Set()};
-    x.jours.add(+r.j); if (r.poste) x.poste = r.poste; if (r.exp !== '' && r.exp != null) x.exp = r.exp; if (r.email) x.email = r.email; m.set(k, x); }
+    const x = m.get(k) || {nom: r.nom, prenom: r.prenom, poste: '', ent: '', tel: '', email: '', jours: new Set()};
+    x.jours.add(+r.j); if (r.poste) x.poste = r.poste; if (r.ent) x.ent = r.ent; if (r.tel) x.tel = r.tel; if (r.email) x.email = r.email; m.set(k, x); }
   return [...m.values()].map(x => ({...x, nj, complet: x.jours.size >= nj})).sort((a, b) => (a.nom + ' ' + a.prenom).localeCompare(b.nom + ' ' + b.prenom, 'fr'));
 }
 const DS = {tab: 'sem', act: false, q: '', home: false};
