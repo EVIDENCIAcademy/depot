@@ -3455,7 +3455,9 @@ function bindRi2(m){
     try { if (p.refaire && !saisie(p.noeuds)) p.refaire(); else { viderBrut(c).append(...p.noeuds); PAN.prochain = p.refaire; PAN.avant = null; ouvrirPanneau(); } } finally { PAN.verrou = false; }
     PAN.cle = p.cle; PAN.pile = p.pile.slice(); barrePan(); c.parentNode.scrollTop = p.y;
   }
-  function reculerPan() { const p = PAN.pile[PAN.pile.length - 1]; if (p) rouvrir(p); else { fermerPanneau(); PAN.ferme = null; } }
+  const saisieFac = () => !$('voile').hidden && !!document.querySelector('#voile .fq-e[data-touche]'), gardeFac = () => saisieFac() && (toast('Enregistrez ou annulez d\'abord cette modification'), true);
+  window.addEventListener('beforeunload', e => { if (saisieFac()) { e.preventDefault(); e.returnValue = ''; } });
+  function reculerPan() { if (gardeFac()) return;  const p = PAN.pile[PAN.pile.length - 1]; if (p) rouvrir(p); else { fermerPanneau(); PAN.ferme = null; } }
   document.addEventListener('keydown', e => { if (!e.altKey || e.ctrlKey || e.metaKey || e.key !== 'ArrowLeft' || !E.profil || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName || '')) return; e.preventDefault(); if (!$('voile').hidden) reculerPan(); else { const b = document.querySelector('#contenu [data-retour]'); if (b) b.click(); } });
   // le menu ramène à la liste, même si un dossier est ouvert
   $('menu').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b && b.dataset.v === E.vue && JM.sel()) { empiler(); JM.remettre(null); } }, true);
@@ -3516,9 +3518,9 @@ function bindRi2(m){
   $('b-notif').addEventListener('click', ouvrirNotifications);
   $('b-notif-m').addEventListener('click', ouvrirNotifications);
   $('b-menu').addEventListener('click', () => $('ecran-portail').classList.toggle('menu-ouvert'));
-  $('p-fermer').addEventListener('click', fermerPanneau);
-  $('voile').addEventListener('click', e => { if (e.target === $('voile')) fermerPanneau(); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') fermerPanneau(); });
+  $('p-fermer').addEventListener('click', () => { if (!gardeFac()) fermerPanneau(); });
+  $('voile').addEventListener('click', e => { if (e.target === $('voile') && !gardeFac()) fermerPanneau(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !gardeFac()) fermerPanneau(); });
   // Rafraîchissement discret toutes les 5 minutes si la page reste ouverte (avec avis s'il y a du nouveau)
   setInterval(async () => {
     if (!E.profil || document.visibilityState !== 'visible' || !$('voile').hidden) return;
@@ -3578,7 +3580,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 74;
+  const VERSION_PORTAIL = 75;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé
