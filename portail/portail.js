@@ -984,6 +984,33 @@
       b, msg);
   }
 
+  // ---------- v65 (27/12/2026) : dossier de clôture = rapport final + feuille de présence avec le cachet de l'école ----------
+  // cloture.js est le même fichier que dans l'application de la direction. Rien ne part au partenaire d'ici : une personne télécharge et transmet.
+  let cloLib = null, cloSceau = '';
+  const cloPdf = () => window.jspdf && window.CRM_POLICE ? Promise.resolve() : cloLib = cloLib || new Promise((ok, ko) => { const x = h('script', { src: 'crm-pdf.js?v=' + VERSION_PORTAIL }); x.onload = () => ok(); x.onerror = () => { cloLib = null; x.remove(); ko(new Error('réessayez dans un instant')); }; document.head.append(x); });
+  const cloA = {
+    cls: 'btn btn-petit', logoEvi: 'logo_nuit.png', toast, libre, peutValider: s => dansPerim(sessionDe(s.id) || {}),
+    logoClient: s => { const k = logoCle(s.client); return k && k !== 'evidencia' && LOGO_EXT[k] ? 'logos/' + k + '.' + LOGO_EXT[k] : ''; },
+    telecharger: async (blob, nom) => { const url = URL.createObjectURL(blob), l = h('a', { href: url, download: nom }); document.body.append(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); toast('📥 « ' + nom + ' » enregistré dans vos Téléchargements.'); },
+    presences: sid => api('presences?session=eq.' + encodeURIComponent(sid) + '&select=id,jour,nom,prenom,poste&order=id.asc'),
+    lire: async sid => (await api('p_feuilles?sid=eq.' + encodeURIComponent(sid) + '&select=data,n,par,le'))[0] || null,
+    valider: (sid, data, n) => api('rpc/feuille_valider', { method: 'POST', body: JSON.stringify({ p_sid: sid, p_data: data, p_n: n }) }),
+    cachet: async sid => cloSceau = cloSceau || await api('rpc/feuille_cachet', { method: 'POST', body: JSON.stringify({ p_sid: sid }) }),
+    async jsPDF() { await cloPdf(); const P = window.CRM_POLICE, x = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape', compress: true }); x.addFileToVFS('N.ttf', P.r); x.addFont('N.ttf', 'N', 'normal'); x.addFileToVFS('B.ttf', P.b); x.addFont('B.ttf', 'N', 'bold'); return x; },
+    rapport(s) {
+      const f = rfDe(s.id), e = f ? rfEtat(f) : '', x = sessionDe(s.id);
+      if (!f) return x && valEtape(x, 'rapport').v === 'Oui' ? { st: 'ok', lib: 'Transmis', txt: 'Transmis au partenaire, en dehors de l\'application.' } : { st: 'wait', lib: 'Attendu', txt: rapportsDe(s.id).length ? 'En préparation.' : 'Il sera conçu dès réception du rapport en ligne de l\'intervenant.' };
+      const voir = () => ficheFinal(f.sid), telecharger = () => rfPdf(f);
+      if (e === 'corr') return { st: 'bad', lib: 'À corriger', txt: 'Une nouvelle version est attendue : ne pas transmettre celle-ci.', voir };
+      if (e === 'val') return { st: 'wait', lib: 'À valider', txt: 'Le rapport est prêt. Loudmila ou Hafida le déclare conforme avant l\'envoi.', voir, telecharger, avis: rfJuge() ? voir : null };
+      return { st: 'ok', lib: e === 'trans' ? 'Transmis' : 'Conforme', txt: rfVirg(f.meta.taux) + ' % de satisfaction' + (e === 'trans' ? ' · déjà transmis au partenaire' : ''), voir, telecharger };
+    }
+  };
+  function blocCloture(s) {
+    const C = window.EVIDENCIA_CLOTURE, x = { ...s.data, id: s.id, debut: s.debut, fin: s.fin };
+    return C && a('presences') && C.concernee(x, s.esp === 'mba') ? C.bloc(cloA, x) : null;
+  }
+
   function ficheSession(id) {
     const s = sessionDe(id); if (!s) return;
     const d = s.data, c = vider($('p-corps')), r = D(s), peut = dansPerim(s);
@@ -991,6 +1018,7 @@
       h('div', { class: 'puces' }, h('span', { class: 'etat', style: { background: coulSession(s), color: '#fff' } }, s.esp === 'mba' ? 'MBA Corporate' : s.pf ? 'Portefeuille ' + s.pf : 'Hors portefeuille'), puce(s), d.statut ? h('span', { class: 'etat gris' }, d.statut) : null,
         h('button', { class: 'btn btn-petit', onclick: () => { E.fil = { a: 'tous', sess: s.id }; fermerPanneau(); aller('messages'); } }, '💬 Écrire à l\'équipe sur cette session')));
     if (!peut) ajout(c, h('div', { class: 'alerte bleu' }, h('span', { class: 'pic' }, '👁'), h('div', { class: 'txt' }, h('b', {}, 'Consultation'), h('small', {}, E.total ? 'Cette session relève de l\'autre espace (formation continue ou MBA Corporate) : vous voyez tout, sans pouvoir la modifier.' : 'Cette session est suivie par un autre portefeuille : vous voyez tout, sans pouvoir la modifier.'))));
+    ajout(c, blocCloture(s));
     ajout(c, blocEtapes(s));
     ajout(c, h('h3', { style: { marginTop: '18px' } }, '📨 Documents et envois', h('span', { class: 'nb' }, r.faits + '/' + r.total)),
       h('div', { class: 'doc-lignes' }, DOCS.filter(([k]) => r.R[k].st !== 'na').map(([k, lib]) => { const att = renvoiEnAttente(s, k); let ed = null;
@@ -3498,7 +3526,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 64;
+  const VERSION_PORTAIL = 65;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.CRM && CRM.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé

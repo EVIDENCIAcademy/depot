@@ -765,3 +765,21 @@ html.sombre .rpx{--rf:#7CCBFF;--rft:#12304F;--rfo:#072F61;--rc:#C0ACFF;--rct:#2A
 
 /* v62 : bandeau des messages non lus en vraie barre, il ne se pose plus sur les boutons ; zone d'écriture adaptée aux petits écrans */#rates{left:var(--lat)!important;right:0!important;bottom:0!important;padding:8px 12px;background:var(--fond);border-top:1px solid var(--ligne);pointer-events:auto!important}@media(max-width:900px){#rates{left:0!important}}@media(max-width:700px){#rates{bottom:calc(58px + env(safe-area-inset-bottom))!important}}@media(min-width:761px) and (max-height:900px){html body .wa-comp .wa-saisie textarea{min-height:72px}}
 /* v62 */.kpi.fixe{cursor:default}.kpi.fixe:hover{transform:none;border-color:var(--ligne)}.kpi.urgent.fixe:hover{border-color:var(--nuit)}.alerte.fixe{cursor:default}button.plus{border:0;font:inherit;cursor:pointer;text-align:left}
+/* v65 : dossier de clôture */
+.clo{border:1px solid #BFD9F2;border-left:5px solid #072F61;border-radius:14px;padding:12px 14px;margin:6px 0 14px;font-family:Nunito,sans-serif}
+.clo-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin-bottom:6px}.clo-h b{font-size:16px}.clo-h span,.clo-n{font-size:13px;opacity:.8}.clo-n{margin:6px 0}
+.clo-l{display:grid;grid-template-columns:30px minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:10px 0;border-top:1px solid rgba(31,95,168,.22)}
+.clo-i{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;font-weight:900;background:#E3F3FF;color:#1F5FA8}
+.clo-l.ok .clo-i,.clo-l.ok .clo-e{background:#E3F7EC;color:#0A6B40}.clo-l.bad .clo-i,.clo-l.bad .clo-e{background:#FFF0DC;color:#8A4B00}
+.clo-t{display:flex;flex-direction:column;gap:1px;min-width:0}.clo-t b{font-size:14.5px}.clo-t span{font-size:13px;overflow-wrap:anywhere}
+.clo-e{font-size:12px;font-weight:800;border-radius:99px;padding:4px 10px;white-space:nowrap;background:#E3F3FF;color:#1F5FA8}
+.clo-b{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.clo button.clo-p{background:#072F61;color:#fff;border:1px solid #38B6FF}.clo button:disabled{opacity:.55;cursor:default}
+.clo-f{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid rgba(31,95,168,.22);padding-top:10px;font-weight:700;font-size:14px}
+.clo-ed ul{margin:8px 0;padding-left:20px;font-size:13.5px}.clo-ed li{margin:3px 0}
+.clo-s{overflow-x:auto;margin:8px 0}.clo-s table{border-collapse:collapse;width:100%;font-size:13px}.clo-s th{text-align:left;padding:4px 6px;font-size:12px;background:none;color:inherit}.clo-s td{padding:3px 4px;border-top:1px solid rgba(31,95,168,.18)}
+.clo-s input[type=text]{width:100%;min-width:84px;box-sizing:border-box;padding:6px 7px;border:1px solid #9DB9D8;border-radius:8px;font:inherit;background:transparent;color:inherit}
+.clo-j{text-align:center!important;width:46px}.clo-j small{display:block;font-weight:600;opacity:.75}.clo-j input{width:20px;height:20px}
+.clo-x{width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:inherit;font-size:15px;cursor:pointer}.clo-x:hover{background:rgba(192,54,44,.14)}
+.clo-m{min-height:1.3em;font-weight:700;font-size:13.5px;margin:8px 0}
+@media (max-width:640px){.clo-l{grid-template-columns:30px minmax(0,1fr) auto}.clo-l .clo-b{grid-column:2/-1}}
