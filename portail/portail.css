@@ -783,3 +783,6 @@ html.sombre .rpx{--rf:#7CCBFF;--rft:#12304F;--rfo:#072F61;--rc:#C0ACFF;--rct:#2A
 .clo-x{width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:inherit;font-size:15px;cursor:pointer}.clo-x:hover{background:rgba(192,54,44,.14)}
 .clo-m{min-height:1.3em;font-weight:700;font-size:13.5px;margin:8px 0}
 @media (max-width:640px){.clo-l{grid-template-columns:30px minmax(0,1fr) auto}.clo-l .clo-b{grid-column:2/-1}}
+
+/* v71 : fiche du partenaire */
+.fp71{display:grid;gap:8px;margin:6px 0 16px}.fp71-l{display:block;width:100%;text-align:left;padding:10px 14px;border:1px solid var(--trait,#cfe3f1);border-radius:12px;background:var(--fond-carte,transparent);color:inherit;font:inherit;cursor:pointer}.fp71-l:hover,.fp71-l:focus-visible{border-color:#1f9fe0;box-shadow:0 0 0 2px rgba(31,159,224,.25)}.fp71-l b{display:block}.fp71-l small{display:block;opacity:.75;margin-top:2px}

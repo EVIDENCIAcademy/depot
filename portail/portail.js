@@ -884,7 +884,7 @@
   const monEspace = () => SC() === 'tout' ? '' : SC();
   const clientsDe = s => { const esp = s.neuve ? monEspace() : s.esp; return [...new Set(E.tout.filter(x => !esp || x.esp === esp).map(x => x.data.client).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr')).map(x => [x, x]); };
   const alea = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), x => (x % 36).toString(36)).join('');
-  function nouvelleSession() { const id = 'EQ-' + auj().slice(2).replace(/-/g, '') + '-' + alea(6); modifierFiche(id, { id, neuve: true, esp: monEspace() || 'fc', pf: '', debut: '', fin: '', data: {} }); }
+  function nouvelleSession(client) { const id = 'EQ-' + auj().slice(2).replace(/-/g, '') + '-' + alea(6); modifierFiche(id, { id, neuve: true, esp: monEspace() || 'fc', pf: '', debut: '', fin: '', data: typeof client === 'string' && client ? { client } : {} }); }
   function creationsEnAttente() {
     const L = E.retours.filter(r => r.type === 'nouvelle' && !r.traite && !sessionDe(r.cible)); if (!L.length) return null;
     return h('div', { class: 'alerte orange' }, h('span', { class: 'pic' }, '⟳'), h('div', { class: 'txt' }, h('b', {}, L.length + (L.length > 1 ? ' sessions créées' : ' session créée') + ', en attente de synchronisation'), h('small', {}, L.map(r => { const m = lireJ(r.texte).m || {}; return [m.client, m.titre, m.debut ? dateFr(m.debut) : ''].filter(Boolean).join(' · '); }).join(' | '))));
@@ -905,19 +905,53 @@
       h('div', { class: 'puces' }, b, h('button', { class: 'btn', onclick: fermerPanneau }, 'Annuler')), h('p', { class: 'chapo' }, 'L\'adresse e-mail sert à envoyer les documents de formation : vérifiez-la bien.'));
     ouvrirPanneau();
   }
+  // v71 : contact d'un partenaire ou prestataire ajouté par l'équipe
+  function nouveauContact(cat, ent, retour) {
+    const pr = cat === 'prestataire', c = vider($('p-corps')), I = {}, msg = h('p', { class: 'msg' }), L = [['entreprise', pr ? 'Prestataire *' : 'Partenaire (entreprise) *'], ['nom', 'Nom et prénom du contact *'], ...(pr ? [] : [['fonction', 'Fonction']]), ['email', 'Adresse e-mail'], ['tel', 'Téléphone'], ['ville', 'Ville'], ...(pr ? [['note', 'Observations']] : [])];
+    const lib = pr ? 'Ajouter le prestataire' : 'Ajouter le contact', noms = [...new Set([...(E.rep || []).filter(x => x.cat === cat).map(x => x.data.entreprise), ...(pr ? [] : E.tout.filter(x => x.esp !== 'mba').map(x => x.data.client))].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
+    const b = h('button', { class: 'btn btn-plein', onclick: async () => {
+      const v = Object.fromEntries(L.map(([k]) => [k, I[k].value.replace(/\s+/g, ' ').trim()])); msg.textContent = '';
+      if (!v.entreprise || !v.nom) { msg.textContent = 'L\'entreprise et le nom sont obligatoires.'; return; }
+      v.entreprise = noms.find(x => nrm(x) === nrm(v.entreprise)) || v.entreprise;
+      if (v.email && !/^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(v.email)) { msg.textContent = 'Adresse e-mail non valide.'; return; }
+      if ((E.rep || []).some(x => x.cat === cat && nrm(x.data.nom) === nrm(v.nom) && nrm(x.data.entreprise) === nrm(v.entreprise))) { msg.textContent = 'Cette personne existe déjà au Répertoire pour cette entreprise.'; return; }
+      if (!b.dataset.ok) { b.dataset.ok = '1'; b.textContent = 'Confirmer l\'ajout de ' + v.nom + ' (' + v.entreprise + ')'; return; }
+      b.disabled = true;
+      try { const id = 'RP-EQ-' + alea(10), d = Object.fromEntries(Object.entries(v).filter(x => x[1])); await envoyerRetour('interv', id, JSON.stringify({ cat, ...d })); if (E.rep && !E.rep.some(x => x.id === id)) E.rep.push({ id, cat, data: d });
+        toast(v.nom + ' est ajouté(e) au Répertoire pour toute l\'équipe.'); if (retour) retour(); else { fermerPanneau(); if (E.vue === 'repertoire') aller('repertoire', !E.pile.length); } }
+      catch (e) { msg.textContent = 'Échec : ' + e.message; b.disabled = false; }
+    } }, lib);
+    ajout(c, h('h2', {}, pr ? '＋ Ajouter un prestataire' : '＋ Ajouter un contact'), h('datalist', { id: 'l-ent' }, noms.map(x => h('option', { value: x }))), h('div', { class: 'form-fiche', oninput: () => { delete b.dataset.ok; b.textContent = lib; } }, L.map(([k, l]) => { I[k] = h('input', { type: k === 'email' ? 'email' : 'text', maxlength: 140, list: k === 'entreprise' ? 'l-ent' : null }); if (k === 'entreprise') I[k].value = ent || ''; I[k].dataset.champ = 'k-' + k; return h('label', {}, l, I[k]); })), msg,
+      h('div', { class: 'puces' }, b, h('button', { class: 'btn', onclick: retour || fermerPanneau }, 'Annuler')), h('p', { class: 'chapo' }, 'Rien n\'est envoyé à cette personne : la fiche sert au suivi de l\'équipe.'));
+    ouvrirPanneau();
+  }
+  // v71 : fiche du partenaire, sans montant ni facture ; tout y est modifiable par l'équipe
+  async function fichePartenaire(nom) {
+    const c = vider($('p-corps')); ajout(c, h('p', { class: 'vide' }, 'Chargement…')); ouvrirPanneau();
+    if (!E.rep) { try { E.rep = await api('p_repertoire?select=id,cat,data'); } catch (e) { E.rep = null; } }
+    const aj = auj(), moi = () => fichePartenaire(nom), S = E.tout.filter(s => s.esp !== 'mba' && s.data.client === nom).sort((a, b) => a.debut < b.debut ? 1 : -1), V = S.filter(s => (s.fin || s.debut) >= aj).reverse(), A = S.filter(s => (s.fin || s.debut) < aj);
+    const K = (E.rep || []).filter(r => r.cat === 'contact' && (nrm(r.data.entreprise) === nrm(nom) || (logoCle(nom) && logoCle(r.data.entreprise || '') === logoCle(nom))));
+    const ligne = s => h('button', { type: 'button', class: 'fp71-l', onclick: () => ficheSession(s.id) }, h('b', {}, s.data.titre || s.id), h('small', {}, [periode(s), s.data.formateur, s.data.statut].filter(Boolean).join(' · ')));
+    const bloc = (t, L) => [h('h3', {}, t + ' (' + L.length + ')'), L.length ? h('div', { class: 'fp71' }, L) : h('p', { class: 'chapo' }, 'Aucune pour l\'instant.')];
+    ajout(vider(c), h('h2', {}, nom), h('p', { class: 'chapo' }, S.length + (S.length > 1 ? ' sessions' : ' session') + ' de formation continue. Toute l\'équipe peut tout modifier ici.'),
+      E.total ? h('div', { class: 'puces' }, h('button', { class: 'btn btn-plein', onclick: () => nouvelleSession(nom) }, '＋ Nouvelle session'), h('button', { class: 'btn', onclick: () => nouveauContact('contact', nom, moi) }, '＋ Ajouter un contact')) : null,
+      h('h3', {}, 'Contacts (' + K.length + ')'), K.length ? h('div', { class: 'fp71' }, K.map(r => h('button', { type: 'button', class: 'fp71-l', title: 'Modifier la fiche', onclick: () => corrigerFiche(r, moi) }, h('b', {}, '✏️ ' + (r.data.nom || 'Contact')), h('small', {}, [r.data.fonction, r.data.tel, r.data.email, r.data.ville].filter(Boolean).join(' · ') || 'Aucune coordonnée')))) : h('p', { class: 'chapo' }, 'Aucun contact au Répertoire.'),
+      bloc('À venir et en cours', V.map(ligne)), bloc('Sessions précédentes', A.map(ligne)));
+  }
   // v26 : coordonnées d'une fiche existante (le nom reste la clé : sessions, photos, Google Sheet)
-  const CORR = { intervenant: [['email', 'Adresse e-mail'], ['tel', 'Téléphone'], ['ville', 'Ville'], ['domaine', 'Domaine'], ['spec', 'Spécialités']], contact: [['fonction', 'Fonction'], ['email', 'Adresse e-mail'], ['tel', 'Téléphone'], ['ville', 'Ville']], prestataire: [['email', 'Adresse e-mail'], ['tel', 'Téléphone'], ['ville', 'Ville'], ['note', 'Observations']] };
+  const CORR = { intervenant: [['email', 'Adresse e-mail'], ['tel', 'Téléphone'], ['ville', 'Ville'], ['domaine', 'Domaine'], ['spec', 'Spécialités']], contact: [['entreprise', 'Partenaire (entreprise)'], ['nom', 'Nom et prénom'], ['fonction', 'Fonction'], ['email', 'Adresse e-mail'], ['tel', 'Téléphone'], ['ville', 'Ville']], prestataire: [['entreprise', 'Prestataire'], ['nom', 'Nom et prénom du contact'], ['email', 'Adresse e-mail'], ['tel', 'Téléphone'], ['ville', 'Ville'], ['note', 'Observations']] };
   function corrigerFiche(r, retour) {
     const c = vider($('p-corps')), I = {}, L = CORR[r.cat], d = r.data, msg = h('p', { class: 'msg' }), recap = h('div', {}), av = k => String(d[k] || '').trim();
     const b = h('button', { class: 'btn btn-plein' }, 'Vérifier la correction'), raz = () => { delete b.dataset.ok; b.textContent = 'Vérifier la correction'; vider(recap); msg.textContent = ''; };
     b.addEventListener('click', async () => {
       const f = Object.fromEntries(L.map(([k]) => [k, I[k].value.trim()])), K = L.filter(([k]) => f[k] !== av(k)); vider(recap); msg.textContent = '';
       if (!K.length) { msg.textContent = 'Aucune modification.'; return; }
+      if (K.some(([k]) => ['nom', 'entreprise'].includes(k) && !f[k])) { delete b.dataset.ok; msg.textContent = 'Le nom et l\'entreprise ne peuvent pas être vides.'; return; }
       if (f.email && !/^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(f.email)) { delete b.dataset.ok; msg.textContent = 'Adresse e-mail non valide.'; return; }
       if (!b.dataset.ok) { b.dataset.ok = '1'; b.textContent = 'Confirmer et enregistrer'; ajout(recap, h('div', { class: 'recap' }, h('b', {}, 'À confirmer'), h('ul', {}, K.map(([k, l]) => h('li', {}, l + ' : ' + (av(k) || 'vide') + ' → ', h('b', {}, f[k] || 'vide')))))); return; }
       b.disabled = true;
       try { await envoyerRetour('corrige', r.id, JSON.stringify({ cat: r.cat, n: d.nom, g: d.entreprise || '', e: d.email || '', m: Object.fromEntries(K.map(([k]) => [k, f[k]])), a: Object.fromEntries(K.map(([k]) => [k, av(k)])) }));
-        toast('Fiche de ' + d.nom + ' corrigée. Toute l\'équipe la voit déjà.'); if (retour) retour(); else { fermerPanneau(); aller(E.vue, !E.pile.length); } }
+        toast('Fiche de ' + d.nom + ' corrigée. Toute l\'équipe la voit déjà.'); for (const [k] of K) if (f[k]) d[k] = f[k]; else delete d[k]; if (retour) retour(); else { fermerPanneau(); aller(E.vue, !E.pile.length); } }
       catch (e) { msg.textContent = 'Échec : ' + e.message; b.disabled = false; }
     });
     ajout(c, h('h2', {}, '✏️ Corriger la fiche'), h('p', { class: 'chapo' }, [d.nom, d.entreprise].filter(Boolean).join(' · ')), h('div', { class: 'form-fiche', oninput: raz }, L.map(([k, l]) => { I[k] = h('input', { type: k === 'email' ? 'email' : 'text', maxlength: 300 }); I[k].value = av(k); I[k].dataset.champ = 'c-' + k; return h('label', {}, l, I[k]); })), recap, msg,
@@ -931,13 +965,19 @@
     const lib = (k, v) => k === 'statut' ? (v === '__auto' ? 'automatique selon les dates' : v) : /^\d{4}-\d\d-\d\d$/.test(v) ? dateFr(v, true) : v || 'vide';
     const champ = ([k, l, ty, mx]) => { const v = avant(k); let e;
       if (ty === 'long') { e = h('textarea', { maxlength: mx, rows: '4' }); e.value = v; }
-      else if (ty === 'client' || ty === 'coord') { const O = ty === 'client' ? clientsDe(s) : [['', 'Selon le client'], ['Sabrina', 'Sabrina'], ['Rahim', 'Rahim']]; if (!O.some(x => x[0] === v)) O.unshift([v, v || 'À choisir']); e = h('select', {}, O.map(([x, l2]) => h('option', { value: x }, l2))); e.value = v; }
+      else if (ty === 'client' || ty === 'coord') { const O = ty === 'client' ? clientsDe(s) : [['', 'Selon le client'], ['Sabrina', 'Sabrina'], ['Rahim', 'Rahim']]; if (!O.some(x => x[0] === v)) O.unshift([v, v || 'À choisir']); e = h('select', {}, O.map(([x, l2]) => h('option', { value: x }, l2)));
+        if (ty === 'client' && s.esp !== 'mba') { // v71 : un partenaire qui n'est pas encore dans la liste
+          e.append(h('option', { value: '__nouv' }, '＋ Nouveau partenaire…')); const n = h('input', { type: 'text', maxlength: mx, placeholder: 'Nom du nouveau partenaire', 'aria-label': 'Nom du nouveau partenaire' }), voir = () => { n.style.display = e.value === '__nouv' ? '' : 'none'; };
+          e.value = v; voir(); e.addEventListener('change', () => { voir(); if (e.value === '__nouv') n.focus(); }); e.dataset.champ = k;
+          I[k] = { get value() { if (e.value !== '__nouv') return e.value; const t = n.value.replace(/\s+/g, ' ').trim(), x = O.find(y => nrm(y[0]) === nrm(t)); return x ? x[0] : t; } };
+          return h('label', {}, l, e, n); }
+        e.value = v; }
       else if (ty === 'oui' || ty === 'statut') { e = h('select', {}, (ty === 'oui' ? OUI.map(x => [x, x || 'Non renseigné']) : [['__auto', 'Automatique (selon les dates)'], ...ST_MAIN.map(x => [x, x])]).map(([x, t]) => h('option', { value: x }, t))); e.value = v; }
       else { e = h('input', { type: ty === 'interv' ? 'text' : ty, maxlength: mx, list: ty === 'interv' ? 'l-interv' : null, min: ty === 'number' ? '0' : null, max: ty === 'number' ? '999' : null }); e.value = v; }
       I[k] = e; e.dataset.champ = k; return h('label', { class: ['titre', 'lieu', 'obs', 'parcours'].includes(k) ? 'large' : null }, l, e); };
     const msg = h('p', { class: 'msg' }), recap = h('div', {}), b = h('button', { class: 'btn btn-plein' }, 'Vérifier les modifications');
     const lire = () => Object.fromEntries(CHAMPS_MOD.map(([k]) => [k, I[k].value.trim()]));
-    const diff = f => CHAMPS_MOD.map(x => x[0]).filter(k => f[k] !== avant(k));
+    const diff = f => CHAMPS_MOD.map(x => x[0]).filter(k => f[k] !== avant(k) || (neuve && k === 'client' && f[k]));
     const raz = () => { delete b.dataset.ok; b.textContent = 'Vérifier les modifications'; vider(recap); msg.textContent = ''; };
     b.addEventListener('click', async () => {
       const f = lire(), K = diff(f), er = (!f.client ? 'Choisissez le client.' : '') || controleFiche(f) || (neuve && E.sessions.some(x => x.data.client === f.client && nrm(x.data.titre) === nrm(f.titre) && x.debut === f.debut && nrm(x.data.parcours || '') === nrm(f.parcours)) ? 'Cette session existe déjà.' : ''); vider(recap); msg.textContent = '';
@@ -2182,7 +2222,7 @@ function bilanCalc(ev, rets, a, b, jourDe){
         /^[^\s@<>"]+@[^\s@<>"]+$/.test(ml) ? h('a', { href: 'mailto:' + ml, title: 'Écrire à ' + (d.nom || '') }, ic('mail'), 'E-mail') : null].filter(Boolean);
       return [h('div', { class: 'rpx-c' }, d.tel ? h('span', {}, d.tel) : null, ml ? h('span', {}, ml) : null, d.tel || ml ? null : h('span', { class: 'v' }, 'Aucune coordonnée'), d.ville ? h('span', { class: 'v' }, d.ville) : null), B.length ? h('div', { class: 'rpx-b' }, B) : null]; };
     const mod = r => E.direct ? h('button', { type: 'button', class: 'rpx-m', title: 'Corriger les coordonnées de ' + (r.data.nom || ''), 'aria-label': 'Corriger les coordonnées de ' + (r.data.nom || ''), onclick: () => corrigerFiche(r) }, ic('edit')) : null;
-    const plus = E.total ? h('button', { type: 'button', class: 'rpx-add', onclick: () => nouvelIntervenant('') }, '+ Ajouter un intervenant') : null;
+    const plus = E.total ? h('button', { type: 'button', class: 'rpx-add', onclick: () => E.repCat === 'intervenant' ? nouvelIntervenant('') : nouveauContact(E.repCat, '') }, '+ Ajouter un intervenant') : null;
     const tri = (a, b) => nrm(a || '').localeCompare(nrm(b || ''), 'fr'), ent = r => r.data.entreprise || r.data.nom || '';
     const cartes = (L, cat) => {
       if (cat === 'intervenant') return L.slice().sort((a, b) => tri(a.data.nom, b.data.nom)).map(r => h('article', { class: 'rpx-k' }, h('div', { class: 'rpx-r' }, h('div', { class: 'rpx-n' }, h('span', { class: 'rpx-i', 'aria-hidden': 'true' }, initiales(r.data.nom)), h('div', {}, h('b', {}, r.data.nom || ''), r.data.spec ? h('small', {}, r.data.spec) : null), mod(r)), r.data.domaine ? h('span', { class: 'rpx-d' }, r.data.domaine) : null, fiche(r))));
@@ -2194,7 +2234,7 @@ function bilanCalc(ev, rets, a, b, jourDe){
     const choisir = k => { E.repCat = k; maj(); };
     const maj = () => {
       E.repQ = q.value; const t = nrm(q.value), T = Object.fromEntries(ORD.map(k => [k, cherche(k, t)])), cat = E.repCat, L = T[cat], autres = t ? ORD.filter(k => k !== cat && T[k].length) : [];
-      rac.className = 'rpx rx-' + R[cat][0]; if (plus) plus.hidden = cat !== 'intervenant';
+      rac.className = 'rpx rx-' + R[cat][0]; if (plus) plus.textContent = { intervenant: '+ Ajouter un intervenant', contact: '+ Ajouter un contact', prestataire: '+ Ajouter un prestataire' }[cat];
       vider(tu).append(...ORD.map(k => h('button', { type: 'button', class: 'rx-' + R[k][0], 'data-rt': R[k][0], 'aria-pressed': String(k === cat), onclick: () => choisir(k) }, h('i', { 'aria-hidden': 'true' }, ic(k, 28)), h('span', {}, h('b', {}, R[k][1]), h('small', {}, R[k][2])), h('em', { title: t || E.repVille ? 'fiches trouvées' : 'fiches' }, String(T[k].length)))));
       vider(fi).append(...[['', 'Toutes les villes'], ['alger', 'Alger'], ['oran', 'Oran'], ['autre', 'Autres villes']].map(([v, l]) => bouton(l, v === E.repVille, () => { E.repVille = v; maj(); }, 'v-' + v)), h('span', { class: 'rpx-vu' }, [['cartes', '▦ Cartes'], ['liste', '☰ Liste']].map(([v, l]) => bouton(l, v === vue, () => { vue = v; localStorage.setItem('ev-rep-vue', v); maj(); }, v))));
       au.hidden = !autres.length; vider(au).append('Aussi trouvé :', ...autres.map(k => h('button', { type: 'button', class: 'rx-' + R[k][0], onclick: () => choisir(k) }, T[k].length + ' dans ' + R[k][1])));
@@ -3387,7 +3427,7 @@ function bindRi2(m){
   })();
 
   // ---------- v57 : Sessions, Planning, Suivi des documents, Dossiers et Envois, repris tels quels de l'application (ecrans.js) ----------
-  let EC0 = null; const EC = () => EC0 = EC0 || window.EVIDENCIA_ECRANS({ version: VERSION_PORTAIL, libre, E, h, ajout, vider, api, toast, aller, empiler, boutonRetour, fermerPanneau, ouvrirPanneau, ficheSession, nouvelleSession, creationsEnAttente, valEtape, envoyerRetour, sessionDe, deux, SC, lateral, JM, renvoyer, peutRenvoyer, boutonMarquer, fichePresence, pdfPresence, pdfEval, LOGO_EXT, logoCle, exclue, valMarq, complements, ficheAttest, envoyerAttest, attEnAttente, attModifiable, rangAttest, cibleAt, attRaison, telecharger, imprimer, chargerLogi, ficheLogi, nouvelleLogi, peutLogi, alea, carteTache, formTache, photoDe, INITIALES, initiales, nomComplet, marquerLu, ouvrirNotifications, cloche, dansPerim });
+  let EC0 = null; const EC = () => EC0 = EC0 || window.EVIDENCIA_ECRANS({ fichePartenaire, version: VERSION_PORTAIL, libre, E, h, ajout, vider, api, toast, aller, empiler, boutonRetour, fermerPanneau, ouvrirPanneau, ficheSession, nouvelleSession, creationsEnAttente, valEtape, envoyerRetour, sessionDe, deux, SC, lateral, JM, renvoyer, peutRenvoyer, boutonMarquer, fichePresence, pdfPresence, pdfEval, LOGO_EXT, logoCle, exclue, valMarq, complements, ficheAttest, envoyerAttest, attEnAttente, attModifiable, rangAttest, cibleAt, attRaison, telecharger, imprimer, chargerLogi, ficheLogi, nouvelleLogi, peutLogi, alea, carteTache, formTache, photoDe, INITIALES, initiales, nomComplet, marquerLu, ouvrirNotifications, cloche, dansPerim });
 
   // ---------- Événements ----------
   // v55 : dans la fenêtre aussi, chaque fiche ouverte depuis une autre garde la précédente ; « ← Retour » la rouvre (à jour, sauf si un texte y était en cours).
@@ -3537,7 +3577,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 70;
+  const VERSION_PORTAIL = 71;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé

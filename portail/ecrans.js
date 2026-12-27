@@ -18,7 +18,7 @@ window.EVIDENCIA_ECRANS = P0 => {
   function ficheHisto(x) {
     const c = vider(document.getElementById('p-corps')), jour = v => /^\d{4}-\d\d-\d\d$/.test(v || '') ? v.split('-').reverse().join('/') : v || '', L = [['Partenaire', x.client], ['Dates', x.fin && x.fin !== x.debut ? 'du ' + jour(x.debut) + ' au ' + jour(x.fin) : jour(x.debut)], ['Intervenant', x.formateur], ['Lieu', x.lieu], ['Parcours', x.parcours], ['Apprenants', x.nbapp], ['Portefeuille', x.pf], ['Statut', x.statut],
       ['Documents de formation', x.docs], ['Rapport transmis au client', x.rapport], ['Attestations envoyées', x.attest], ['Numéros d\'attestation', x.attdeb ? x.attdeb + (x.attfin && x.attfin !== x.attdeb ? ' à ' + x.attfin : '') : '']];
-    ajout(c, h('h2', {}, x.titre || x.id), h('div', { class: 'alerte bleu' }, h('span', { class: 'pic' }, '👁'), h('div', { class: 'txt' }, h('b', {}, 'Session d\'avant le 1er novembre 2026'), h('small', {}, 'Elle est clôturée et consultable par toute l\'équipe. Pour la corriger, adressez-vous à la direction.'))),
+    ajout(c, h('h2', {}, x.titre || x.id), h('div', { class: 'alerte bleu' }, h('span', { class: 'pic' }, '👁'), h('div', { class: 'txt' }, h('b', {}, 'Session d\'avant le 1er novembre 2026'), h('small', {}, 'Elle est clôturée. Rechargez la page pour ouvrir sa fiche et la modifier.'))),
       h('dl', { class: 'champs' }, L.filter(y => y[1]).map(([k, v]) => [h('dt', {}, k), h('dd', {}, String(v))])), h('div', { class: 'puces' }, h('button', { class: 'btn', onclick: fermerPanneau }, 'Fermer')));
     ouvrirPanneau();
   }
@@ -2038,7 +2038,7 @@ const pastilles = (() => {
     const m = zoneMain, ae = racine.activeElement, id = ae && ae.id, sel = ae && /^(INPUT|TEXTAREA)$/.test(ae.tagName) && typeof ae.selectionStart === 'number' ? [ae.selectionStart, ae.selectionEnd] : null;
     try {
       m.innerHTML = ({ sessions: vSessionsP, plan: vPlan, docs: vDocs, dossiers: vDossiers, envois: vEnvois, attn: vAttn, logist: vLog, taches: vTaches })[view]().replace(/ style="/g, ' data-st="'); poser(m);
-      m.querySelectorAll('.ps-sel [data-client]').forEach(b => b.remove()); // fiche du partenaire : montants, réservée à la direction
+      m.querySelectorAll('.ps-sel [data-client]').forEach(b => { const n = b.dataset.client; b.removeAttribute('data-client'); b.onclick = () => P0.fichePartenaire(n); }); // v71 : fiche du partenaire de l'équipe, sans montant
       bindPs(m); bindDocs(m); bindDp(m); if (view === 'attn') droitsAttn(m); bindAttn(m); if (view === 'logist') { droitsLog(m); bindL(m); } if (view === 'taches') { droitsTk(m); bindTn(m); bindTk2(m); bindTk3(m); } lierEcran(m); applySort(); ubPost(m); if (view === 'plan') plrMark(); premium(); pastilles(m);
       if (id) refocus(id, sel);
     } catch (e) { console.error(e); m.textContent = ''; m.append(h('h1', {}, 'Affichage impossible'), h('p', { class: 'sub' }, 'Vos données n\'ont pas été modifiées. Essayez une autre rubrique, ou rechargez la page.')); }
