@@ -4,7 +4,7 @@ window.CRM = (() => {
 
 let O = null; // outils prêtés par portail.js : {api, toast, nomDe, couleur, photoDe, cle, equipe, courriel, montrer}
 const hote = window.document.createElement('div'), rac = hote.attachShadow({mode: 'open'});
-hote.id = 'crm-hote'; rac.innerHTML = '<link rel="stylesheet" href="crm.css?v=60"><div id="main"></div><div id="drawer" class="drawer"><div id="panel" class="panel" role="dialog" aria-modal="true"></div></div>';
+hote.id = 'crm-hote'; rac.innerHTML = '<link rel="stylesheet" href="crm.css?v=72"><div id="main"></div><div id="drawer" class="drawer"><div id="panel" class="panel" role="dialog" aria-modal="true"></div></div>';
 // Le CRM croit parler à une page entière : on lui donne la sienne, isolée du reste de l'application.
 const document = {getElementById: id => rac.getElementById(id), querySelector: s => rac.querySelector(s), querySelectorAll: s => rac.querySelectorAll(s), createElement: t => window.document.createElement(t), addEventListener: (t, f, o) => rac.addEventListener(t, f, o), get activeElement(){ return rac.activeElement; }, body: rac};
 // La sécurité du site refuse les styles écrits dans le HTML : ils sont posés un par un, avant l'affichage.
@@ -49,6 +49,12 @@ const CRM_DS = {brouillon: ['Brouillon', 'x'], envoye: ['Envoyé', 's'], accepte
 const CRM_PREUVE = {preconverti: ['Assessment réalisé', 'Session d\'information en présentiel', 'Session d\'information en ligne'], client: ['Contrat signé (particulier)', 'Bon de commande reçu (entreprise)']};
 let CRM_X = {};
 const crmX = p => CRM_X[p.id] || {};
+// Référence du prospect : le même numéro que dans Fenekio, écrit pareil, « #5245 - Nom » (27/12/2026). p.ref : fiche venue d'un autre fichier, numéro Fenekio connu.
+const crmRef = p => String(crmX(p).n || (/^FK-(\d+)$/.exec(p.id || '') || [])[1] || p.ref || '');
+const crmRefH = p => crmRef(p) ? `<span class="crm-rf">#${esc(crmRef(p))}</span> ` : '';
+const crmRefQ = q => (/^(?:n\s*[°o]?\s*|#\s*|fk-?\s*)?(\d{1,7})$/.exec(String(q || '').trim()) || [])[1] || '';
+const crmRefOk = (p, q) => { const n = crmRefQ(q).replace(/^0+(?=\d)/, ''); return !!n && crmRef(p) === n; };
+const crmTriQ = (L, q) => { if (!crmRefQ(q)) return L; const X = CRMP.filter(p => crmRefOk(p, q)); return [...X, ...L.filter(p => !X.includes(p))]; }; // le numéro exact en premier, même hors des filtres (ancienne promotion, autre offre)
 const crmMs = x => { const t = new Date(String(x || '').replace(' ', 'T')).getTime(); return isNaN(t) ? 0 : t; };
 const crmIlya = t => { const m = Math.max(0, (Date.now() - t) / 6e4), h = m / 60, j = h / 24; return m < 2 ? 'à l\'instant' : m < 60 ? `il y a ${Math.round(m)} min` : h < 48 ? `il y a ${Math.round(h)} h` : j < 60 ? `il y a ${Math.round(j)} jours` : j < 730 ? `il y a ${Math.round(j / 30.44)} mois` : `il y a ${Math.floor(j / 365.25)} ans`; };
 const crmJH = t => new Date(t).toLocaleString('fr-FR', {day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit'});
@@ -97,17 +103,18 @@ function crmListe(b, sansSt){
     && (sansSt || !CRMF.st || crmSt(p) === CRMF.st) && (!q || crmTrouve(p, q)));
 }
 function crmTrouve(p, q){
+  if (crmRefQ(q)){ if (crmRefOk(p, q)) return true; if (crmRefQ(q) !== q.trim()) return false; } // « n° 5245 » : cette fiche seulement
   const t = nrm([p.nom, p.entreprise, p.fonction, p.ville, p.email, ...crmTags(p)].join(' ')); if (q.split(/\s+/).every(m => t.includes(m))) return true;
   const n = /^[\d\s+().-]+$/.test(q) ? q.replace(/\D/g, '').replace(/^(00213|213|0)/, '') : ''; return n.length > 2 && String(p.tel || '').replace(/\D/g, '').includes(n);
 }
 function crmAilleurs(L, b){
-  const q = nrm(CRMF.q); if (q.length < 3) return ''; const S = new Set(L.map(p => p.id)), A = crmTri(CRMP.filter(p => !S.has(p.id) && crmTrouve(p, q))); if (!A.length) return '';
+  const q = nrm(CRMF.q); if (q.length < 3 && !crmRefQ(q)) return ''; const S = new Set(L.map(p => p.id)), A = crmTri(CRMP.filter(p => !S.has(p.id) && crmTrouve(p, q))); if (!A.length) return '';
   return `<h2 class="vh2">Trouvé ailleurs dans le CRM (${A.length})</h2><p class="note">Ces fiches existent, mais elles ne sont pas dans la liste affichée : sans étiquette, autre offre, ancienne promotion ou autre filtre.</p><div class="crls">${A.slice(0, 30).map(p => crmLigne(p, b)).join('')}</div>${A.length > 30 ? '<p class="note">Précisez la recherche pour voir les autres.</p>' : ''}`;
 }
 const crmTri = L => L.sort((a, b) => { const x = crmRap(a), y = crmRap(b), t = Date.now(), xa = x && x.t <= t ? 0 : 1, ya = y && y.t <= t ? 0 : 1; return xa - ya || String(b.maj || b.cree || '').localeCompare(String(a.maj || a.cree || '')); });
 function crmLigne(p, b){
   const r = crmRap(p), T = ymd(today()), l = crmLast(p), n = crmLastN(p), i = crmInsc(p);
-  return `<button type="button" class="crl st-${crmSt(p)}" data-crm="open" data-id="${esc(p.id)}"><span class="crl-n"><b>${esc(p.nom || 'Sans nom')}${crmVip(p) ? ' <i class="crm-vip">★ VIP à appeler</i>' : ''}</b><small>${esc([p.fonction, p.entreprise, p.ville].filter(Boolean).join(' · ') || p.email || p.tel || '—')}</small></span>
+  return `<button type="button" class="crl st-${crmSt(p)}" data-crm="open" data-id="${esc(p.id)}"><span class="crl-n"><b>${crmRefH(p)}${esc(p.nom || 'Sans nom')}${crmVip(p) ? ' <i class="crm-vip">★ VIP à appeler</i>' : ''}</b><small>${esc([p.fonction, p.entreprise, p.ville].filter(Boolean).join(' · ') || p.email || p.tel || '—')}</small></span>
   <span>${crmPill(crmSt(p))}</span><span class="crl-b">${crmTags(p).map(crmPuce).join('') || '<em>À taguer</em>'}</span>
   <span class="crl-c"${l ? ` title="${esc(crmJH(l))}"` : ''}><i class="crl-m2">Contact </i>${l ? esc(crmIlya(l)) : '<em>Jamais contacté</em>'}${n > l + 6e4 ? `<small title="${esc(crmJH(n))}">Note ${esc(crmIlya(n))}</small>` : ''}${r ? `<small class="${r.date < T ? 'r' : ''}">⏰ ${esc(fd(r.date))}${r.h ? ' ' + esc(r.h) : ''}</small>` : ''}</span>
   <span class="crl-i"${i ? ` title="${esc(crmJH(i))}"` : ''}><i class="crl-m2">Inscrit </i>${i ? esc(crmIlya(i)) : '—'}</span>
@@ -115,11 +122,11 @@ function crmLigne(p, b){
 }
 function vCrm(b){
   UB_ALL[view] = true;
-  const B = crmListe(b, true), L = crmTri(crmListe(b)), nb = {}; for (const p of B){ const s = crmSt(p); nb[s] = (nb[s] || 0) + 1; }
+  const B = crmListe(b, true), L = crmTriQ(crmTri(crmListe(b)), nrm(CRMF.q)), nb = {}; for (const p of B){ const s = crmSt(p); nb[s] = (nb[s] || 0) + 1; }
   const cache = CRMP.filter(p => (!b || crmBl(p).includes(b)) && crmMba(p) && !prPromoOk(p)).length, srcs = [...new Set([...CRM_SRC, ...CRMP.map(crmSrc).filter(Boolean)])];
   const et = [...CRM_ST.map(x => x[0]), 'perdu', ...(nb.reporte || CRMF.st === 'reporte' ? ['reporte'] : [])], old = cache && !CRMF.tag && !CRMF.vip && ['', 'mba'].includes(b || CRMF.bloc);
   return `<div class="crm-top"><div><h1>${b ? 'Prospects ' + esc(CRM_BL[b]) : 'Prospects'}</h1><p class="sub">Suivez chaque personne, du premier contact à l'inscription.</p></div><button type="button" class="btn" data-crm="new" data-b="${b || ''}">+ Nouveau prospect</button></div>
-  <div class="crm-ets crm-mini">${CRM_ST.map(([k, l]) => `<button type="button" class="crm-et ${k}${CRMF.st && CRMF.st !== k ? ' off' : ''}" data-crm="st" data-k="${k}" aria-pressed="${CRMF.st === k}"><b>${nb[k] || 0}</b><span>${esc(l)}</span></button>`).join('')}</div>${crmTagBar(b)}<div class="bar"><input id="crm-q" type="search" placeholder="Rechercher : nom, société, téléphone…" value="${esc(CRMF.q)}" aria-label="Rechercher un prospect">
+  <div class="crm-ets crm-mini">${CRM_ST.map(([k, l]) => `<button type="button" class="crm-et ${k}${CRMF.st && CRMF.st !== k ? ' off' : ''}" data-crm="st" data-k="${k}" aria-pressed="${CRMF.st === k}"><b>${nb[k] || 0}</b><span>${esc(l)}</span></button>`).join('')}</div>${crmTagBar(b)}<div class="bar"><input id="crm-q" type="search" placeholder="Rechercher : nom, numéro, société, téléphone…" value="${esc(CRMF.q)}" aria-label="Rechercher un prospect">
   <select id="crm-fst" class="${CRMF.st ? 'crm-s ' + CRMF.st : ''}" aria-label="Statut"><option value="">Tous les statuts</option>${et.map(k => `<option value="${k}" ${CRMF.st === k ? 'selected' : ''}>${esc(CRM_STL[k])} (${nb[k] || 0})</option>`).join('')}</select>
   
   <details class="crm-plus" ${CRMF.plus || CRMF.src ? 'open' : ''}><summary>Plus</summary><div><select id="crm-src" aria-label="Source"><option value="">Toutes les sources</option>${srcs.map(s => `<option ${CRMF.src === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
@@ -127,12 +134,12 @@ function vCrm(b){
   <p class="crm-nb"><b>${L.length.toLocaleString('fr-FR')}</b> prospect${L.length > 1 ? 's' : ''}${old ? ` · <button type="button" class="crm-lien" data-crm="old">${CRMF.old ? 'Masquer les anciennes promotions' : `Afficher les anciennes promotions (${cache})`}</button>` : ''}</p>
   ${!L.length ? `<div class="empty">${CRMP.some(p => !b || crmBl(p).includes(b)) ? 'Aucun prospect ne correspond à ces filtres.' : 'Aucun prospect pour l\'instant. La direction vous attribue les prospects ; vous pouvez aussi en ajouter un.'}</div>`
     : CRMF.mode === 'liste' ? `<div class="crls"><div class="crl-h" aria-hidden="true"><span>Prospect</span><span>Statut</span><span>Tags</span><span>Dernier contact</span><span>Inscrit</span><span>Suivi par</span></div>${L.slice(0, CRMF.n).map(p => crmLigne(p, b)).join('')}</div>${L.length > CRMF.n ? `<p><button type="button" class="btn alt" data-crm="plus">Afficher 50 prospects de plus (${L.length - CRMF.n} restants)</button></p>` : ''}`
-    : `<div class="crm-kan">${CRM_ST.filter(([k]) => !CRMF.st || CRMF.st === k).map(([k, l]) => { const C = L.filter(p => crmSt(p) === k); return `<section><h3>${crmPill(k)} <span class="crm-s ${k}">${C.length}</span></h3>${C.slice(0, 25).map(p => { const r = crmRap(p); return `<button type="button" class="crm-c ${k}" data-crm="open" data-id="${esc(p.id)}"><b>${esc(p.nom)}</b><small>${esc([p.entreprise, p.ville].filter(Boolean).join(' · '))}</small><span>${crmTags(p).map(crmPuce).join(' ')}</span><span class="crm-cb">${p.cons ? tav(p.cons, 22) + esc(crmQui(p.cons)) : 'À attribuer'}<i>${r ? `⏰ ${esc(fd(r.date))}` : crmLast(p) ? esc(crmIlya(crmLast(p))) : 'Jamais contacté'}</i></span></button>`; }).join('') || '<p class="note">Aucun</p>'}${C.length > 25 ? `<p class="note">${C.length - 25} autres : passez en liste.</p>` : ''}</section>`; }).join('')}</div>`}${crmAilleurs(L, b)}`;
+    : `<div class="crm-kan">${CRM_ST.filter(([k]) => !CRMF.st || CRMF.st === k).map(([k, l]) => { const C = L.filter(p => crmSt(p) === k); return `<section><h3>${crmPill(k)} <span class="crm-s ${k}">${C.length}</span></h3>${C.slice(0, 25).map(p => { const r = crmRap(p); return `<button type="button" class="crm-c ${k}" data-crm="open" data-id="${esc(p.id)}"><b>${crmRefH(p)}${esc(p.nom)}</b><small>${esc([p.entreprise, p.ville].filter(Boolean).join(' · '))}</small><span>${crmTags(p).map(crmPuce).join(' ')}</span><span class="crm-cb">${p.cons ? tav(p.cons, 22) + esc(crmQui(p.cons)) : 'À attribuer'}<i>${r ? `⏰ ${esc(fd(r.date))}` : crmLast(p) ? esc(crmIlya(crmLast(p))) : 'Jamais contacté'}</i></span></button>`; }).join('') || '<p class="note">Aucun</p>'}${C.length > 25 ? `<p class="note">${C.length - 25} autres : passez en liste.</p>` : ''}</section>`; }).join('')}</div>`}${crmAilleurs(L, b)}`;
 }
 let CRM_QA = '';
 function crmCherche(){
-  const q = nrm(CRM_QA), A = q.length < 3 ? [] : crmTri(CRMP.filter(p => crmTrouve(p, q)));
-  return `<form id="crm-qf" class="bar" role="search"><input id="crm-qa" type="search" placeholder="Rechercher un prospect : nom, société, téléphone…" value="${esc(CRM_QA)}" aria-label="Rechercher un prospect dans tout le CRM" autocomplete="off"><button class="btn" type="submit">Rechercher</button></form>${q.length < 3 ? '' : A.length ? `<p class="crm-nb"><b>${A.length.toLocaleString('fr-FR')}</b> prospect${A.length > 1 ? 's' : ''} trouvé${A.length > 1 ? 's' : ''}</p><div class="crls">${A.slice(0, 10).map(p => crmLigne(p, '')).join('')}</div>${A.length > 10 ? '<p class="note">Cliquez sur « Rechercher » pour voir toute la liste.</p>' : ''}` : '<div class="empty">Aucun prospect trouvé dans le CRM. Essayez une partie du nom ou le numéro de téléphone.</div>'}`;
+  const q = nrm(CRM_QA), A = q.length < 3 && !crmRefQ(q) ? [] : crmTriQ(crmTri(CRMP.filter(p => crmTrouve(p, q))), q);
+  return `<form id="crm-qf" class="bar" role="search"><input id="crm-qa" type="search" placeholder="Rechercher un prospect : nom, numéro, société, téléphone…" value="${esc(CRM_QA)}" aria-label="Rechercher un prospect dans tout le CRM" autocomplete="off"><button class="btn" type="submit">Rechercher</button></form>${q.length < 3 && !crmRefQ(q) ? '' : A.length ? `<p class="crm-nb"><b>${A.length.toLocaleString('fr-FR')}</b> prospect${A.length > 1 ? 's' : ''} trouvé${A.length > 1 ? 's' : ''}</p><div class="crls">${A.slice(0, 10).map(p => crmLigne(p, '')).join('')}</div>${A.length > 10 ? '<p class="note">Cliquez sur « Rechercher » pour voir toute la liste.</p>' : ''}` : '<div class="empty">Aucun prospect trouvé dans le CRM. Essayez une partie du nom ou le numéro de téléphone.</div>'}`;
 }
 document.addEventListener('input', e => { if (e.target && e.target.id === 'crm-qa'){ CRM_QA = e.target.value; render(); } });
 document.addEventListener('submit', e => { if (e.target && e.target.id === 'crm-qf'){ e.preventDefault(); const q = CRM_QA.trim(); if (!q){ document.getElementById('crm-qa')?.focus(); return; } CRM_QA = ''; volGo('crm', 'crm'); Object.assign(CRMF, {q, st: '', cons: '', src: '', bloc: '', tag: '', vip: false, old: true, mode: 'liste', n: 50}); render(); } });
@@ -196,7 +203,7 @@ function crmOpen(id, tab, b){
   FICHE = id || ''; FICHE_T = tab || ''; const P2 = document.getElementById('panel'), neuf = !id, p = neuf ? {id: '', etape: 'nouveau', offres: [b || (CRM_BL[ESP] ? ESP : 'mba')], cons: ME_M ? ME_M.id : ''} : CRMP.find(x => x.id === id);
   if (!p){ toast('Fiche introuvable'); return; } tab = neuf ? 'fic' : tab || 'act';
   const st = crmSt(p), n = crmTels(p)[0] || '', r = crmRap(p), ds = CRM_D.filter(d => d.pid === p.id);
-  let h = `<div class="crmf"><h2>${neuf ? 'Nouveau prospect' : esc(p.nom)}</h2>`;
+  let h = `<div class="crmf"><h2>${neuf ? 'Nouveau prospect' : (crmRef(p) ? `#${esc(crmRef(p))} - ` : '') + esc(p.nom)}</h2>`;
   if (!neuf) h += `<p class="note crm-sous">${esc([p.fonction, p.entreprise, p.ville].filter(Boolean).join(' · ') || 'Fiche à compléter')}</p>
   ${crmTelH(crmTels(p))}<div class="crm-lk">${n ? `<a class="btn sm alt" href="https://wa.me/${esc(n)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}<button type="button" class="btn sm alt" data-crm="mail">E-mail</button><span class="crm-att">Suivi par <b>${esc(mName(p.cons))}</b></span></div>
   <div class="crm-rep"><div><small>Dernier contact</small><b>${crmLast(p) ? esc(crmIlya(crmLast(p))) : 'Jamais contacté'}</b>${crmLast(p) ? `<span>${esc(crmJH(crmLast(p)))}</span>` : ''}</div><div><small>Inscrit</small><b>${crmInsc(p) ? esc(crmIlya(crmInsc(p))) : '—'}</b>${crmInsc(p) ? `<span>${esc(crmJH(crmInsc(p)))}</span>` : ''}${crmX(p).insc && Math.abs(crmMs(crmX(p).cre) - crmInsc(p)) > 1728e5 ? `<span>Fiche Fenekio créée le ${esc(fd(crmX(p).cre.slice(0, 10)))}</span>` : ''}</div></div>

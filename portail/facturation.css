@@ -39,3 +39,5 @@
 .fq-ke select{width:auto}.fq-s svg{top:50%;transform:translateY(-50%)}
 .voile:has(.fq-p) .fil{background:var(--fb)}
 .voile:has(.fq-p) .p-nav{background:var(--fb)}
+/* v72 : le bouton rond « + » reste au-dessus du bandeau des messages non lus */
+body.a-rates .fq-plus{bottom:calc(var(--h-rates,66px) + 14px)}

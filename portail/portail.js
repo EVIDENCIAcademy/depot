@@ -480,7 +480,8 @@
   }
   // ---------- v35 : ce que vous avez raté, toujours visible en bas de l'écran ----------
   function placerWa() { // la messagerie s'arrête juste au-dessus du bandeau : la zone d'écriture n'est jamais couverte
-    const w = document.querySelector('.wa'); if (!w) return; const r = $('rates'); if (innerWidth <= 900) { w.style.height = w.style.minHeight = ''; return; }
+    const r = $('rates'); document.documentElement.style.setProperty('--h-rates', r ? Math.max(0, Math.round(innerHeight - r.getBoundingClientRect().top)) + 'px' : '0px'); // v72 : hauteur du bandeau, pour les boutons ronds du bas
+    const w = document.querySelector('.wa'); if (!w) return; if (innerWidth <= 900) { w.style.height = w.style.minHeight = ''; return; }
     const cp = w.querySelector('.wa-comp'), tt = w.querySelector('.wa-tete'), mn = Math.max(400, cp ? cp.offsetHeight + (tt ? tt.offsetHeight : 0) + 170 : 0); // v62 : le bouton d'envoi reste entier, même dans une petite fenêtre
     w.style.minHeight = mn + 'px'; if (!r) { w.style.height = ''; return; } w.style.height = Math.max(mn, innerHeight - (w.getBoundingClientRect().top + scrollY) - r.offsetHeight - 24) + 'px';
   }
@@ -3577,7 +3578,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 71;
+  const VERSION_PORTAIL = 72;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé
