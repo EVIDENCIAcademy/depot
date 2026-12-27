@@ -50,5 +50,6 @@
 /* v75 */
 .fq-rt{display:block;margin-top:3px;font-size:.8rem;font-weight:700;opacity:.8;white-space:nowrap}
 .fq-pd .fq-nd{background:#FBF0DA;color:#5b3d00;border-radius:6px;padding:10px 12px;margin:0 0 12px}
+.fq-cd .fq-t span{flex:none;overflow-wrap:normal}
 /* v72 : le bouton rond « + » reste au-dessus du bandeau des messages non lus */
 body.a-rates .fq-plus{bottom:calc(var(--h-rates,66px) + 14px)}
