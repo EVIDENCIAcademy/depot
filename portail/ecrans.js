@@ -205,7 +205,7 @@ function filtered(){
 }
 const ALIAS=[['djezzy','djezzy'],['hamoud','hamoud'],['mosta','mosta'],['oravio','mosta'],['az grand','az'],['az hotel','az'],['amidor','amidor'],['baraka','baraka'],['rail log','rail'],['stellantis','stellantis'],['profert','profert'],['holiday','holiday'],['biolux','biolux'],['ccbo','ccbo'],['agb','agb'],['ovitale','ovitale'],['housing','housing'],['ayrade','ayrade'],['cosider','cosider'],['afia','afia'],['setram','setram'],['jvgas','jvgas'],['seor','seor'],['top glove','topgloves'],['sheraton','sheraton'],['renaissance','renaissance'],['dekinsan','dekinsan'],['amir 2000','amir'],['amir2000','amir'],['mht','mht'],['handassa','mht'],['evidencia','evidencia']];
 function logo(c, sz=''){ const k=logoKey(c); if (k) return `<span class="lg ${sz}"><img src="${REF.logos[k]}" alt="Logo ${esc(c)}"></span>`;
-  const ini=String(c||'?').replace(/\(.*\)/,'').split(/[\s–-]+/).filter(w=>w&&!/^(de|du|des|la|le|el|club|hôtel|hotel)$/i.test(w)).map(w=>w[0]).join('').slice(0,3).toUpperCase();
+  const ini=String(c||'?').replace(/\(.*\)/,'').replace(/[^\p{L}\p{N}\s–-]+/gu,' ').split(/[\s–-]+/).filter(w=>w&&!/^(de|du|des|la|le|el|club|hôtel|hotel)$/i.test(w)).map(w=>w[0]).join('').slice(0,3).toUpperCase();
   return `<span class="lg mono ${sz}" aria-hidden="true">${esc(ini||'?')}</span>`; }
 const clients = () => [...new Set([...REF.clients.map(c => c[0]), ...SX().map(s => s.client)])];
 function vSessions(){
@@ -1512,7 +1512,7 @@ function spBlock(){
   const row = s => { const miss = SP_ITEMS.filter(([k]) => !spDone(s, k)), d = days(s.debut), pct = Math.round(100 * (SP_ITEMS.length - miss.length) / SP_ITEMS.length);
     const niv = !miss.length ? 'v' : d < 2 ? 'r' : d === 2 ? 'o' : 'i', lib = !miss.length ? 'Prête' : d <= 0 ? 'En cours' : d === 1 ? 'Demain' : 'Dans ' + d + ' j';
     return `<tr class="spr ${niv}" data-open="${esc(s.id)}"><td class="d"><b>${esc(spJour(s.debut))}</b><div class="note">${esc(lib)}</div></td><td><span class="who">${logo(s.client, 's')}<b>${esc(s.client)}</b></span> ${esc(s.titre)}<div class="note">${esc(s.formateur || 'Intervenant à préciser')}${s.lieu ? ' · ' + esc(s.lieu) : ''}</div></td>
-      <td class="hide-s">${spPills(miss, niv)}</td><td class="sppct"><span class="evbar"><i style="width:${pct}%;background:${niv === 'v' ? 'var(--grn)' : niv === 'r' ? 'var(--red)' : niv === 'o' ? 'var(--ora)' : 'var(--sky)'}"></i></span><small>${pct} %</small></td></tr>`; };
+      <td class="hide-s">${spPills(miss, niv)}</td><td class="sppct"><span class="evbar"><i style="width:${pct}%;background:${niv === 'v' ? 'var(--grn)' : niv === 'r' ? 'var(--red)' : niv === 'o' ? 'var(--ora)' : 'var(--sky)'}"></i></span><small>${pct} %</small><div class="sp-tel">${spPills(miss, niv)}</div></td></tr>`; };
   const part = (lib, x0, x1) => { const xs = L.filter(s => s.debut >= x0 && s.debut <= x1 || (s.debut < x0 && (s.fin || s.debut) >= x0 && x0 === a0)).sort((p, q) => p.debut.localeCompare(q.debut));
     const r = xs.filter(s => SP_ITEMS.some(([k]) => !spDone(s, k)) && days(s.debut) < 2).length;
     return `<div class="sppart"><h2 class="tnh">${lib} <span class="note">du ${esc(tnD(x0))} au ${esc(tnD(x1))} · ${xs.length} session(s)${r ? ` · <em class="spred">${r} en retard</em>` : ''}</span></h2>${xs.length ? `<table class="sptab"><tbody>${xs.map(row).join('')}</tbody></table>` : '<p class="note">Aucune session.</p>'}</div>`; };
@@ -1534,7 +1534,7 @@ function psList(){
 const psKeys = c => { const n = psNorm(c); return n + ' ' + ALIAS.filter(a => n.includes(a[0])).map(a => a[1]).join(' '); };
 function psTile(x){
   const on = filt.client === x.c, k = logoKey(x.c);
-  const lg = k ? `<span class="ps-lg"><img src="${REF.logos[k]}" alt=""></span>` : `<span class="ps-lg mono">${esc(psNom(x.c).replace(/\(.*\)/, '').split(/[\s–-]+/).filter(Boolean).map(w => w[0]).join('').slice(0, 3).toUpperCase())}</span>`;
+  const lg = k ? `<span class="ps-lg"><img src="${REF.logos[k]}" alt=""></span>` : `<span class="ps-lg mono">${esc(psNom(x.c).replace(/\(.*\)/, '').replace(/[^\p{L}\p{N}\s–-]+/gu, ' ').split(/[\s–-]+/).filter(Boolean).map(w => w[0]).join('').slice(0, 3).toUpperCase())}</span>`;
   const info = x.next ? `Prochaine le ${fd(x.next)}` : x.last ? `Dernière le ${fd(x.last)}` : 'Sans date';
   return `<button type="button" class="ps-t${on ? ' on' : ''}${x.next ? ' av' : ''}" data-psc="${esc(x.c)}" data-k="${esc(psKeys(x.c))}" aria-pressed="${on}" title="Voir toutes les sessions de ${esc(psNom(x.c))}">${lg}<b>${esc(psNom(x.c))}</b><small>${x.n} session${x.n > 1 ? 's' : ''} · ${esc(info)}</small></button>`;
 }
@@ -1544,7 +1544,7 @@ function psBlock(){
     <div class="ps-sr"><input id="ps-q" type="search" list="ps-dl" autocomplete="off" placeholder="Tapez le nom d'un partenaire (ex. Djezzy, AGB, Biolux…)" aria-label="Nom du partenaire"><datalist id="ps-dl">${L.map(x => `<option value="${esc(psNom(x.c))}">`).join('')}</datalist></div>
     <span class="ps-ctl"><button type="button" class="btn alt sm" id="ps-prev" aria-label="Défiler vers la gauche">‹</button><button type="button" class="btn alt sm" id="ps-play" aria-label="Mettre en pause le défilé">⏸</button><button type="button" class="btn alt sm" id="ps-next" aria-label="Défiler vers la droite">›</button></span></div>
     <div class="ps-trk" id="ps-trk" tabindex="0">${L.map(psTile).join('')}</div>
-    <p class="note ps-n" id="ps-n">${L.length} partenaires · ceux qui ont une session à venir passent en premier · touchez un logo pour voir toutes ses sessions, y compris les précédentes.</p></section>
+    <p class="note ps-n" id="ps-n">${L.length} partenaire${L.length > 1 ? 's' : ''} · ceux qui ont une session à venir passent en premier · touchez un logo pour voir toutes ses sessions, y compris les précédentes.</p></section>
     ${cur ? psHead(cur) : ''}`;
 }
 function psHead(c){

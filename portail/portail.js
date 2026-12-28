@@ -581,7 +581,7 @@
     const range = dirU() && menuDirection(menu, bt);
     if (!dirU()) menu.append(h('div', { class: 'vsel', role: 'group', 'aria-label': 'Volet' }, VV.map(e => h('button', { class: 'vtete', type: 'button', 'data-volet': e, 'aria-pressed': String(SC() === e), onclick: () => ouvrirVolet(e) }, h('span', { class: 'vti' }, volIco(VOLS[e].ico, 20)), h('b', {}, VOLS[e].nom)))));
     if (!range) menu.append(h('div', { class: 'vme' }, bt('accueil'), L.main.map(bt), L.plus.length ? h('button', { class: 'vplus', type: 'button', 'aria-expanded': String(ouv), onclick: () => { localStorage.setItem('ev-vol-plus', ouv ? '0' : '1'); if (ouv && L.plus.includes(E.vue)) aller('accueil'); else lateral(); } }, ouv ? '▾ Moins' : '▸ Suivi et gestion (' + L.plus.length + ')') : null, ouv ? L.plus.map(bt) : null));
-    if (!dirU() && window.CRM && a('crm')) menu.append(h('div', { class: 'vme', role: 'group', 'aria-label': 'CRM' }, h('div', { class: 'grp' }, 'CRM'), VOL_CRM.map(bt)), E.crmTout ? h('div', { class: 'vsel', role: 'group', 'aria-label': 'Produits du CRM' }, h('div', { class: 'grp' }, 'Produits'), h('div', { class: 'vprod' }, ['mg', 'cert', 'el', 'as'].map(k => tetePr(k, bt))), visible('crm_fc') && !L.main.includes('crm_fc') ? h('div', { class: 'vme' }, h('button', { 'data-v': 'crm_fc', class: E.vue === 'crm_fc' ? 'actif' : null, onclick: () => aller('crm_fc') }, h('span', { class: 'vl' }, volIco('sessions', 18), 'Prospects formation continue'))) : null) : null);
+    if (!dirU() && window.CRM && a('crm')) menu.append(h('div', { class: 'vme', role: 'group', 'aria-label': 'CRM' }, h('div', { class: 'grp' }, 'CRM'), VOL_CRM.map(bt)), ...(E.crmTout ? [h('div', { class: 'vsel', role: 'group', 'aria-label': 'Produits du CRM' }, h('div', { class: 'grp' }, 'Produits'), h('div', { class: 'vprod' }, ['mg', 'cert', 'el', 'as'].map(k => tetePr(k, bt))), visible('crm_fc') && !L.main.includes('crm_fc') ? h('div', { class: 'vme' }, h('button', { 'data-v': 'crm_fc', class: E.vue === 'crm_fc' ? 'actif' : null, onclick: () => aller('crm_fc') }, h('span', { class: 'vl' }, volIco('sessions', 18), 'Prospects formation continue'))) : null)] : []));
     if (!dirU() && E.fac) menu.append(h('div', { class: 'vme', role: 'group', 'aria-label': 'Facturation EVIDENCIA' }, h('div', { class: 'grp' }, 'Facturation EVIDENCIA'), VOL_FAC.map(bt)));
     menu.append(h('div', { class: 'vperso' }, VOL_COMMUN.filter(visible).map(v => h('button', { 'data-v': v, class: E.vue === v ? 'actif' : null, onclick: () => aller(v) }, volIco(VOL_V[v][1], 20), h('span', {}, VOL_V[v][0]), nb(v)))));
     $('ecran-portail').classList.toggle('en-choix', E.vue === 'choix');
@@ -729,7 +729,7 @@
     q.addEventListener('input', () => { remplir(); E.filtres.q = q.value; if (E.majListe) E.majListe(q.value); });
     const fl = n => h('button', { class: 'fleche', onclick: () => piste.scrollBy({ left: n * 520, behavior: 'smooth' }) }, n < 0 ? '‹' : '›');
     ajout(c, h('div', { class: 'bandeau-p' }, h('div', { class: 'bp-haut' }, h('h3', {}, '🔎 Rechercher par partenaire'), q, fl(-1), fl(1)), piste,
-      h('p', {}, liste.length + ' partenaires · ceux qui ont une session à venir passent en premier · touchez un logo pour voir toutes ses sessions, y compris les précédentes.')));
+      h('p', {}, liste.length + (liste.length > 1 ? ' partenaires' : ' partenaire') + ' · ceux qui ont une session à venir passent en premier · touchez un logo pour voir toutes ses sessions, y compris les précédentes.')));
     remplir();
   }
   function vSessions(c) {
@@ -737,7 +737,7 @@
     const f = E.filtres, base = E.sessions, aj = auj(), dl = new Date(aj + 'T12:00:00'), dim = ajoutJours(aj, -dl.getDay()), sam = ajoutJours(dim, 6);
     const L0 = filtrerPf(base, f.pf);
     entete(c, 'Sessions', 'ⓘ Toutes les sessions de l\'école, tous portefeuilles confondus : ' + L0.filter(s => s.debut >= '2026-11-01' || (s.fin || s.debut) >= aj).length + ' session(s) · depuis le 1er novembre 2026 et à venir' + '. Le point de couleur indique le portefeuille.');
-    if (E.total) ajout(c, h('div', { class: 'puces' }, h('button', { class: 'btn btn-plein', onclick: nouvelleSession }, '＋ Nouvelle session')), creationsEnAttente());
+    if (E.total) ajout(c, h('div', { class: 'puces', style: { margin: '6px 0 14px' } }, h('button', { class: 'btn btn-plein', onclick: nouvelleSession }, '＋ Nouvelle session')), creationsEnAttente());
     ajout(c, pucesPf(f.pf, base.filter(s => (s.fin || s.debut) >= aj), v => { f.pf = v; aller('sessions', !E.pile.length); }));
     bandeauPartenaires(c, L0, nom => { f.q = nom; f.per = 'toutes'; aller('sessions', !E.pile.length); });
     // Sessions prioritaires de la semaine
@@ -1387,7 +1387,7 @@
     if (!mien) ajout(c, h('div', { class: 'puces-filtre' }, h('span', { class: 'lib' }, 'Agenda'), oP.map(([v, l, col]) => h('button', { class: 'chip' + (pl === v ? ' actif' : ''), onclick: () => { E.filtres.plan = v; aller('planning', !E.pile.length); } }, col ? h('span', { class: 'pt', style: { background: col } }) : null, l, h('small', {}, filtrerPf(T0, v).length)))));
     // v11 (21/12) : une session de plusieurs jours = UNE seule barre (logo + « n jours »), coupée en fin de semaine avec ◂ / ▸
     const cal = h('div', { class: 'cal cal-barres' });
-    const dec = (prem.getDay() + 6) % 7, nSem = Math.ceil((dec + nb) / 7), MAXL = E.planTout ? 99 : 4;
+    const dec = prem.getDay(), nSem = Math.ceil((dec + nb) / 7), MAXL = E.planTout ? 99 : 4;
     const nbJ = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5) + 1;
     for (let w = 0; w < nSem; w++) {
       const K = Array.from({ length: 7 }, (_, x) => { const n = w * 7 + x - dec + 1; return n >= 1 && n <= nb ? iso(n) : null; });
@@ -1409,7 +1409,7 @@
         sem.append(h('span', { 'data-sid': s.id, class: 'ev barre' + (cf ? ' conflit' : '') + (g.g ? ' suite-g' : '') + (g.d ? ' suite-d' : ''), style: { borderLeftColor: coulSession(s), gridColumn: (g.c0 + 1) + ' / ' + (g.c1 + 2), gridRow: String(g.l + 2) },
           title: (s.data.client || '') + ' · ' + (s.data.titre || '') + ' · ' + (s.data.formateur || '') + ' · ' + (g.n > 1 ? 'du ' + dateFr(s.debut) + ' au ' + dateFr(g.f) + ' (' + g.n + ' jours)' : dateFr(s.debut)), onclick: () => ficheSession(s.id) },
           g.g ? h('span', { class: 'b-fl' }, '◂') : null, k ? h('img', { src: 'logos/' + k + '.' + LOGO_EXT[k], alt: '' }) : null, cf ? '⚠ ' : '',
-          h('span', { class: 'b-cl' }, s.data.client || s.data.titre || s.id), g.n > 1 ? h('span', { class: 'b-nj', title: g.n + ' jours d\'intervention' }, g.n, h('span', { class: 'b-nj-l' }, ' jours')) : null,
+          h('span', { class: 'b-cl' }, s.data.client || s.data.titre || s.id), g.n > 1 ? h('span', { class: 'b-nj', title: g.n + ' jours d\'intervention' }, g.n, h('span', { class: 'b-nj-l' }, ' jours')) : null,
           h('span', { class: 'b-ti' }, s.data.titre ? ' · ' + s.data.titre : ''), g.d ? h('span', { class: 'b-fl' }, '▸') : null)); }
       cache.forEach((n, x) => { if (n) sem.append(h('button', { type: 'button', class: 'plus', title: 'Voir toutes les sessions de la semaine', style: { gridColumn: String(x + 1), gridRow: String(NL + 2) }, onclick: () => { E.planTout = true; aller(vv, !E.pile.length); } }, '+ ' + n + ' autre(s)')); });
       cal.append(sem);
@@ -1422,7 +1422,7 @@
           h('button', { class: 'btn btn-petit', onclick: () => { E.mois = null; aller(vv, !E.pile.length); } }, 'Ce mois'), ' ',
           h('button', { class: 'btn btn-petit', onclick: () => nav(1) }, 'Mois suivant ›'))),
       conflit.size ? h('div', { class: 'alerte rouge', onclick: () => aller('planning') }, h('span', { class: 'pic' }, '⚠'), h('div', { class: 'txt' }, h('b', {}, conflit.size + ' session(s) en conflit d\'intervenant'), h('small', {}, 'Ouvrez la session pour voir le détail et prévenir le chargé de compte.'))) : null,
-      h('div', { class: 'cal-entete' }, ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'].map(x => h('div', {}, x))), cal,
+      h('div', { class: 'cal-entete' }, ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'].map(x => h('div', {}, x))), cal,
       h('div', { class: 'legende' }, [['Sabrina', PF_COUL.Sabrina], ['Rahim', PF_COUL.Rahim], ['Hors portefeuille', PF_COUL.hors], ['MBA Corporate', PF_COUL.mba], ['Conflit', '#D63A2F']].filter(Boolean).map(([l, col]) => h('span', {}, h('i', { style: { background: col } }), l)))));
     rpMaj();
   }
@@ -3655,7 +3655,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 96;
+  const VERSION_PORTAIL = 97;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || document.documentElement.dataset.loOuvert || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé
