@@ -100,7 +100,7 @@ window.VGN = (() => {
   const vue = 'IntersectionObserver' in window ? new IntersectionObserver(L => L.forEach(o => { if (o.isIntersecting) { vue.unobserve(o.target); const x = R.get(o.target.dataset.vgn); if (x) lancer(x); } }), {rootMargin: '200px'}) : null;
   const poser = () => tous('.vgn:not([data-ok])').forEach(b => { b.dataset.ok = 1; const x = R.get(b.dataset.vgn); if (!x || x.m || x.ko) return; if (x.local || !vue) lancer(x); else vue.observe(b); });
   const suivi = new MutationObserver(poser); suivi.observe(document.documentElement, {childList: true, subtree: true});
-  const ouvrir = cle => { const x = R.get(cle); if (!x) return; const f = () => APD.voir(donnees(x), x.type, x.nom, true); if (x.type || ext(x.nom)) f(); else donnees(x).then(f, f); };
+  const ouvrir = cle => { const x = R.get(cle); if (!x) return; const f = () => { APD.voir(donnees(x), x.type, x.nom, true); const g = A.sup && A.sup(cle), h = [...document.querySelectorAll('.apd')].pop(), z = h && h.querySelector('.apd-t'); if (!g || !z) return; const s = document.createElement('button'), q = z.lastElementChild; s.type = 'button'; s.className = 'apd-su'; s.textContent = '🗑 Supprimer'; s.addEventListener('click', e => { e.stopPropagation(); q.click(); g(); }); q.before(s); }; if (x.type || ext(x.nom)) f(); else donnees(x).then(f, f); };
   document.addEventListener('click', e => { const c = e.composedPath()[0], b = c && c.closest && c.closest('.vgn'); if (!b) return; e.preventDefault(); e.stopImmediatePropagation(); ouvrir(b.dataset.vgn); }, true);
   const A = {
     racine(r) { if (r === document || N.rac.has(r)) return; N.rac.add(r); suivi.observe(r, {childList: true, subtree: true}); poser(); }, // écran isolé (portail)

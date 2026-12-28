@@ -880,21 +880,21 @@
     const i = h('input', { type: 'file', accept: k === 'sp' ? '.pptx,.ppt,.pdf' : 'image/*,application/pdf', hidden: true }), lib = k === 'sp' ? '📎 Déposer le support' : '📎 Joindre le scan ou la photo';
     const b = h('button', { class: 'btn btn-petit', onclick: () => i.click() }, lib);
     i.addEventListener('change', async () => {
-      const f = i.files && i.files[0]; if (!f) return; b.disabled = true; b.textContent = '⏳ Dépôt en cours…';
+      const f = i.files && i.files[0]; if (!f) return; b.disabled = true; b.textContent = '⏳ Dépôt en cours…'; const vg = VGN.noeud(VGN.fichier(f)); b.before(vg);
       try {
         const p = await preparerFichier(GENRE[k], f), champ = DOC_MARQ[k][0];
         await api('p_fichiers', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(Object.assign({ sess: s.id, genre: GENRE[k], cle: E.profil.cle }, p)) });
         await chargerFichiers();
         let note = true; if (!valMarq(s, champ).v) try { await envoyerRetour('doc', s.id, JSON.stringify({ k: champ, v: auj() })); } catch (e) { note = false; }
         toast(note ? '📎 « ' + p.nom + ' » déposé, document marqué reçu.' : '📎 « ' + p.nom + ' » est déposé, mais pas encore marqué reçu : cliquez sur « ' + BTN_MARQ[champ] + ' ».'); rafraichir(s);
-      } catch (e) { toast('Dépôt impossible : ' + e.message); b.disabled = false; b.textContent = lib; }
+      } catch (e) { toast('Dépôt impossible : ' + e.message); b.disabled = false; b.textContent = lib; vg.remove(); }
     });
     return [b, i];
   }
-  const listeFichiers = (s, k) => fichiersDe(s, k).slice(0, 5).map(f => h('small', { class: 'fic' }, '📎 ', h('a', { href: '#', onclick: async e => { e.preventDefault(); e.stopPropagation();
+  const listeFichiers = (s, k) => fichiersDe(s, k).slice(0, 5).map(f => h('small', { class: 'fic vgn-l' }, VGN.noeud(VGN.html('fic:' + f.id, f.nom, f.type, async () => (await api('p_fichiers?select=data&id=eq.' + f.id))[0].data)), h('span', {}, h('a', { href: '#', onclick: async e => { e.preventDefault(); e.stopPropagation();
     try { const [x] = await api('p_fichiers?select=data&id=eq.' + f.id), d = x.data, bin = atob(d.slice(d.indexOf(',') + 1)), u8 = new Uint8Array(bin.length); for (let j = 0; j < bin.length; j++) u8[j] = bin.charCodeAt(j);
       const url = URL.createObjectURL(new Blob([u8], { type: f.type })), a = h('a', { href: url, download: f.nom }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); }
-    catch (er) { toast('Téléchargement impossible : ' + er.message); } } }, f.nom), ' · déposé le ' + dateFr(f.cree, true) + ' par ' + nomDe(f.cle) + (f.traite ? /^refus/.test(f.resultat || '') ? ' · ⚠ ' + f.resultat : ' · rangé dans l\'application' : ' · sera rangé dans l\'application dès qu\'elle est ouverte')));
+    catch (er) { toast('Téléchargement impossible : ' + er.message); } } }, f.nom), ' · déposé le ' + dateFr(f.cree, true) + ' par ' + nomDe(f.cle) + (f.traite ? /^refus/.test(f.resultat || '') ? ' · ⚠ ' + f.resultat : ' · rangé dans l\'application' : ' · sera rangé dans l\'application dès qu\'elle est ouverte'))));
 
   // --- Modifier la fiche de la session (hors client, portefeuille et facturation)
   const OUI = ['', 'Oui', 'Non', 'N/A'];
@@ -3655,7 +3655,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 94;
+  const VERSION_PORTAIL = 95;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || document.documentElement.dataset.loOuvert || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé
