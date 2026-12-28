@@ -628,7 +628,7 @@
   const boutonRetour = () => E.vue === 'accueil' && !E.pile.length ? null : h('button', { type: 'button', class: 'btn btn-petit', 'data-retour': '1', title: 'Revenir à l\'écran précédent (Alt + ←)', onclick: reculer }, '← Retour');
   function aller(v, racine, empile) {
     if (deux() && !visible(v)) { const e = SC() === 'fc' ? 'mba' : 'fc', av = E.volet; choisirVolet(e); if (!visible(v)) choisirVolet(av); } // un lien ouvre aussi son volet
-    const meme = E.vue === v, y0 = scrollY; if (!meme && E.perime) { E.rep = null; E.logi = null; E.perime = false; }
+    const meme = E.vue === v, y0 = scrollY; if (!meme && E.perime) { E.rep = null; E.perime = false; if (E.logi) relireLogi(); }
     if (!racine && !empile && E.vue && !meme) empiler();
     if (!empile && !meme) { JM.remettre(null); if (EC0) EC0.remettre(null); }
     if (racine) E.pile = [];
@@ -2344,6 +2344,7 @@ function bilanCalc(ev, rets, a, b, jourDe){
   const espLogi = x => { const s = sessionDe(sidLogi(x)); return s ? s.esp : /mba corporate/i.test(x.data.client || '') ? 'mba' : 'fc'; };
   const logisVus = () => (E.logi || []).filter(x => !['cfg', 'fact'].includes(x.data.rub) && (SC() === 'tout' || espLogi(x) === SC()));
   const chargerLogi = async () => { E.logi = await api('p_logistique?select=id,sess,data'); };
+  const relireLogi = () => chargerLogi().then(() => libre()).then(() => { if (E.vue === 'logistique' && $('voile').hidden && !occupe()) aller('logistique', !E.pile.length); else lateral(); }).catch(() => { E.perime = true; });
   const peutLogi = () => E.lt && a('logistique');
   const titreLogi = x => { const d = x.data, r = rubDe(x); return { hotel: d.hotel, vol: d.trajet || [d.A_de, d.A_vers].filter(Boolean).join(' → '), resto: d.traiteur, exp: d.contenu || d.designation, besoins: ['hotel', 'vol', 'four', 'autre'].filter(k => d[k] === 'Oui').map(k => ({ hotel: 'Hôtel', vol: 'Déplacement', four: 'Fournitures', autre: d.autreTxt || 'Autre' })[k]).join(', '), four: (d.items || []).filter(i => +i.q > 0).length ? (d.items || []).filter(i => +i.q > 0 && +i.qp >= +i.q).length + '/' + (d.items || []).filter(i => +i.q > 0).length + ' articles prêts' : '' }[r] || d.designation || d.prestataire || LG_R[r][1]; };
   const etatLogi = x => { const s = x.data.statut; return s ? h('span', { class: 'etat ' + (/livr|confirm|réserv(é|ée)$|transmis|organis|réalis/i.test(s) ? 'vert' : /annul/i.test(s) ? 'gris' : /incident/i.test(s) ? 'rouge' : /réserver|préparer/i.test(s) ? 'orange' : 'bleu') }, s) : null; };
@@ -3700,7 +3701,8 @@ function bindRi2(m){
   async function majEcran(e0) {
     if (empreinte() === e0 && !['logistique', 'repertoire', 'messages'].includes(E.vue)) { E.perime = true; lateral(); return false; }
     await libre(); if (!E.profil || !$('voile').hidden || occupe()) { E.perime = true; return false; }
-    E.rep = null; E.logi = null; E.perime = false; aller(E.vue, !E.pile.length); return empreinte() !== e0;
+    if (E.logi) { try { await chargerLogi(); } catch (e) {} await libre(); if (!E.profil || !$('voile').hidden || occupe()) { E.perime = true; return false; } } // v100 : la Logistique se relit avant de se redessiner, jamais d'écran vide
+    E.rep = null; E.perime = false; aller(E.vue, !E.pile.length); return empreinte() !== e0;
   }
   async function verifierVersion() {
     if (!E.profil) return;

@@ -2423,18 +2423,22 @@ const pastilles = (() => {
     ME_M = { id: E.profil.cle, nom: E.profil.nom }; ME_NAME = E.profil.nom;
   }
   // ce que l'écran d'origine lit en plus : signatures en ligne et adresses des intervenants
+  let logiEn = null;
   async function completer() {
-    if (presEn) return; presEn = true; const m = E.profil.modules || [], att = [];
+    const m = E.profil.modules || [], att = [], sansLogi = !E.logi && m.includes('logistique'), dessiner = () => { if (VUES[E.vue] && hote.isConnected) { lire(); render(); } };
+    if (sansLogi) logiEn = logiEn || chargerLogi().catch(() => { setTimeout(() => { if (!E.logi && hote.isConnected) completer(); }, 5000); }).then(() => { logiEn = null; }); // v100 : jamais retenu par la pause d'une minute
+    if (presEn) { if (sansLogi) { await logiEn; await libre(); dessiner(); } return; } presEn = true;
     if (m.includes('presences')) att.push(api('presences?select=id,created_at,session,jour,nom,prenom&order=id.desc&limit=5000').then(r => presLues = r));
     if (!E.rep && m.includes('repertoire')) att.push(api('p_repertoire?select=id,cat,data').then(r => E.rep = r));
-    if (!E.logi && m.includes('logistique')) att.push(chargerLogi());
+    if (sansLogi) att.push(logiEn);
     if (!E.histo) att.push(complements('session').then(r => E.histo = r.map(x => ({ ...x, histo: true }))));
-    if (!att.length) return; await Promise.all(att.map(p => p.catch(() => {}))); await libre(); if (VUES[E.vue] && hote.isConnected) { lire(); render(); }
+    if (!att.length) return; await Promise.all(att.map(p => p.catch(() => {}))); await libre(); dessiner();
     setTimeout(() => presEn = false, 6e4);
   }
   // ---------- Affichage ----------
   function render() {
     view = VUES[E.vue] || view; if (view === 'attn' && AT.vue === 'reg') { const M = P0.registreAtt(), z = zoneMain.querySelector('#rg-hote'); if (z && z.contains(M.el)) return M.attacher(z); } if (view === 'plan' && racine.activeElement && racine.activeElement.id === 'plr-d') { PLR.att = true; return; }
+    if (view === 'logist' && !E.logi && (E.profil.modules || []).includes('logistique')) { zoneMain.textContent = 'Chargement de la logistique…'; return; }
     const m = zoneMain, ae = racine.activeElement, id = ae && ae.id, sel = ae && /^(INPUT|TEXTAREA)$/.test(ae.tagName) && typeof ae.selectionStart === 'number' ? [ae.selectionStart, ae.selectionEnd] : null;
     try {
       m.innerHTML = ({ sessions: vSessionsP, plan: vPlan, docs: vDocs, dossiers: vDossiers, envois: vEnvois, attn: vAttn, logist: vLog, taches: vTaches })[view]().replace(/ style="/g, ' data-st="'); poser(m);
