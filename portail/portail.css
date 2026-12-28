@@ -795,3 +795,8 @@ html.sombre .rpx{--rf:#7CCBFF;--rft:#12304F;--rfo:#072F61;--rc:#C0ACFF;--rct:#2A
 @media(max-width:700px){.cxm{padding:14px;border-radius:20px}.cxch{gap:12px}.cxch .cxi{width:46px;height:46px;border-radius:13px}.cxt b{font-size:20px}.cxt em{font-size:13.5px}.cxm .cxg{padding:8px 16px;font-size:14px}.cxpr,.cxpr.n3{grid-template-columns:1fr 1fr;gap:8px}}
 /* v83 : produits du CRM dans le menu */
 .menu .vprod .vtete.mg{margin-left:14px;width:calc(100% - 14px)}.menu .vsous{margin:0 0 4px 12px;padding-left:6px;border-left:2px solid #38B6FF66}.cxpr.n6{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:700px){.cxpr.n6{grid-template-columns:1fr 1fr}}
+
+/* v85 : modèles d'attestations */
+.am-mods{align-items:center;margin:0 0 8px}.am-mods>b{min-width:92px;font-size:13px}
+.am-pvw{width:100%;aspect-ratio:297/210;overflow:hidden;border:1px solid #D5DEEC;border-radius:10px;background:#fff;margin:10px 0}.am-pvs{width:297mm;height:210mm;transform-origin:0 0}
+.am-champs{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 14px;align-items:end}.am-champs input[type=color]{height:42px;padding:4px;width:100%}

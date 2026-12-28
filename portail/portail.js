@@ -1086,6 +1086,13 @@
     return C && a('presences') && C.concernee(x, s.esp === 'mba') ? C.bloc(cloA, x) : null;
   }
 
+  // ---------- v85 : modèles d'attestations et de certificats (attestations.js, chargé à la demande) ----------
+  let modLib = null, MODELES = null;
+  const modeles = async () => { if (!window.EVIDENCIA_MODELES) await (modLib = modLib || new Promise((ok, ko) => { const x = h('script', { src: 'attestations.js?v=' + VERSION_PORTAIL }); x.onload = () => ok(); x.onerror = () => { modLib = null; x.remove(); ko(new Error('réessayez dans un instant')); }; document.head.append(x); }));
+    return MODELES = MODELES || window.EVIDENCIA_MODELES({ E, h, ajout, vider, toast, api, ouvrirPanneau, logoCle, LOGO_EXT, rangAttest, cibleAt, attModifiable, attRaison, envoyerAttest, ficheAttest, telechargerBlob: cloA.telecharger, auj }); };
+  const genAttest = async sid => { try { (await modeles()).ouvrir(sid); } catch (e) { toast('Modèles indisponibles : ' + e.message); } };
+  const pdfAttest = async (sid, cles) => { try { return await (await modeles()).generer(sid, cles); } catch (e) { toast('Génération impossible : ' + e.message); return false; } };
+
   function ficheSession(id) {
     const s = sessionDe(id); if (!s) return;
     const d = s.data, c = vider($('p-corps')), r = D(s), peut = dansPerim(s);
@@ -2742,6 +2749,7 @@ function bilanCalc(ev, rets, a, b, jourDe){
   const dernierNumero = L => { let m = +(E.sync && E.sync.details && E.sync.details.compteur) || 0; for (const r of L) { if (r.rmax > m) m = r.rmax; if (r.d.fin_n > m) m = r.d.fin_n; for (const a of r.tousAp) { const x = refLit(a.ref); if (x && x.n > m) m = x.n; } } return m; };
   const attEnAttente = sid => { const vus = new Set(), out = []; // du plus récent au plus ancien : pour une même case, seule la dernière saisie compte
     for (const x of E.retours) { if (x.type !== 'champ' || x.cible !== sid || x.traite) continue; const a = lireJ(x.texte).at; if (!a) continue;
+      if (['mod', 'gen'].includes(a.op)) { if (!reflete(x)) out.push(a); continue; } // v85
       if (['et', 'champ'].includes(a.op)) { const k = a.op + ':' + (a.k || a.f); if (vus.has(k)) continue; vus.add(k); if (reflete(x) || dejaDansFiche(sid, a)) continue; }
       out.push(a); }
     return out; };
@@ -2753,7 +2761,7 @@ function bilanCalc(ev, rets, a, b, jourDe){
   const cibleAt = r => r.s ? r.s.id : r.d.sid || r.id;
   const attRaison = r => SC() === 'mba' ? 'Attestation de la Formation continue : consultation depuis le volet MBA Corporate.' : !r.s ? 'Lot archivé : il s\'ouvre à la modification avec la mise à jour en cours.' : r.s.data.attest === 'N/A' ? 'Cette session est notée « sans attestation » : dans sa fiche, annulez « Non applicable » sur « Attestations envoyées ».' : 'Cette session relève de l\'autre volet.';
   const rangAttest = sid => { const L = lignesAttest(); return L.find(r => r.id === sid || (r.s && r.s.id === sid)) || L.find(r => r.liees.includes(sid)); };
-  const LIB_AT = { ap: x => (x.l || []).length + ' apprenant(s)' + (x.num ? ', numéros à attribuer' : ''), num: () => 'numéros à attribuer', nom: x => 'nom du n° ' + x.n, corr: () => 'nom corrigé', ann: () => 'apprenant retiré', et: x => (AT_ET.find(e => e[0] === x.k) || [])[1] + (x.v ? ' : oui' : ' : non'), champ: x => x.f === 'fedex' ? 'n° FedEx' : 'observations' };
+  const LIB_AT = { mod: () => 'modèle ou mentions', gen: () => 'attestations générées', ap: x => (x.l || []).length + ' apprenant(s)' + (x.num ? ', numéros à attribuer' : ''), num: () => 'numéros à attribuer', nom: x => 'nom du n° ' + x.n, corr: () => 'nom corrigé', ann: () => 'apprenant retiré', et: x => (AT_ET.find(e => e[0] === x.k) || [])[1] + (x.v ? ' : oui' : ' : non'), champ: x => x.f === 'fedex' ? 'n° FedEx' : 'observations' };
   const noteAttente = sid => { const A = attEnAttente(sid); return A.length ? h('p', { class: 'att' }, '⟳ Enregistrement en cours : ' + A.map(x => (LIB_AT[x.op] || (() => 'modification'))(x)).join(' · ') + '. Le résultat s\'affiche dans la minute si l\'application de la direction est ouverte, sinon dès son ouverture.') : null; };
   function tableNumeros(r, modif) { // modif(type, élément) : boutons d'action, facultatifs
     const L = lotNumeros(r);
@@ -2777,7 +2785,7 @@ function bilanCalc(ev, rets, a, b, jourDe){
     const r = rangAttest(sid); if (!r) return; const cible = cibleAt(r), arch = !r.s, c = vider($('p-corps')), peut = attModifiable(r), L = lotNumeros(r), rouvrir = () => ficheAttest(sid);
     const commence = r.debut && r.debut <= auj(), sans = r.ap.filter(a => !a.ref), attente = cible ? attEnAttente(cible) : [], numAtt = attente.some(x => x.num || x.op === 'num');
     ajout(c, h('div', { class: 'tete-fiche' }, logo(r.client), h('div', {}, h('small', {}, r.client || ''), h('h2', {}, 'Attestations · ' + (r.titre || r.id)))),
-      h('div', { class: 'puces' }, h('span', { class: 'etat ' + AT_ST[r.st][1] }, AT_ST[r.st][0]), r.debut ? h('span', { class: 'etat gris' }, periode({ debut: r.debut, fin: r.fin })) : null, arch ? h('span', { class: 'etat gris' }, 'Archive') : h('button', { class: 'btn btn-petit', onclick: () => ficheSession(cible) }, '📋 Fiche de la session')));
+      h('div', { class: 'puces' }, h('span', { class: 'etat ' + AT_ST[r.st][1] }, AT_ST[r.st][0]), r.debut ? h('span', { class: 'etat gris' }, periode({ debut: r.debut, fin: r.fin })) : null, arch ? h('span', { class: 'etat gris' }, 'Archive') : [h('button', { class: 'btn btn-petit btn-plein', onclick: () => genAttest(sid) }, '🎓 Modèle et génération'), h('button', { class: 'btn btn-petit', onclick: () => ficheSession(cible) }, '📋 Fiche de la session')]));
     if (!peut) ajout(c, h('div', { class: 'alerte bleu' }, h('span', { class: 'pic' }, '👁'), h('div', { class: 'txt' }, h('b', {}, 'Consultation'), h('small', {}, attRaison(r)))));
     ajout(c, cible ? noteAttente(cible) : null, cible ? attRefus(cible).slice(0, 3).map(x => h('p', { class: 'msg' }, '⚠ ' + x.resultat)) : null);
     // 1) Numéros
@@ -2820,7 +2828,7 @@ function bilanCalc(ev, rets, a, b, jourDe){
   }
   function blocAttestations(s) { // dans la fiche de la session
     if (s.esp !== 'fc') return null; const r = rangAttest(s.id); if (!r) return null; const n = r.tousAp.length || lotNumeros(r).length;
-    return [h('div', { class: 'bloc-titre', style: { marginTop: '16px' } }, h('h3', {}, '🎓 Attestations', h('span', { class: 'nb' }, String(n))), h('button', { class: 'btn btn-petit btn-plein', onclick: () => ficheAttest(s.id) }, n ? 'Voir chaque numéro' : attModifiable(r) ? 'Apprenants et numéros' : 'Voir')),
+    return [h('div', { class: 'bloc-titre', style: { marginTop: '16px' } }, h('h3', {}, '🎓 Attestations', h('span', { class: 'nb' }, String(n))), h('button', { class: 'btn btn-petit btn-plein', onclick: () => genAttest(s.id) }, 'Modèle et génération'), h('button', { class: 'btn btn-petit', onclick: () => ficheAttest(s.id) }, n ? 'Voir chaque numéro' : attModifiable(r) ? 'Apprenants et numéros' : 'Voir')),
       h('p', { class: 'chapo' }, r.refs ? 'Numéros de série : ' + r.refs + '.' : 'Aucun numéro de série attribué pour le moment.'), noteAttente(s.id)];
   }
   function vAttestations(c) {
@@ -3456,7 +3464,7 @@ function bindRi2(m){
   })();
 
   // ---------- v57 : Sessions, Planning, Suivi des documents, Dossiers et Envois, repris tels quels de l'application (ecrans.js) ----------
-  let EC0 = null; const EC = () => EC0 = EC0 || window.EVIDENCIA_ECRANS({ fichePartenaire, version: VERSION_PORTAIL, libre, E, h, ajout, vider, api, toast, aller, empiler, boutonRetour, fermerPanneau, ouvrirPanneau, ficheSession, nouvelleSession, creationsEnAttente, valEtape, envoyerRetour, sessionDe, deux, SC, lateral, JM, renvoyer, peutRenvoyer, boutonMarquer, fichePresence, pdfPresence, pdfEval, LOGO_EXT, logoCle, exclue, valMarq, complements, ficheAttest, envoyerAttest, attEnAttente, attModifiable, rangAttest, cibleAt, attRaison, telecharger, imprimer, chargerLogi, ficheLogi, nouvelleLogi, peutLogi, alea, carteTache, formTache, photoDe, INITIALES, initiales, nomComplet, marquerLu, ouvrirNotifications, cloche, dansPerim });
+  let EC0 = null; const EC = () => EC0 = EC0 || window.EVIDENCIA_ECRANS({ fichePartenaire, version: VERSION_PORTAIL, libre, E, h, ajout, vider, api, toast, aller, empiler, boutonRetour, fermerPanneau, ouvrirPanneau, ficheSession, nouvelleSession, creationsEnAttente, valEtape, envoyerRetour, sessionDe, deux, SC, lateral, JM, renvoyer, peutRenvoyer, boutonMarquer, fichePresence, pdfPresence, pdfEval, LOGO_EXT, logoCle, exclue, valMarq, complements, ficheAttest, genAttest, pdfAttest, envoyerAttest, attEnAttente, attModifiable, rangAttest, cibleAt, attRaison, telecharger, imprimer, chargerLogi, ficheLogi, nouvelleLogi, peutLogi, alea, carteTache, formTache, photoDe, INITIALES, initiales, nomComplet, marquerLu, ouvrirNotifications, cloche, dansPerim });
 
   // ---------- Événements ----------
   // v55 : dans la fenêtre aussi, chaque fiche ouverte depuis une autre garde la précédente ; « ← Retour » la rouvre (à jour, sauf si un texte y était en cours).
@@ -3611,7 +3619,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 84;
+  const VERSION_PORTAIL = 85;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé
