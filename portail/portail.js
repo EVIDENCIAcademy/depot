@@ -216,7 +216,7 @@
     if (l) E.lus = new Map(l.map(x => [x.nid, x.lu]));
     if (m) E.msgs = m.filter(x => !E.masq.has(x.id));
     await chargerGifs(); await chargerReac(); await chargerVu(); await chargerPj(); await chargerFichiers();
-    if (!E.annu) api('p_equipe?select=cle,nom,fonction,tel,photo').then(a => { E.annu = new Map(a.map(x => [x.cle, x])); rafraichirPhotos(); }).catch(() => {});
+    if (!E.annu) api('p_equipe?select=cle,nom,fonction,tel,photo').then(a => { E.annu = new Map(a.map(x => [x.cle, x])); rafraichirPhotos(); evBarre(); }).catch(() => {});
   }
   async function marquerLu(nids) {
     const L = nids.filter(n => !E.lus.has(n)); if (!L.length) return;
@@ -513,7 +513,7 @@
     const z = h('div', { class: 'inst', role: 'region', 'aria-label': 'En instance' }, h('h3', {}, 'En instance', h('span', { class: 'nb rouge' }, L.length > 9 ? '9+' : L.length)), L.slice(0, n).map(x => h('div', { class: 'inst-l' }, h('span', { class: 'pic' }, EC().icone(x.k)), h('div', { class: 'inst-t' }, h('b', {}, x.titre), h('small', {}, x.sous)), h('div', { class: 'inst-b' }, rep(x, 'fait', 'Fait'), rep(x, 'cours', 'En cours'), rep(x, 'todo', 'Non fait')))));
     if (L.length > n) z.append(h('button', { type: 'button', class: 'btn btn-petit', onclick: () => z.replaceWith(blocInstances(rafr, n + 10)) }, 'Voir la suite (' + (L.length - n) + ')')); return z; }
   function lateral() {
-    try { lxVeille(true); } catch (e) {}
+    try { lxVeille(true); } catch (e) {} evBarre();
     cacheDocs.clear(); majRates();
     const s = E.sync && E.sync.dernier, frais = s && Date.now() - Date.parse(s) < 3 * 3600e3;
     const es = $('etat-synchro'); es.className = 'etat-synchro' + (frais ? '' : ' vieux');
@@ -1485,6 +1485,7 @@
       h('div', { class: 's' }, [echTache(t) ? (tacheLiee(t) ? 'À faire avant le ' : 'Échéance : ') + dateFr(echTache(t), true) : 'Sans échéance', 'Confiée par ' + (E.lt && d.parM === E.profil.cle ? 'vous' : nomDe(d.parM || 'direction')) + ' à ' + (moi ? 'vous' : nomDe(t.pour))].join(' · ')),
       d.tags && d.tags.length ? h('div', { class: 'puces' }, d.tags.map(x => h('span', { class: 'tag' + (/urgent/i.test(x) ? ' urgent' : '') }, x))) : null,
       s && !compacte ? h('div', { class: 's' }, h('a', { href: '#', onclick: e => { e.preventDefault(); ficheSession(s.id); } }, '↗ ' + (s.data.client || '') + ' · ' + (s.data.titre || s.id))) : null,
+      window.EVR && EVR.puces(t.id) ? lxEl(EVR.puces(t.id)) : null,
       d.note && !compacte ? h('div', { class: 's' }, 'Note : ' + d.note) : null,
       d.bloqMsg && d.st === 'bloq' ? h('div', { class: 's' }, 'Blocage : ' + d.bloqMsg) : null,
       d.recu || att.some(r => r.type === 'tache_recu') ? h('div', { class: 's recu' }, '👍 Bien reçue' + (d.recu ? ' le ' + dateFr(d.recu, true) : ' (en attente de synchronisation)')) : !fini ? h('div', { class: 's nonrecu' }, moi ? '● Confirmez la réception de cette tâche' : '● Réception pas encore confirmée') : null,
@@ -1845,16 +1846,33 @@
       h('b', {}, estMoi(c.de) ? 'Vous' : nomComplet(c.de)), h('span', {}, apercu(c.texte).slice(0, 120)));
   }
   // ---------- v21 (22/12) : pièces jointes ----------
-  const PJ_MAX = 8 * 1024 * 1024, PJ_NB = 5;
-  async function chargerPj() { try { const L = await api('p_pj?select=id,msg,nom,type,taille&order=id.asc&limit=4000'); const M = new Map(); for (const r of L || []) { if (!M.has(r.msg)) M.set(r.msg, []); M.get(r.msg).push(r); } E.pj = M; } catch (e) { E.pj = E.pj || new Map(); } }
+  const PJ_NB = 20;
+  // Petites images des vidéos et gros fichiers : chacune n'est lue qu'une fois
+  const PJ_VIG = new Map(); async function chargerVig() { const L = await api('p_pj?select=id,vignette&vignette=not.is.null&id=gt.' + Math.max(0, ...PJ_VIG.keys()) + '&order=id.asc&limit=1000'); for (const r of L || []) PJ_VIG.set(r.id, r.vignette); }
+  async function chargerPj() { try { const L = await api('p_pj?select=id,msg,nom,type,taille,chemin,poids&order=id.desc&limit=4000'); await chargerVig().catch(() => {}); const M = new Map(); for (const r of (L || []).reverse()) { if (r.poids) r.taille = r.poids; r.vignette = PJ_VIG.get(r.id); if (!M.has(r.msg)) M.set(r.msg, []); M.get(r.msg).push(r); } E.pj = M; } catch (e) { E.pj = E.pj || new Map(); } }
   const pjDe = m => (E.pj && E.pj.get(m.id)) || [];
   const taillePj = n => n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' Mo' : Math.max(1, Math.round(n / 1024)) + ' Ko';
   const iconePj = (ty, nom) => /^image\//.test(ty) ? '🖼' : /pdf/.test(ty) || /\.pdf$/i.test(nom) ? '📕' : /sheet|excel|csv/.test(ty) || /\.(xlsx?|csv)$/i.test(nom) ? '📗' : /word|document/.test(ty) || /\.docx?$/i.test(nom) ? '📘' : /presentation|powerpoint/.test(ty) || /\.pptx?$/i.test(nom) ? '📙' : /zip|compressed/.test(ty) ? '🗜' : /^audio\//.test(ty) ? '🎵' : /^video\//.test(ty) ? '🎬' : '📄';
   const PJ_DATA = new Map();
-  async function dataPj(p) { if (PJ_DATA.has(p.id)) return PJ_DATA.get(p.id); const L = await api('p_pj?select=data&id=eq.' + p.id); if (!L || !L[0]) throw new Error('Fichier introuvable'); PJ_DATA.set(p.id, L[0].data); return L[0].data; }
+  // Gros fichiers : lus par un lien signé, valable quelques heures et donné par la base aux seuls participants
+  const PJ_LIEN = new Map();
+  async function lienPj(p, dl) { let x = PJ_LIEN.get(p.id); if (!x || Date.now() - x.t > 3 * 3600e3) { const j = await api('rpc/p_fichier_lien', { method: 'POST', body: JSON.stringify({ p_id: p.id }) }); if (!j) throw new Error('fichier non accessible'); PJ_LIEN.set(p.id, x = { t: Date.now(), u: C.url + '/functions/v1/fichiers?j=' + encodeURIComponent(j) }); } return x.u + (dl ? '&dl=1' : ''); }
+  async function dataGros(p) { const q = await fetch(await lienPj(p)); if (!q.ok) throw new Error('fichier non lu, réessayez'); const b = await q.blob(); return lirePj(new Blob([b], { type: p.type || b.type })); }
+  // Dépôt d'un gros fichier par morceaux de 6 Mo, chacun réessayé ; rien n'est visible tant que le message n'est pas parti
+  async function deposerPj(f, dire) {
+    if (f.size > 200e6) throw new Error('« ' + f.name + ' » pèse ' + EVR.poids(f.size) + ' ; le maximum actuel est de 200 Mo par fichier');
+    const place = await api('rpc/p_fichiers_place', { method: 'POST', body: '{}' }).catch(() => null); if (place && place.utilise + f.size > place.total) throw new Error('l\'espace de stockage est plein, prévenez la direction');
+    const M = 6000000, n = Math.ceil(f.size / M), chemin = E.profil.cle + '/' + crypto.randomUUID(), fait = new Array(n).fill(0), maj = () => dire(fait.reduce((a, b) => a + b, 0) / f.size); let i = 0;
+    const un = async k => { const bout = f.slice(k * M, (k + 1) * M); for (let e = 1; ; e++) { const t = await valide(); const s = await new Promise(ok => { const x = new XMLHttpRequest(); x.open('POST', C.url + '/storage/v1/object/messagerie/' + chemin + '/' + k); x.setRequestHeader('apikey', C.cle); x.setRequestHeader('Authorization', 'Bearer ' + t); x.setRequestHeader('Content-Type', 'application/octet-stream'); x.upload.onprogress = y => { fait[k] = Math.min(bout.size, y.loaded); maj(); }; x.onload = () => ok(x.status === 400 && /"409"|Duplicate/.test(x.responseText) ? 409 : x.status); x.onerror = x.onabort = () => ok(0); x.send(bout); });
+      if ((s >= 200 && s < 300) || s === 409) { fait[k] = bout.size; maj(); return; } if (e >= 5) throw new Error(s ? 'le dépôt du fichier a été refusé (' + s + ')' : 'la connexion a coupé pendant l\'envoi'); fait[k] = 0; await new Promise(ok => setTimeout(ok, 1000 * e * e)); } };
+    await Promise.all([0, 1].map(async () => { while (i < n) await un(i++); })); return { chemin, parts: n, morceau: M };
+  }
+  const poserPj = (id, d) => api('p_pj', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ msg: id, cle: E.profil.cle, nom: d.nom, type: d.type, ...(d.chemin ? { taille: Math.min(d.taille, 8388608), data: '', chemin: d.chemin, parts: d.parts, morceau: d.morceau, poids: d.poids, vignette: d.vignette || null, empreinte: d.empreinte || null } : { taille: d.taille, data: d.data, ...(d.vignette ? { vignette: d.vignette } : {}) }) }) });
+  async function ouvrirPj(p) { const g = EVR.genre(p); if (g === 'doc' && !(estDoc(p) && p.taille <= 60 * 1048576)) return telechargerPj(p); if (g === 'doc') { toast('Ouverture de « ' + p.nom + ' »…'); return APD.voir(await dataPj(p), p.type, p.nom); } EVR.grand(g, p.chemin && g !== 'image' ? lienPj(p) : dataPj(p), p.nom, p.vignette); }
+  async function dataPj(p) { if (PJ_DATA.has(p.id)) return PJ_DATA.get(p.id); if (p.chemin) { const d = await dataGros(p); if (p.taille < 30 * 1048576) PJ_DATA.set(p.id, d); return d; } const L = await api('p_pj?select=data&id=eq.' + p.id); if (!L || !L[0]) throw new Error('Fichier introuvable'); PJ_DATA.set(p.id, L[0].data); return L[0].data; }
   async function telechargerPj(p, bt) {
     const av = bt && bt.textContent; if (bt) { bt.disabled = true; bt.textContent = '⏳'; }
-    try { const d = await dataPj(p), b64 = d.slice(d.indexOf(',') + 1), bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    try { if (p.chemin) { const a = h('a', { href: await lienPj(p, true), download: p.nom, rel: 'noopener' }); document.body.append(a); a.click(); a.remove(); toast('📥 « ' + p.nom + ' » arrive dans vos Téléchargements.'); return; } const d = await dataPj(p), b64 = d.slice(d.indexOf(',') + 1), bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
       const url = URL.createObjectURL(new Blob([u8], { type: p.type || 'application/octet-stream' })), a = h('a', { href: url, download: p.nom }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); toast('📥 « ' + p.nom + ' » enregistré dans vos Téléchargements.'); }
     catch (e) { toast('Téléchargement impossible : ' + e.message); } finally { if (bt) { bt.disabled = false; bt.textContent = av; } }
   }
@@ -1867,10 +1885,10 @@
   const VIDS = new Map(), sansExt = n => String(n || '').replace(/\.\w+$/, ''), estVideo = p => /^video\//.test(p.type || ''), estImg = p => /^image\/(png|jpe?g|gif|webp)$/.test(p.type || '');
   function creerVideo(p, d) {
     const v = document.createElement('video'); v.controls = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.title = p.nom; let essai = 0;
-    const b = atob(d.slice(d.indexOf(',') + 1)), u8 = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u8[i] = b.charCodeAt(i);
+    const b = p.chemin ? '' : atob(d.slice(d.indexOf(',') + 1)), u8 = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u8[i] = b.charCodeAt(i);
     v.addEventListener('play', () => { v.__joue = true; VOC_AU.forEach(a => { try { a.pause(); } catch (e) {} }); VIDS.forEach(x => { if (x !== v) x.pause(); }); }); v.addEventListener('pause', () => { v.__joue = false; }); v.addEventListener('loadedmetadata', caler);
     v.addEventListener('error', () => { if (!essai++) { v.src = d; v.play().catch(() => {}); return; } VIDS.delete(p.id); const z = v.parentNode; if (z) { vider(z); z.textContent = '🎬 Lecture impossible ici : téléchargez avec ⬇'; } });
-    v.src = URL.createObjectURL(new Blob([u8], { type: /quicktime/.test(p.type) ? 'video/mp4' : p.type.split(';')[0] })); VIDS.set(p.id, v); return v;
+    v.src = p.chemin ? d : URL.createObjectURL(new Blob([u8], { type: /quicktime/.test(p.type) ? 'video/mp4' : p.type.split(';')[0] })); VIDS.set(p.id, v); return v;
   }
   function lecteurVideo(p, aff, dl) {
     const z = h('div', { class: 'pj-vid' + (aff ? ' aff' : '') }), lib = aff ? '▶ Musique' : '▶', carte = h('div', { class: 'pj-c pj-img' }, z, h('div', { class: 'pj-t' }, h('b', { title: p.nom }, sansExt(p.nom)), h('small', {}, '🎬 Vidéo avec le son · ' + taillePj(p.taille))), dl), deja = VIDS.get(p.id);
@@ -1878,10 +1896,10 @@
     if (deja) { const joue = deja.__joue; z.append(deja); if (joue) setTimeout(() => { if (deja.isConnected) deja.play().catch(() => {}); }, 0); return carte; }
     const bt = h('button', { type: 'button', class: 'vid-bt', title: 'Lire la vidéo avec le son', 'aria-label': 'Lire la vidéo « ' + sansExt(p.nom) + ' »' }, lib); z.append(bt);
     bt.addEventListener('click', async () => { if (bt.disabled) return; bt.disabled = true; bt.textContent = '⏳';
-      try { const d = PJ_DATA.get(p.id) || await dataPj(p), v = VIDS.get(p.id) || creerVideo(p, d), ici = bt.isConnected ? bt.parentNode : document.querySelector('.pj-vid[data-vid="' + p.id + '"]'); if (!ici) return; const im = ici.querySelector('img'); if (im) v.addEventListener('ended', () => { VIDS.delete(p.id); bt.disabled = false; bt.textContent = lib; if (v.parentNode) v.parentNode.replaceChildren(im, bt); }); /* fin : le GIF revient */ vider(ici); ici.append(v); v.play().catch(() => {}); }
+      try { const d = p.chemin ? await lienPj(p) : PJ_DATA.get(p.id) || await dataPj(p), v = VIDS.get(p.id) || creerVideo(p, d), ici = bt.isConnected ? bt.parentNode : document.querySelector('.pj-vid[data-vid="' + p.id + '"]'); if (!ici) return; const im = ici.querySelector('img'); if (im) v.addEventListener('ended', () => { VIDS.delete(p.id); bt.disabled = false; bt.textContent = lib; if (v.parentNode) v.parentNode.replaceChildren(im, bt); }); /* fin : le GIF revient */ vider(ici); ici.append(v); v.play().catch(() => {}); }
       catch (e) { toast('Vidéo indisponible : ' + e.message); bt.disabled = false; bt.textContent = lib; } });
-    z.dataset.vid = p.id;
-    quandVisible(carte, async () => { if (aff) try { const d = await dataPj(aff); if (!z.querySelector('video,img')) { const im = h('img', { alt: sansExt(p.nom) }); im.addEventListener('load', caler); im.src = d; z.prepend(im); } } catch (e) {} if (p.taille <= 3 * 1048576) dataPj(p).catch(() => {}); }, !!aff && PJ_DATA.has(aff.id)); // chargée d'avance : la lecture part au premier clic, Safari compris
+    z.dataset.vid = p.id; if (!aff && p.vignette) z.prepend(h('img', { alt: '', src: p.vignette }));
+    quandVisible(carte, async () => { if (aff) try { const d = await dataPj(aff); if (!z.querySelector('video,img')) { const im = h('img', { alt: sansExt(p.nom) }); im.addEventListener('load', caler); im.src = d; z.prepend(im); } } catch (e) {} if (!p.chemin && p.taille <= 3 * 1048576) dataPj(p).catch(() => {}); }, !!aff && PJ_DATA.has(aff.id)); // chargée d'avance : la lecture part au premier clic, Safari compris
     return carte;
   }
   function lignePj(m) {
@@ -1892,8 +1910,9 @@
       if (doc) { const z = carte.querySelector('.pj-ap'), poser = x => { const im = h('img', { alt: 'Aperçu de ' + p.nom }); im.addEventListener('load', caler); im.src = x; vider(z); z.append(im); }; z.title = 'Voir le contenu';
         const mini = () => dataPj(p).then(d => APD.mini(p.id, d, p.type, p.nom)).then(poser).catch(() => { z.textContent = '👁 Aperçu impossible pour ce fichier'; });
         z.addEventListener('click', async e => { e.stopPropagation(); try { const d = await dataPj(p); if (!z.querySelector('img')) mini(); APD.voir(d, p.type, p.nom); } catch (x) { toast('Fichier indisponible : ' + x.message); } });
-        if (p.taille > 3 * 1048576 && !PJ_DATA.has(p.id)) z.textContent = '👁 Voir le contenu'; else quandVisible(carte, mini, PJ_DATA.has(p.id)); }
-      if (img) quandVisible(carte, () => dataPj(p).then(d => { const z = carte.querySelector('.pj-ap'); if (z) { vider(z); const im = h('img', { src: d, alt: p.nom }); im.addEventListener('load', caler); im.addEventListener('error', () => { vider(z); z.textContent = '🖼 Aperçu impossible : téléchargez avec ⬇'; }); z.append(im); z.title = 'Agrandir'; z.addEventListener('click', e => { e.stopPropagation(); const fond = h('div', { class: 'pj-zoom', title: 'Fermer' }, h('img', { src: d, alt: p.nom })); fond.addEventListener('click', () => fond.remove()); document.body.append(fond); }); } }).catch(() => { const z = carte.querySelector('.pj-ap'); if (z) z.textContent = '🖼'; }), PJ_DATA.has(p.id));
+        if (p.vignette) poser(p.vignette); else if (p.taille > 3 * 1048576 && !PJ_DATA.has(p.id)) z.textContent = '👁 Voir le contenu'; else quandVisible(carte, mini, PJ_DATA.has(p.id)); }
+      if (img && p.chemin && p.vignette) { const z = carte.querySelector('.pj-ap'), im = h('img', { src: p.vignette, alt: p.nom }); im.addEventListener('load', caler); vider(z).append(im); z.title = 'Agrandir'; z.addEventListener('click', e => { e.stopPropagation(); ouvrirPj(p); }); }
+      else if (img) quandVisible(carte, () => dataPj(p).then(d => { const z = carte.querySelector('.pj-ap'); if (z) { vider(z); const im = h('img', { src: d, alt: p.nom }); im.addEventListener('load', caler); im.addEventListener('error', () => { vider(z); z.textContent = '🖼 Aperçu impossible : téléchargez avec ⬇'; }); z.append(im); z.title = 'Agrandir'; z.addEventListener('click', e => { e.stopPropagation(); const fond = h('div', { class: 'pj-zoom', title: 'Fermer' }, h('img', { src: d, alt: p.nom })); fond.addEventListener('click', () => fond.remove()); document.body.append(fond); }); } }).catch(() => { const z = carte.querySelector('.pj-ap'); if (z) z.textContent = '🖼'; }), PJ_DATA.has(p.id));
       return carte; }));
   }
   // ---------- v22 (22/12) : messages vocaux ----------
@@ -1925,7 +1944,6 @@
     return z;
   }
   const FORMATS_VOC = [['audio/mp4;codecs=mp4a.40.2', 'm4a'], ['audio/mp4', 'm4a'], ['audio/webm;codecs=opus', 'webm'], ['audio/webm', 'webm'], ['audio/ogg;codecs=opus', 'ogg']];
-  const VOC_MAX = 300; // 5 minutes
   function aideMicro(e, msg) { // v27 : explique comment autoriser le micro, selon l'appareil
     const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1), andr = /Android/.test(ua), dock = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
     const chrome = /Chrome\/|CriOS\//.test(ua) && !/Edg\//.test(ua), safari = /Safari\//.test(ua) && !chrome && !/Edg\//.test(ua);
@@ -1949,7 +1967,7 @@
       zone.append(h('span', { class: 'voc-point' }), h('span', {}, 'Enregistrement… '), tps, h('small', {}, ' · ➤ pour envoyer'),
         h('button', { type: 'button', class: 'btn btn-petit', onclick: () => arreter(true) }, '✕ Annuler'),
         h('button', { type: 'button', class: 'btn btn-petit', title: 'Arrêter pour réécouter avant d\'envoyer', onclick: () => arreter(false) }, '■ Réécouter'));
-      chrono = setInterval(() => { if (!zone.isConnected || E.voc !== v) { clearInterval(chrono); return; } const s = (Date.now() - v.t0) / 1000; tps.textContent = dureeTxt(s); if (s >= VOC_MAX) arreter(false); }, 250); };
+      chrono = setInterval(() => { if (!zone.isConnected || E.voc !== v) { clearInterval(chrono); return; } const s = (Date.now() - v.t0) / 1000; tps.textContent = dureeTxt(s); }, 250); };
     const arreter = annule => { const v = E.voc; if (!v) return Promise.resolve(null); v.annule = !!annule; try { if (v.rec.state !== 'inactive') v.rec.stop(); } catch (e) { v.terminer(); } return v.fini; };
     bt.addEventListener('click', async () => {
       bt.classList.remove('voc-appel');
@@ -2115,13 +2133,9 @@
     const fichiers = ((E.wa.fich || (E.wa.fich = {}))[k] || (E.wa.fich[k] = [])), zPj = h('div', { class: 'pj-choix' }); // v29 : gardés si l'écran est redessiné
     const majPj = () => { vider(zPj); fichiers.forEach((f, i) => { const x = h('button', { type: 'button', class: 'pj-s', title: 'Supprimer', onclick: () => { fichiers.splice(i, 1); majPj(); } }, 'Supprimer');
       if (f.__duree != null) { const ch = h('span', { class: 'pj-chip voc-chip' }, '🎤 Vocal ' + dureeTxt(f.__duree) + ' · réécoutez avant d\'envoyer'); lirePj(f).then(d => ch.insertBefore(lecteurVocal({ nom: f.name, type: f.type }, d), ch.firstChild)); ch.append(x); zPj.append(ch); }
-      else if (estDoc(f) && !f.__ko) {  x.setAttribute('aria-label', 'Supprimer « ' + f.name + ' »'); const im = h('img', { alt: 'Aperçu de ' + f.name, title: 'Voir le contenu' }), pv = h('span', { class: 'pj-prev pv-doc' }, im, h('small', { title: f.name }, iconePj(f.type, f.name) + ' ' + f.name), x);
-        im.addEventListener('click', () => APD.voir(f.__ap, f.type, f.name)); (f.__ap ? Promise.resolve(f.__ap) : lirePj(f)).then(d => { f.__ap = d; return APD.mini(f, d, f.type, f.name); }).then(s => { im.src = s; }).catch(() => { f.__ko = true; majPj(); }); zPj.append(pv); }
-      else if (/^image\//.test(f.type) && !f.__ko) {  x.setAttribute('aria-label', 'Supprimer « ' + f.name + ' »'); const im = h('img', { alt: f.name, title: 'Agrandir' }), pv = h('span', { class: 'pj-prev' }, im, x);
-        im.addEventListener('error', () => { f.__ko = true; majPj(); }); im.addEventListener('click', () => { const fond = h('div', { class: 'pj-zoom', title: 'Fermer' }, h('img', { src: im.src, alt: f.name })); fond.addEventListener('click', () => fond.remove()); document.body.append(fond); });
-        (f.__ap ? Promise.resolve(f.__ap) : lirePj(f)).then(d => { f.__ap = d; im.src = d; }).catch(() => { f.__ko = true; majPj(); }); zPj.append(pv); }
-      else zPj.append(h('span', { class: 'pj-chip' }, iconePj(f.type, f.name) + ' ' + f.name + ' · ' + taillePj(f.size), x)); }); };
-    const ajouterPj = L => { for (const f of L) { if (fichiers.length >= PJ_NB) { msg.textContent = PJ_NB + ' fichiers au maximum par message.'; break; } if (f.size > PJ_MAX) { msg.textContent = '« ' + f.name + ' » dépasse 8 Mo : envoyez-le par e-mail ou réduisez-le.'; continue; } if (!f.size) continue; fichiers.push(f); } majPj(); ta.focus(); };
+      });
+      const zG = h('div', {}); if (fichiers.some(f => f.__duree == null)) { zPj.append(zG); EVR.choix(zG, fichiers.filter(f => f.__duree == null), f => { fichiers.splice(fichiers.indexOf(f), 1); majPj(); }); } };
+    const ajouterPj = L => { for (const f of L) { if (fichiers.length >= PJ_NB) { msg.textContent = PJ_NB + ' fichiers au maximum par message.'; break; } if (!f.size) continue; fichiers.push(f); } majPj(); ta.focus(); };
     const envoyer = async (texteForce) => {
       if (typeof texteForce !== 'string' && voc.actif()) { b.disabled = true; msg.textContent = '🎤 Fin de l\'enregistrement…'; await voc.finir(); b.disabled = false; msg.textContent = ''; } // v29 : ➤ pendant l'enregistrement = arrêter et envoyer
       let t = typeof texteForce === 'string' ? texteForce : ta.value.trim(); const pj = typeof texteForce === 'string' ? [] : fichiers.slice();
@@ -2131,9 +2145,10 @@
       const corps = { de: E.profil.cle, texte: t, tags: [...tags], sess: sSel.value || null, tache: tSel.value || null };
       if (rep) corps.repond = rep.id;
       if (k === 'equipe') corps.a = 'tous'; else if (k.startsWith('g:')) { corps.a = 'groupe'; corps.conv = +k.slice(2); } else corps.a = k.slice(2);
-      try { const cree = await api('p_messages', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(corps) }), id = cree && cree[0] && cree[0].id;
+      try { const PR = []; for (const f of pj) PR.push(await EVR.deposer(f.__p || (f.__p = EVR.piece(f)), 1, x => { msg.textContent = 'Envoi de « ' + f.name + ' » : ' + Math.round(x * 100) + ' %'; })); // les fichiers d'abord : si l'un échoue, rien n'est parti
+        const cree = await api('p_messages', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(corps) }), id = cree && cree[0] && cree[0].id;
         if (pj.length) { if (!id) throw new Error('message créé sans numéro'); const rates = [], gardes = [];
-          for (const f of pj) { try { await api('p_pj', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ msg: id, cle: E.profil.cle, nom: f.name.slice(0, 200), type: (f.type || 'application/octet-stream').slice(0, 120), taille: f.size, data: await lirePj(f) }) }); } catch (e) { rates.push(f.name); gardes.push(f); } }
+          for (const [i, f] of pj.entries()) { try { await poserPj(id, PR[i]); } catch (e) { rates.push(f.name); gardes.push(f); } }
           if (gardes.length === pj.length && /^(📎|🎤) /.test(t) && !(brut || '').trim()) { // rien n'est passé : on retire le message vide et on garde le vocal ou le fichier
             try { await api('rpc/p_msg_action', { method: 'POST', body: JSON.stringify({ p_id: id, p_action: 'annuler', p_texte: null }) }); await api('p_msg_masque', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ msg: id, cle: E.profil.cle }) }).catch(() => {}); (E.masq = E.masq || new Set()).add(id); E.msgs = E.msgs.filter(x => x.id !== id); } catch (e) {}
             throw new Error('le fichier n\'est pas passé'); }
@@ -2150,7 +2165,7 @@
     const zPan = h('div', {});
     const insererEmo = em => { const d = ta.selectionStart ?? ta.value.length, f = ta.selectionEnd ?? d; ta.value = ta.value.slice(0, d) + em + ta.value.slice(f); ta.focus(); ta.setSelectionRange(d + em.length, d + em.length); };
     const inPj = h('input', { type: 'file', multiple: true, hidden: true }); inPj.addEventListener('change', () => { ajouterPj([...inPj.files]); inPj.value = ''; });
-    const bPj = h('button', { type: 'button', title: 'Joindre un fichier (Bureau, Téléchargements…), 8 Mo maximum', 'aria-label': 'Joindre un fichier' }, '📎'); bPj.addEventListener('click', () => inPj.click());
+    const bPj = h('button', { type: 'button', title: 'Joindre un fichier, une photo ou une vidéo', 'aria-label': 'Joindre un fichier' }, '📎'); bPj.addEventListener('click', () => inPj.click());
     const voc = enregistreur(k, fi => { const i = fichiers.findIndex(x => x.__duree != null); if (i >= 0) fichiers.splice(i, 1); fichiers.push(fi); majPj(); b.focus(); }, msg);
     const bEmo = h('button', { type: 'button', title: 'Émojis', 'aria-label': 'Émojis' }, '😊'), bStk = h('button', { type: 'button', title: 'Autocollants animés (GIF)', 'aria-label': 'Autocollants animés' }, '🎞');
     const bBravo = h('button', { type: 'button', class: 'bt-bravo', title: 'Envoyer le GIF « Bravo ! » EVIDENCIA', 'aria-label': 'Envoyer le GIF Bravo EVIDENCIA' }, lesGif().length > 1 ? '👏 GIF' : '👏 GIF Bravo');
@@ -2474,7 +2489,7 @@ function bilanCalc(ev, rets, a, b, jourDe){
   }
   // ---------- Confier une tâche (v44) ----------
   function formTache(pre) {
-    const t = pre.id ? pre : null, d = t ? t.data : pre, c = vider($('p-corps')), msg = h('p', { class: 'msg' }), V = VOLS[SC() === 'mba' ? 'mba' : 'fc'].eq, ss = E.tout.filter(s => !exclue(s) && dansPerim(s) && ((s.fin || s.debut) >= ajoutJours(auj(), -30) || s.id === d.sess)).sort((x, y) => x.debut.localeCompare(y.debut));
+    const t = pre.id ? pre : null, d = t ? t.data : pre, c = vider($('p-corps')), msg = h('p', { class: 'msg' }), V = [...VOLS[SC() === 'mba' ? 'mba' : 'fc'].eq, ...DEST()], ss = E.tout.filter(s => !exclue(s) && dansPerim(s) && ((s.fin || s.debut) >= ajoutJours(auj(), -30) || s.id === d.sess)).sort((x, y) => x.debut.localeCompare(y.debut));
     const I = { pour: h('select', {}, h('option', { value: '' }, 'Choisir'), [...new Set([...V, ...(t ? [t.pour] : [])])].map(k => h('option', { value: k, selected: k === (t ? t.pour : d.pour) }, estMoi(k) ? 'Moi-même' : nomComplet(k)))), titre: h('input', { type: 'text', maxlength: 200 }), ech: h('input', { type: 'date' }), sess: h('select', {}, h('option', { value: '' }, 'Aucune'), ss.map(s => h('option', { value: s.id, selected: s.id === d.sess }, dateFr(s.debut) + ' · ' + (s.data.client || '') + ' · ' + (s.data.titre || s.id)))), note: h('textarea', { maxlength: 1000, rows: '3' }) };
     for (const [k, e] of Object.entries(I)) { e.dataset.champ = 't-' + k; if (['titre', 'ech', 'note'].includes(k)) e.value = d[k] || ''; } if (t) I.pour.disabled = I.sess.disabled = true;
     const b = h('button', { class: 'btn btn-plein', onclick: async () => {
@@ -3526,17 +3541,31 @@ function bindRi2(m){
   // ---------- v96 : contact direct Ouarda / chargés de compte (contact.js), relié à la Messagerie et aux Tâches ----------
   const lxSess = s => ({ id: s.id, client: s.data.client || '', titre: s.data.titre || '', debut: s.debut || '', fin: s.fin || '', pf: s.pf || s.data.pf || '' });
   const lxFc = () => (E.tout || []).filter(s => s.esp !== 'mba' && !exclue(s)), LXV = new Set();
+  const lxTacheNeuve = async f => { const id = 'T-eq' + alea(10); await api('p_retours', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ cle: E.profil.cle, type: 'tnouv', cible: id, texte: JSON.stringify(f) }) }); try { E.taches = await api('p_taches?select=id,pour,data'); } catch (e) {} return id; };
   if (window.LX) LX.init({
     moi: () => E.profil ? E.profil.cle : '', nom: nomDe, photo: photoDe, toast, logo: c => { const k = logoCle(c); return k && LOGO_EXT[k] ? 'logos/' + k + '.' + LOGO_EXT[k] : ''; },
     dest: () => { const k = E.profil && E.profil.cle; return !k ? [] : k === 'ouarda' ? ['sabrina', 'rahim'] : ['sabrina', 'rahim'].includes(k) ? ['ouarda'] : ['direction', 'fethi'].includes(k) ? ['ouarda', 'sabrina', 'rahim'] : []; },
     sessions: () => lxFc().map(lxSess), session: id => { const s = sessionDe(id); return s && s.esp !== 'mba' ? lxSess(s) : null; },
     pf: c => { const L = lxFc().filter(s => s.data.client === c && (s.pf || s.data.pf)).sort((x, y) => String(y.debut).localeCompare(String(x.debut))); return L[0] ? L[0].pf || L[0].data.pf : ''; },
     msgs: () => E.msgs || [], vu: id => (E.vu && E.vu.get(id)) || [],
-    creerTache: async f => { const id = 'T-eq' + alea(10); await api('p_retours', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ cle: E.profil.cle, type: 'tnouv', cible: id, texte: JSON.stringify(f) }) }); try { E.taches = await api('p_taches?select=id,pour,data'); } catch (e) {} return id; },
+    creerTache: f => lxTacheNeuve(f),
     etatTache: async (id, type) => { const t = (E.taches || []).find(x => x.id === id), d = t ? t.data : {}; if ((type === 'tache_recu' && d.recu) || (type === 'tache_cours' && d.st === 'cours') || ['fait', 'confirme'].includes(d.st) || (E.retours || []).some(r => r.cible === id && r.type === type && !r.traite)) return; await envoyerRetour(type, id, '', true); },
     envoyer: async m => { await api('p_messages', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ de: E.profil.cle, a: m.a, sess: m.sess || null, tache: m.tache || null, texte: m.texte, tags: [], repond: m.repond || null }) }); await chargerEchanges().catch(() => {}); },
     lu: ids => marquerLu(ids.map(i => 'msg:' + i)), maj: () => { lateral(); lxRedessiner(); },
     ouvrirSession: id => ficheSession(id), ouvrirDiscussion: m => { marquerLu(['msg:' + m.id]).then(lateral).catch(() => {}); repondre(m); }
+  });
+  // ---------- Envoi rapide (envoi.js) : la barre de visages, en haut de chaque écran ----------
+  const EV_RANG = ['direction', 'fethi', 'sabrina', 'rahim', 'ouarda', 'loudmila', 'mohamed', 'akila', 'imene', 'radia', 'amine', 'lynda'], evRang = k => (EV_RANG.indexOf(k) + 1) || 99;
+  let EV_VID = null; function evBarre() { try { if (window.EVR && E.profil) EVR.barre($('evr-barre'), { mince: E.vue === 'messages' }); } catch (e) {} }
+  if (window.EVR) EVR.init({
+    moi: () => E.profil ? E.profil.cle : '', nom: nomDe, photo: photoDe, toast, aideMicro, dest: () => E.profil ? DEST().sort((x, y) => evRang(x) - evRang(y)) : [],
+    creerTache: f => lxTacheNeuve(f), deposer: deposerPj, deja: e => api('rpc/p_fichier_deja', { method: 'POST', body: JSON.stringify({ p_sha: e }) }), place: () => E.profil && ['direction', 'fethi'].includes(E.profil.cle) ? api('rpc/p_fichiers_place', { method: 'POST', body: '{}' }) : Promise.resolve(null), maj: () => { lateral(); lxRedessiner(); },
+    envoyer: async m => { const c = await api('p_messages', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ de: E.profil.cle, a: m.a, sess: null, tache: m.tache || null, texte: m.texte, tags: [] }) }), id = c && c[0] && c[0].id; if (!id) throw new Error('message sans numéro');
+      const rates = []; for (const d of m.fichiers || []) { let e = 1; for (;;) try { await poserPj(id, d); break; } catch (x) { if (e++ >= 3) { rates.push(d.nom); break; } await new Promise(ok => setTimeout(ok, 900 * e)); } } if (rates.length) toast('⚠ Non joint : ' + rates.join(', ') + '. Renvoyez ce fichier depuis la Messagerie.');
+      await chargerPj().catch(() => {}); await chargerEchanges().catch(() => {}); },
+    fichiersTache: id => { const V = new Set(); return (E.msgs || []).filter(m => m.tache === id && !m.supprime).flatMap(pjDe).filter(p => !V.has(p.nom + p.taille) && V.add(p.nom + p.taille)); },
+    ouvrirPj: async (id, b) => { const p = [...(E.pj || new Map()).values()].flat().find(x => x.id === id); if (p) try { await ouvrirPj(p); } catch (e) { toast('Fichier indisponible : ' + e.message); } },
+    video: () => EV_VID || (EV_VID = new Promise((ok, ko) => { const s = document.createElement('script'); s.src = 'envoi-video.js?v=' + VERSION_PORTAIL; s.onload = () => ok(window.EVRV); s.onerror = () => { EV_VID = null; ko(new Error('outil vidéo indisponible')); }; document.head.append(s); }))
   });
   async function lxRedessiner() { if (!['messages', 'logistique', 'taches', 'journee'].includes(E.vue)) return; await libre(); if (E.profil && $('voile').hidden && !occupe()) aller(E.vue, !E.pile.length); }
   // Demandes non lues : montrées une seule fois par ouverture, retirées de l'écran dès qu'elles sont lues ailleurs
@@ -3700,8 +3729,8 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 101;
-  const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.LX && LX.occupe()) || document.documentElement.dataset.loOuvert || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
+  const VERSION_PORTAIL = 102;
+  const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.LX && LX.occupe()) || (window.EVR && EVR.occupe()) || document.documentElement.dataset.loOuvert || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé
   async function majEcran(e0) {
