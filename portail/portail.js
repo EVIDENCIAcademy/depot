@@ -3655,8 +3655,8 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 90;
-  const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
+  const VERSION_PORTAIL = 91;
+  const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || document.documentElement.dataset.loOuvert || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé
   async function majEcran(e0) {
