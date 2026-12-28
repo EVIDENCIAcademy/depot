@@ -13,11 +13,14 @@
   const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
   const MOIS_L = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
   // Menu : [clé, libellé, icône, module requis]
+  // v83 : les produits du CRM, pour la direction et pour qui a le CRM complet (E.crmTout, décidé par la base)
+  const PRODS = { mg: ['MBA Management', 'promotions', ['accmg', 'mgplan', 'mgint', 'mgpart', 'mgcas', 'mgpfe', 'mgel', 'mgavis', 'mgmsg', 'mgacc']], cert: ['Certificats', 'attestations', ['acccert', 'crm_cert', 'cat_cert', 'prod_cert']], el: ['E-learning', 'sessions', ['accel', 'crm_el', 'cat_el', 'prod_el']], as: ['Assessments', 'evaluations', ['accas', 'crm_as', 'cat_as', 'prod_as']] };
+  const VOL_PR = ['crm_mba', 'crm_fc', ...Object.values(PRODS).flatMap(x => x[2])], prodDe = v => Object.keys(PRODS).find(k => PRODS[k][2].includes(v));
   const MENU = [
     ['accueil', 'Accueil', '🏠', '*'], ['choix', 'Choix du volet', '🏠', '*'], ['journee', 'Ma journée', '🏠', 'journee'], ['monplanning', 'Mon planning', '📅', 'planning'], ['taches', 'Mes tâches', '✅', 'taches'], ['messages', 'Messagerie', '💬', '*'],
     ['sessions', 'Sessions', '📚', 'sessions'], ['prospection', 'Prospection MBA Corporate', '📈', 'prospection'], ['planning', 'Planning', '🗓️', 'planning'], ['documents', 'Suivi des documents', '📨', 'documents'], ['equipe', 'Tâches de l\'équipe', '👥', 'equipe'], ['monrapport', 'Mon rapport', '📊', '*'],
     ['logistique', 'Logistique', '✈️', 'logistique'], ['rapports', 'Rapport post-formation', '📝', 'rapports'], ['evaluations', 'Évaluations à chaud', '⭐', 'evaluations'], ['dossiers', 'Dossiers post-formation', '🗂️', 'dossiers'], ['envois', 'Envois de la semaine', '📤', 'envois'], ['attestations', 'Attestations', '🎓', 'attestations'], ['repertoire', 'Répertoire', '📇', 'repertoire'],
-    ...['crmacc', 'crm', 'crmj', 'crmdoc', 'crmcamp', 'crmoff'].map(v => [v, 'CRM', '👥', 'crm']), ...['facfac', 'facav', 'facdev', 'facbc', 'faccli', 'facfour'].map(v => [v, 'Facturation EVIDENCIA', '🧾', '*'])]; // v68 : la facturation s'ouvre quand la base répond oui (E.fac) ; CRM : module 'crm', donné personne par personne
+    ...['crmacc', 'crm', 'crmj', 'crmdoc', 'crmcamp', 'crmoff', ...VOL_PR].map(v => [v, 'CRM', '👥', 'crm']), ...['facfac', 'facav', 'facdev', 'facbc', 'faccli', 'facfour'].map(v => [v, 'Facturation EVIDENCIA', '🧾', '*'])]; // v68 : la facturation s'ouvre quand la base répond oui (E.fac) ; CRM : module 'crm', donné personne par personne
   // Code couleur de l'application (option B) : collaborateurs et portefeuilles
   const EQUIPE = {
     sabrina: ['Sabrina', '#38B6FF', 'Chargée de compte'], rahim: ['Rahim', '#072F61', 'Chargé de compte'],
@@ -150,7 +153,7 @@
     filtres: { q: '', per: 'avenir', pf: null }, docs: { tab: 'sem', q: '', todo: false }, tq: { st: 'ouvertes', qui: 'tous', q: '' },
     repCat: 'intervenant', repQ: '', mois: null, pile: [] };
   const a = m => E.profil && E.profil.modules.includes(m);
-  const visible = v => { const m = MENU.find(x => x[0] === v); return !!m && (m[3] === '*' || a(m[3])) && !(/^fac/.test(v) && !E.fac) && !(v === 'choix' && !deux()) && !(v === 'monrapport' && ['direction', 'fethi'].includes(E.profil.cle)) && !(v === 'documents' && SC() === 'mba') && !(v === 'prospection' && SC() === 'fc'); };
+  const visible = v => { const m = MENU.find(x => x[0] === v); return !!m && (m[3] === '*' || a(m[3])) && !(VOL_PR.includes(v) && !E.crmTout) && !(/^fac/.test(v) && !E.fac) && !(v === 'choix' && !deux()) && !(v === 'monrapport' && ['direction', 'fethi'].includes(E.profil.cle)) && !(v === 'documents' && SC() === 'mba') && !(v === 'prospection' && SC() === 'fc'); };
   const mesTaches = () => E.taches.filter(t => t.pour === E.profil.cle);
   const cleVu = () => 'evp-vu-' + E.profil.cle;
   // Périmètre du poste (sessions où l'on agit) ; le planning, lui, montre l'agenda complet
@@ -464,7 +467,7 @@
     try { if (!(await charger())) return; }
     catch (e) { if (auth && e.message === HORS_LIGNE) { afficherConnexion('Pas de connexion Internet : l\'application s\'ouvrira toute seule dès son retour.'); setTimeout(() => { if (auth && !$('ecran-connexion').hidden && !$('c-mdp').value) demarrer(); }, 5000); return; } if (e.message !== '401') afficherConnexion(e.message === 'session expirée' ? 'Votre session a expiré, reconnectez-vous.' : 'Connexion impossible : ' + e.message); return; }
     $('c-moi').textContent = ''; try { caches.open('evidencia-reglages').then(c => c.put('moi', new Response(MOI))).catch(() => {}); } catch (e) {} // v42 : les alertes rouvrent le bon accès
-    $('ecran-connexion').hidden = true; $('ecran-portail').hidden = false; if (window.EVA) EVA.demarrer(outilsAppel); if (window.EVN) EVN.demarrer({ api, h, toast, ouvrir: ouvrirLien }); if (window.CRM && a('crm')) CRM.demarrer(outilsCrm()); ouvrirFac((location.hash || '').slice(1));
+    $('ecran-connexion').hidden = true; $('ecran-portail').hidden = false; if (window.EVA) EVA.demarrer(outilsAppel); if (window.EVN) EVN.demarrer({ api, h, toast, ouvrir: ouvrirLien }); E.crmTout = dirU() && !!window.CRM && a('crm'); VOL_V.crm[0] = E.crmTout ? 'Tous les prospects' : 'Mes prospects'; { const v = (location.hash || '').slice(1); E.crmVoulu = VOL_PR.includes(v) ? v : ''; } if (window.CRM && a('crm')) CRM.demarrer(outilsCrm()); ouvrirFac((location.hash || '').slice(1));
     const eq = EQUIPE[E.profil.cle] || [E.profil.nom, '#7281A4', ''];
     vider($('moi')).append(avatar(E.profil.cle), h('div', {}, h('b', {}, eq[0]), h('small', {}, eq[2] + (monPf() ? ' · portefeuille ' + monPf() : ''))));
     const voulu = (location.hash || '').slice(1), sid = /^s-/.test(voulu) ? voulu.slice(2) : '';
@@ -532,11 +535,13 @@
     sessions: ['Sessions', 'sessions', 'Toutes les formations de l\'école'], planning: ['Planning', 'planning', 'Le calendrier commun et la recherche'], rapports: ['Rapport post-formation', 'rapports', 'Rapport de l\'intervenant et rapport final'], evaluations: ['Évaluations à chaud', 'evaluations', 'Les notes et avis des apprenants'],
     prospection: ['Prospection', 'prospects', 'Les appels et le suivi des conseillers'], documents: ['Suivi des documents', 'documents', 'Ce qui est envoyé, reçu ou manquant'], logistique: ['Logistique', 'logistique', 'Hôtels, vols et fournitures'], attestations: ['Attestations', 'attestations', 'Numéros, étapes et envois'],
     envois: ['Envois de la semaine', 'envois'], dossiers: ['Dossiers post-formation', 'dossiers', 'Le dossier complet de chaque session'], repertoire: ['Répertoire', 'repertoire', 'Intervenants et contacts'],
-    crmacc: ['Accueil et chiffres', 'pilotage'], crm: ['Mes prospects', 'prospects'], crmj: ['Rappels', 'evenements'], crmdoc: ['Offres et devis', 'facturation'], crmcamp: ['Campagnes', 'envois'], crmoff: ['Offres standard', 'dossiers'],
+    crmacc: ['Accueil et chiffres', 'pilotage'], crm: ['Mes prospects', 'prospects'], crmj: ['Rappels', 'evenements'], crmdoc: ['Offres et devis', 'facturation'], crmcamp: ['Campagnes', 'envois'], crmoff: ['Offres standard', 'dossiers'], crm_mba: ['Prospects (CRM)', 'prospects', 'Les prospects MBA Corporate'], crm_fc: ['Prospects (CRM)', 'prospects', 'Les prospects de la formation continue'],
+    accmg: ['Accueil', 'accueil'], mgplan: ['Planning', 'planning'], mgint: ['Intervenants', 'equipe'], mgpart: ['Participants', 'repertoire'], mgcas: ['Mini-cas', 'documents'], mgpfe: ['Projets de fin d\'études', 'promotions'], mgel: ['E-learning', 'sessions'], mgavis: ['Avis', 'evaluations'], mgmsg: ['Messagerie', 'messages'], mgacc: ['Accès', 'dossiers'],
+    acccert: ['Accueil', 'accueil'], crm_cert: ['Prospects', 'prospects'], cat_cert: ['Certificats', 'dossiers'], prod_cert: ['Sessions de certificats', 'planning'], accel: ['Accueil', 'accueil'], crm_el: ['Prospects', 'prospects'], cat_el: ['Parcours e-learning', 'dossiers'], prod_el: ['Déploiements clients', 'planning'], accas: ['Accueil', 'accueil'], crm_as: ['Prospects', 'prospects'], cat_as: ['Types d\'assessments', 'dossiers'], prod_as: ['Évaluations', 'planning'],
     facdev: ['Devis', 'documents'], facbc: ['Bons de commande', 'logistique'], facfac: ['Factures', 'facturation'], facav: ['Factures d\'avoir', 'facturation'], faccli: ['Clients', 'clients'], facfour: ['Fournisseurs', 'logistique'] }; // v68
   const VOL_CRM = ['crmacc', 'crm', 'crmj', 'crmdoc', 'crmcamp', 'crmoff'], VOL_FAC = ['facfac', 'facav', 'facdev', 'facbc', 'faccli', 'facfour'];
-  const VOLS = { mba: { nom: 'MBA Corporate', ico: 'promotions', eq: ['mohamed', 'akila', 'imene', 'radia', 'amine'], main: ['prospection', 'sessions', 'planning', 'repertoire'], plus: ['rapports', 'evaluations', 'attestations', 'envois', 'dossiers', 'logistique'] },
-    fc: { nom: 'Formation continue', ico: 'sessions', eq: ['sabrina', 'rahim', 'ouarda', 'loudmila', 'lynda', 'mohamed', 'amine'], main: ['sessions', 'planning', 'rapports', 'evaluations', 'documents'], plus: ['logistique', 'attestations', 'envois', 'dossiers', 'repertoire'] } };
+  const VOLS = { mba: { nom: 'MBA Corporate', ico: 'promotions', eq: ['mohamed', 'akila', 'imene', 'radia', 'amine'], main: ['prospection', 'crm_mba', 'sessions', 'planning', 'repertoire'], plus: ['rapports', 'evaluations', 'attestations', 'envois', 'dossiers', 'logistique'] },
+    fc: { nom: 'Formation continue', ico: 'sessions', eq: ['sabrina', 'rahim', 'ouarda', 'loudmila', 'lynda', 'mohamed', 'amine'], main: ['sessions', 'planning', 'rapports', 'evaluations', 'documents', 'crm_fc'], plus: ['logistique', 'attestations', 'envois', 'dossiers', 'repertoire'] } };
   const VOL_POSTE = { ouarda: ['logistique', 'attestations'], loudmila: ['dossiers'] }; // les écrans du poste restent toujours visibles
   const VOL_COMMUN = ['journee', 'monplanning', 'taches', 'messages', 'equipe', 'monrapport'];
   const deux = () => !!E.profil && (E.profil.scope === 'tout' || double());
@@ -546,14 +551,16 @@
   const grpDe = v => VOL_FAC.includes(v) || v === 'equipe' ? 'dir' : ['repertoire', 'choix'].includes(v) || VOL_COMMUN.includes(v) ? E.grp || 'crm' : 'crm';
   const dirSous = () => [['equipe', 'Tâches de l\'équipe', 'equipe', 'Ce qui est confié à chacun'], ['facfour', 'Fournisseurs', 'logistique', 'Hôtels, traiteurs, prestataires'], ['repertoire', 'Intervenants', 'repertoire', 'Le répertoire complet'], ['facfac', 'Facturation', 'facturation', 'Factures, devis, bons de commande']].filter(x => VOL_FAC.includes(x[0]) ? E.fac : visible(x[0]));
   const versDir = v => { E.grp = 'dir'; aller(v); }, versCrm = () => { E.grp = 'crm'; aller(window.CRM && a('crm') ? 'crmacc' : 'accueil'); };
+  const tetePr = (k, bt) => { const [nom, ico, L] = PRODS[k], on = L.includes(E.vue); return [h('button', { class: 'vtete' + (k === 'mg' ? ' mg' : ''), type: 'button', 'data-volet': 'p-' + k, 'aria-pressed': String(on), onclick: () => { E.grp = 'crm'; aller(L[0]); } }, h('span', { class: 'vti' }, volIco(ico, 17)), h('b', {}, nom)), on ? h('div', { class: 'vme vsous', role: 'group', 'aria-label': nom }, L.map(bt)) : null]; };
   function menuDirection(menu, bt) {
-    const g = E.grp = grpDe(E.vue), crmV = VOL_CRM.includes(E.vue), fac = VOL_FAC.includes(E.vue);
+    const g = E.grp = grpDe(E.vue), pr = prodDe(E.vue), crmV = VOL_CRM.includes(E.vue), fac = VOL_FAC.includes(E.vue);
     const tete = (id, nom, ico, on, go, t = 20) => h('button', { class: 'vtete', type: 'button', 'data-volet': id, 'aria-pressed': String(on), onclick: go }, h('span', { class: 'vti' }, volIco(ico, t)), h('b', {}, nom));
-    const prod = ['mba', 'fc'].map(e => tete(e, VOLS[e].nom, VOLS[e].ico, !crmV && SC() === e && !VOL_COMMUN.includes(E.vue), () => { E.grp = 'crm'; ouvrirVolet(e); }, 17));
+    const prod = ['mba', 'fc'].map(e => tete(e, VOLS[e].nom, VOLS[e].ico, !crmV && !pr && SC() === e && !VOL_COMMUN.includes(E.vue), () => { E.grp = 'crm'; ouvrirVolet(e); }, 17)); if (E.crmTout) { prod.splice(1, 0, ...tetePr('mg', bt)); for (const k of ['cert', 'el', 'as']) prod.push(...tetePr(k, bt)); }
     const sous = dirSous().map(([v, l, i]) => tete('d-' + v, l, i, v === 'facfac' ? fac && E.vue !== 'facfour' : E.vue === v, () => versDir(v), 17));
     menu.append(h('div', { class: 'vsel', role: 'group', 'aria-label': 'Choisir le volet' }, tete('crm', 'CRM', 'prospects', g === 'crm' && crmV, versCrm), g === 'crm' ? h('div', { class: 'vprod', role: 'group', 'aria-label': 'CRM' }, prod) : null,
       tete('dir', 'Direction', 'pilotage', false, () => versDir((dirSous().at(-1) || ['equipe'])[0])), g === 'dir' ? h('div', { class: 'vprod', role: 'group', 'aria-label': 'Direction' }, sous) : null));
     if (g === 'dir') { if (fac) menu.append(h('div', { class: 'vme', role: 'group', 'aria-label': 'Facturation' }, VOL_FAC.map(bt))); return true; }
+    if (pr) return true;
     if (crmV) { menu.append(h('div', { class: 'vme', role: 'group', 'aria-label': 'CRM' }, VOL_CRM.map(bt))); return true; }
     return false;
   }
@@ -566,7 +573,7 @@
     const range = dirU() && menuDirection(menu, bt);
     if (!dirU()) menu.append(h('div', { class: 'vsel', role: 'group', 'aria-label': 'Volet' }, VV.map(e => h('button', { class: 'vtete', type: 'button', 'data-volet': e, 'aria-pressed': String(SC() === e), onclick: () => ouvrirVolet(e) }, h('span', { class: 'vti' }, volIco(VOLS[e].ico, 20)), h('b', {}, VOLS[e].nom)))));
     if (!range) menu.append(h('div', { class: 'vme' }, bt('accueil'), L.main.map(bt), L.plus.length ? h('button', { class: 'vplus', type: 'button', 'aria-expanded': String(ouv), onclick: () => { localStorage.setItem('ev-vol-plus', ouv ? '0' : '1'); if (ouv && L.plus.includes(E.vue)) aller('accueil'); else lateral(); } }, ouv ? '▾ Moins' : '▸ Suivi et gestion (' + L.plus.length + ')') : null, ouv ? L.plus.map(bt) : null));
-    if (!dirU() && window.CRM && a('crm')) menu.append(h('div', { class: 'vme', role: 'group', 'aria-label': 'CRM' }, h('div', { class: 'grp' }, 'CRM'), VOL_CRM.map(bt)));
+    if (!dirU() && window.CRM && a('crm')) menu.append(h('div', { class: 'vme', role: 'group', 'aria-label': 'CRM' }, h('div', { class: 'grp' }, 'CRM'), VOL_CRM.map(bt)), E.crmTout ? h('div', { class: 'vsel', role: 'group', 'aria-label': 'Produits du CRM' }, h('div', { class: 'grp' }, 'Produits'), h('div', { class: 'vprod' }, ['mg', 'cert', 'el', 'as'].map(k => tetePr(k, bt))), visible('crm_fc') && !L.main.includes('crm_fc') ? h('div', { class: 'vme' }, h('button', { 'data-v': 'crm_fc', class: E.vue === 'crm_fc' ? 'actif' : null, onclick: () => aller('crm_fc') }, h('span', { class: 'vl' }, volIco('sessions', 18), 'Prospects formation continue'))) : null) : null);
     if (!dirU() && E.fac) menu.append(h('div', { class: 'vme', role: 'group', 'aria-label': 'Facturation EVIDENCIA' }, h('div', { class: 'grp' }, 'Facturation EVIDENCIA'), VOL_FAC.map(bt)));
     menu.append(h('div', { class: 'vperso' }, VOL_COMMUN.filter(visible).map(v => h('button', { 'data-v': v, class: E.vue === v ? 'actif' : null, onclick: () => aller(v) }, volIco(VOL_V[v][1], 20), h('span', {}, VOL_V[v][0]), nb(v)))));
     $('ecran-portail').classList.toggle('en-choix', E.vue === 'choix');
@@ -582,7 +589,7 @@
       h('span', { class: 'cxe' }, V.eq.map(k => h('span', {}, avatar(k), h('small', {}, nomDe(k))))), h('span', { class: 'cxg' }, 'Ouvrir')); };
     const module = (nom, ico, txt, go, X) => h('section', { class: 'cxm', 'aria-label': nom }, h('button', { type: 'button', class: 'cxch', onclick: go }, h('span', { class: 'cxi' }, volIco(ico, 32)), h('span', { class: 'cxt' }, h('b', {}, nom), h('em', {}, txt)), h('span', { class: 'cxg' }, 'Ouvrir')),
       h('div', { class: 'cxpr n' + X.length }, X.map(([id, l, i, t, g]) => h('button', { type: 'button', 'data-choix': id, onclick: g }, volIco(i, 26), h('b', {}, l), h('small', {}, t)))));
-    const modules = () => h('div', { class: 'cxs un' }, module('CRM', 'prospects', 'Prospects et produits', versCrm, [['mba', VOLS.mba.nom, VOLS.mba.ico, 'Entreprises et particuliers', () => { E.grp = 'crm'; ouvrirVolet('mba'); }], ['fc', VOLS.fc.nom, VOLS.fc.ico, n ? n + (n > 1 ? ' sessions' : ' session') + ' dans les 7 jours' : 'Entreprises', () => { E.grp = 'crm'; ouvrirVolet('fc'); }]]),
+    const modules = () => h('div', { class: 'cxs un' }, module('CRM', 'prospects', 'Prospects et produits', versCrm, [['mba', VOLS.mba.nom, VOLS.mba.ico, 'Entreprises et particuliers', () => { E.grp = 'crm'; ouvrirVolet('mba'); }], ['fc', VOLS.fc.nom, VOLS.fc.ico, n ? n + (n > 1 ? ' sessions' : ' session') + ' dans les 7 jours' : 'Entreprises', () => { E.grp = 'crm'; ouvrirVolet('fc'); }], ...(E.crmTout ? Object.keys(PRODS).map(k => [k, PRODS[k][0], PRODS[k][1], { mg: 'Gestion des promotions', cert: 'Entreprises et particuliers', el: 'Entreprises', as: 'Entreprises et particuliers' }[k], () => { E.grp = 'crm'; aller(PRODS[k][2][0]); }]) : [])]),
       module('Direction', 'pilotage', 'Équipe, intervenants et facturation', () => versDir((dirSous().at(-1) || ['equipe'])[0]), dirSous().map(([v, l, i, t]) => ['d-' + v, l, i, t, () => versDir(v)])));
     const petit = (v, l, nb) => visible(v) ? h('button', { type: 'button', class: 'cxp', onclick: () => aller(v) }, volIco(VOL_V[v][1], 20), h('span', {}, l), nb ? h('em', {}, nb) : null) : null;
     ajout(c, h('div', { class: 'cx' }, h('img', { class: 'cxl', src: 'logo.png', alt: 'EVIDENCIA' }), h('h1', {}, 'Bonjour ' + nomDe(E.profil.cle)), h('p', {}, 'Où souhaitez-vous travailler ?'), dirU() ? modules() : h('div', { class: 'cxs' }, ['mba', 'fc'].map(carte)), h('div', { class: 'cxb' }, petit('messages', 'Messagerie', nl), petit('taches', 'Mes tâches'))));
@@ -619,14 +626,14 @@
     lateral();
     const ae = document.activeElement, foc = ae && ae.closest && ae.closest('#composeur, .rp') ? ae : null, sel = foc && (foc.tagName === 'TEXTAREA' || foc.id === 'rp-q') ? [foc.selectionStart, foc.selectionEnd] : null; // v29
     const ecS = EC0 && meme ? EC0.saisie() : null, c = vider($('contenu'));
-    ({ accueil: vAccueil, choix: vChoix, evaluations: vEvaluations, journee: vJournee, monplanning: vMonPlanning, sessions: vSessions, documents: vDocuments, planning: vPlanning, taches: vTaches, messages: vMessages, prospection: vProspection, equipe: vEquipe, monrapport: vMonRapport, repertoire: vRepertoire, logistique: vLogistique, rapports: vRapports, dossiers: vDossiers, envois: vEnvois, attestations: vAttestations, ...Object.fromEntries(VOL_CRM.map(k => [k, vCrmEcran])), ...Object.fromEntries(VOL_FAC.map(k => [k, vFacturation])) }[v] || vJournee)(c);
+    ({ accueil: vAccueil, choix: vChoix, evaluations: vEvaluations, journee: vJournee, monplanning: vMonPlanning, sessions: vSessions, documents: vDocuments, planning: vPlanning, taches: vTaches, messages: vMessages, prospection: vProspection, equipe: vEquipe, monrapport: vMonRapport, repertoire: vRepertoire, logistique: vLogistique, rapports: vRapports, dossiers: vDossiers, envois: vEnvois, attestations: vAttestations, ...Object.fromEntries([...VOL_CRM, ...VOL_PR].map(k => [k, vCrmEcran])), ...Object.fromEntries(VOL_FAC.map(k => [k, vFacturation])) }[v] || vJournee)(c);
     try { if (E.profil && !EVP.dernier) presTic(); else presMaj(); } catch (e) {} // v32
     if (ecS) EC0.refocus(ecS.id, ecS.sel);
     if (foc && foc.isConnected) { if (document.activeElement !== foc) try { foc.focus({ preventScroll: true }); if (sel) foc.setSelectionRange(sel[0], sel[1]); } catch (e) {} }
     else window.scrollTo(0, meme ? y0 : 0);
   }
   // ---------- CRM : l'écran vient de crm.js ; la base ne donne à chacun que ses propres prospects ----------
-  function vCrmEcran(c) { if (!window.CRM || !a('crm')) return vJournee(c); const id = E.crmFiche; E.crmFiche = ''; ajout(c, h('div', { class: 'fil' }, boutonRetour(), h('span', {}, 'CRM › ', h('b', {}, { crmacc: 'Accueil et chiffres', crm: VOL_V.crm[0], crmj: 'Rappels', crmdoc: 'Offres et devis', crmcamp: 'Campagnes', crmoff: 'Offres standard' }[E.vue] || 'CRM')))); CRM.afficher(c, E.vue, id); }
+  function vCrmEcran(c) { if (!window.CRM || !a('crm')) return vJournee(c); const id = E.crmFiche; E.crmFiche = ''; ajout(c, h('div', { class: 'fil' }, boutonRetour(), h('span', {}, 'CRM › ', h('b', {}, { crmacc: 'Accueil et chiffres', crm: VOL_V.crm[0], crmj: 'Rappels', crmdoc: 'Offres et devis', crmcamp: 'Campagnes', crmoff: 'Offres standard', crm_mba: 'Prospects MBA Corporate', crm_fc: 'Prospects formation continue' }[E.vue] || (prodDe(E.vue) ? PRODS[prodDe(E.vue)][0] + ' › ' + VOL_V[E.vue][0] : 'CRM'))))); CRM.afficher(c, E.vue, id); }
   function crmRappel(L) { // un rappel arrive à l'heure choisie, sur n'importe quel écran
     let z = $('crm-rappels'); if (!z) { z = h('div', { id: 'crm-rappels', role: 'alert' }); $('contenu').before(z); } if (typeof bip === 'function') bip();
     const liste = L.length > 2; if (liste) z.replaceChildren(); // beaucoup à la fois : une seule carte
@@ -636,7 +643,7 @@
   function vFacturation(c) { if (!window.FACT || !E.fac) return vJournee(c); FACT.afficher(c, E.vue); } // v70 : le volet a son propre cadre, comme Fatoura
   const outilsFac = () => ({ api, h, toast, nomDe, cle: E.profil.cle, logo: n => logo(n), lib: cloPdf, sessions: () => E.brut || [], fermer: fermerPanneau, aller: v => aller(v), panneau: (...x) => { ajout(vider($('p-corps')), ...x); ouvrirPanneau(); } });
   const ouvrirFac = voulu => { E.fac = false; if (!window.FACT) return; const moi = E.profil.cle; FACT.demarrer(outilsFac()).then(ok => { if (!E.profil || E.profil.cle !== moi) return; E.fac = ok; if (!ok) return; if (dirU() && E.vue === 'choix') aller('choix', true); if (VOL_FAC.includes(voulu) && !E.pile.length) aller(voulu, true); else lateral(); }); };
-  const outilsCrm = () => ({ api, toast, libre, nomDe, couleur: k => (EQUIPE[k] || [0, '#7281A4'])[1], photoDe, cle: E.profil.cle, courriel: o => ecrireMail(null, o), montrer: v => aller(v), rappel: crmRappel, complet: v => { VOL_V.crm[0] = v ? 'Tous les prospects' : 'Mes prospects'; if (E.profil) lateral(); } });
+  const outilsCrm = () => ({ api, toast, libre, nomDe, couleur: k => (EQUIPE[k] || [0, '#7281A4'])[1], photoDe, cle: E.profil.cle, courriel: o => ecrireMail(null, o), montrer: v => aller(v), rappel: crmRappel, dir: dirU(), complet: v => { E.crmTout = v || dirU(); VOL_V.crm[0] = E.crmTout ? 'Tous les prospects' : 'Mes prospects'; if (!E.profil) return; const x = E.crmVoulu; E.crmVoulu = ''; if (v && x && !E.pile.length && visible(x)) aller(x, true); else lateral(); } });
   function entete(c, titre, chapo, rubrique) {
     const ret = boutonRetour();
     ajout(c, h('div', { class: 'fil' }, ret, h('span', {}, rubrique || (SC() === 'mba' ? 'MBA Corporate' : 'Formation continue'), ' › ', h('b', {}, titre))), h('h1', {}, titre), chapo ? h('p', { class: 'chapo' }, chapo) : null);
@@ -3604,7 +3611,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 82;
+  const VERSION_PORTAIL = 83;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé
