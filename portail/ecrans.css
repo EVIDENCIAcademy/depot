@@ -822,3 +822,5 @@ table.dpt tbody tr{cursor:default}table.dpt td[data-open]{cursor:pointer}tr.at-r
 .tb-t .tb-c b{display:block;font-size:12.5px;margin-top:3px}
 .tb-t .tb-c small{display:block;color:var(--mut);font-size:11.5px;line-height:1.3}
 .ds-tb.tb-t th:last-child{text-align:center}
+.tb-t .tb-c small.tb-h{margin-top:4px;padding-top:4px;border-top:1px dashed var(--line)}
+.tb-t .tb-c small.tb-o{max-width:210px;margin:0 auto;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}

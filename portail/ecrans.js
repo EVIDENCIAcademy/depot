@@ -2219,7 +2219,15 @@ function dsShort(k, r){ const m = String(r.txt).match(/(\d+) (réponse|apprenant
 /* ===== Tableau de bord administratif (28/12/2026) : remplace la première feuille du fichier Drive. Même code dans l'application de la direction et dans celle de l'équipe. =====
    Lecture seule : tout vient des sessions, des attestations et des factures. Rien à saisir ici ; un clic sur une ligne ouvre la fiche. */
 const TB = {m: ''};
+const tbMBA = s => !isMBA(s) || ((s.drv || s.debut >= '2026-12-28') && !/zoom|en ligne/i.test(s.lieu || '')); // modules MBA en présentiel
 const tbMois = n => { const d = TB.m ? pd(TB.m + '-01') : today(); d.setDate(1); d.setMonth(d.getMonth() + (n || 0)); return ymd(d).slice(0, 7); };
+// Historique repris du fichier Drive (28/12/2026) : champ s.drv {par, le, env, obs, note, rap, l}, en lecture seule ; il complète l'affichage et ne remplace jamais ce qui est saisi dans l'application.
+function tbDrive(s, C, d){
+  const h = s.drv; if (!h) return;
+  if (!d && h.env && !/report|annul/i.test(h.note || '')) C.docs = {st: 'ok', t: h.env};
+  const q = h.le ? 'le ' + dsD(h.le) : h.note === 'Imp' ? 'imprimés' : h.note || '';
+  C.docs = {...C.docs, h: [q, h.par ? 'par ' + h.par : ''].filter(Boolean).join(', '), o: h.obs || ''};
+}
 function tbInfo(s){
   const ph = dsInfo(s).ph, tard = k => rgTard(s, k), aF = (k, mot) => tard(k) ? {st: 'todo', t: mot} : {st: 'wait', t: ph === 'avant' || k === 'docs' ? 'Prévu' : mot};
   const C = {}, na = {st: 'na', t: ''}, d = rgDocs(s), j7 = dsSent(s, 'j7'), le = s.j7env || (j7 && j7.le) || s.fpenv || '';
@@ -2229,18 +2237,20 @@ function tbInfo(s){
   C.attest = s.attest === 'N/A' ? na : env ? {st: 'ok', t: 'Envoyées', p: [s.dateatt ? 'le ' + dsD(s.dateatt) : '', num].filter(Boolean).join(' · ')} : loPrep(s.id) ? {st: 'part', t: 'Préparées, à envoyer', p: num} : der ? {st: 'part', t: 'À vérifier par Ouarda', p: num} : aF('attest', 'À préparer');
   const fd = typeof facFactDe === 'function' ? facFactDe(s.id) : null, no = s.facture || (fd && fd.num) || '', reg = s.regle === 'Oui' ? 'réglée' : '';
   C.factenv = s.factenv === 'N/A' ? na : s.factenv === 'Oui' ? {st: 'ok', t: 'Envoyée', p: [no, s.datefact ? 'le ' + dsD(s.datefact) : '', reg].filter(Boolean).join(' · ')} : no ? {st: 'part', t: 'Générée, à envoyer', p: no} : aF('factenv', 'À générer');
+  if (isMBA(s)){ if (C.docs.st === 'todo') C.docs = {st: 'wait', t: 'À renseigner'}; C.rapport = C.attest = C.factenv = na; } // modules MBA : seulement la logistique des documents
+  tbDrive(s, C, d);
   const V = Object.values(C); return {s, ph, C, reste: V.filter(x => x.st === 'todo' || x.st === 'part').length, tard: V.filter(x => x.st === 'todo').length};
 }
 const TB_COL = [['docs', 'Documents envoyés'], ['rapport', 'Rapport au client'], ['attest', 'Attestations'], ['factenv', 'Facture']];
 function tbVue(){
-  const m = tbMois(), q = nrm(DS.q || ''), de = x => nrm([x.client, x.titre, x.formateur, x.id, x.facture].join(' ')).includes(q);
-  const T = S.filter(s => !dsExclu(s) && !isMBA(s) && (q ? de(s) : String(s.debut).slice(0, 7) === m)).sort((a, b) => q ? String(b.debut).localeCompare(String(a.debut)) : String(a.debut).localeCompare(String(b.debut))).map(tbInfo);
+  const m = tbMois(), q = nrm(DS.q || ''), de = x => nrm([x.client, x.titre, x.formateur, x.id, x.facture, x.drv && x.drv.par, x.drv && x.drv.obs].join(' ')).includes(q);
+  const T = S.filter(s => !dsExclu(s) && tbMBA(s) && (q ? de(s) : String(s.debut).slice(0, 7) === m)).sort((a, b) => q ? String(b.debut).localeCompare(String(a.debut)) : String(a.debut).localeCompare(String(b.debut))).map(tbInfo);
   const L = T.filter(x => !DS.act || x.reste).slice(0, 80), fini = T.filter(x => !x.reste && x.ph === 'apres').length, r = T.filter(x => x.reste).length, nom = pd(m + '-01').toLocaleDateString('fr-FR', {month: 'long', year: 'numeric'});
-  const cel = c => `<td class="ds-c tb-c"><span class="ds-p ds-${c.st}">${DS_ICO[c.st]}</span><b>${esc(c.t)}</b>${c.p ? `<small>${esc(c.p)}</small>` : ''}</td>`;
+  const cel = c => `<td class="ds-c tb-c"><span class="ds-p ds-${c.st}">${DS_ICO[c.st]}</span><b>${esc(c.t)}</b>${c.p ? `<small>${esc(c.p)}</small>` : ''}${c.h ? `<small class="tb-h">📁 ${esc(c.h)}</small>` : ''}${c.o ? `<small class="tb-o" title="${esc(c.o)}">${esc(c.o)}</small>` : ''}</td>`;
   return `<div class="tb-m">${q ? '<b>Résultats de la recherche, toutes les dates</b>' : `<button type="button" data-tbm="-1" aria-label="Mois précédent">←</button><b>${esc(nom)}</b><button type="button" data-tbm="1" aria-label="Mois suivant">→</button>`}<span>${T.length} session${T.length > 1 ? 's' : ''} · ${fini} terminée${fini > 1 ? 's' : ''} et complète${fini > 1 ? 's' : ''} · ${r} à finir</span></div>
   <div class="ds-f"><input type="search" id="ds-q" placeholder="Rechercher un partenaire, une formation, un intervenant, un numéro de facture…" value="${esc(DS.q)}"><label><input type="checkbox" id="ds-act" ${DS.act ? 'checked' : ''}> Seulement ce qui reste à finir</label></div>
   ${L.length ? `<div class="ds-tw"><table class="ds-tb tb-t"><thead><tr><th>Date</th><th>Session</th>${TB_COL.map(([, l]) => `<th>${l}</th>`).join('')}</tr></thead><tbody>${L.map(x => { const s = x.s; return `<tr data-dss="${esc(s.id)}" title="Ouvrir la fiche de la session"><td class="ds-dt"><b>${esc(dsD(s.debut))}</b>${q ? `<small>${esc(String(s.debut).slice(0, 4))}</small>` : ''}</td><td class="ds-se"><div>${dsLogo(s.client)}<span><b>${esc(s.client)}</b><small>${esc(s.titre)}</small><small class="ds-iv">${s.formateur ? '👤 ' + esc(s.formateur) : ''}</small></span></div></td>${TB_COL.map(([k]) => cel(x.C[k])).join('')}</tr>`; }).join('')}</tbody></table></div>` : `<p class="note ds-empty">${T.length ? 'Tout est terminé.' : 'Aucune session.'}</p>`}
-  <p class="note ds-lg">Rien à saisir ici : ce qui est coché dans la session, les attestations ou la logistique s'affiche tout seul. Cliquez sur une ligne pour ouvrir la fiche.</p></div>`;
+  <p class="note ds-lg">Rien à saisir ici : ce qui est coché dans la session, les attestations ou la logistique s'affiche tout seul. Cliquez sur une ligne pour ouvrir la fiche. Le dossier 📁 signale ce qui a été repris de l'ancien fichier Drive : date d'envoi, responsable et observation.</p></div>`;
 }
 /* fin du tableau de bord administratif */
 function vDocs(){
