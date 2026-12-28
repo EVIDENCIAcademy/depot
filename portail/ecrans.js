@@ -1636,7 +1636,9 @@ function atFilter(rows){
 }
 const atCol = r => r.an.length || r.dup ? 'rouge' : AT_ST[r.st][1];
 function atStPill(r){ const [l] = AT_ST[r.st]; return `<span class="at-pill ${atCol(r)}">${r.an.length || r.dup ? '⚠ ' : ''}${esc(l)}</span>`; }
-function vAttn(){
+const rgOnglets = () => `<div class="rg-ong" role="tablist"><button type="button" role="tab" data-rgv="ses" aria-selected="${AT.vue !== 'reg'}">Attestations des sessions</button><button type="button" role="tab" data-rgv="reg" aria-selected="${AT.vue === 'reg'}">Registre des attestations</button></div>`;
+function vAttn(){ return AT.vue === 'reg' ? `<h1>Attestations</h1><p class="sub">Toutes les attestations et tous les certificats, numéro par numéro, comme dans le fichier Drive. Chacun le remplit ici.</p>${rgOnglets()}<div id="rg-hote"></div>` : vAttnS().replace('</p>', '</p>' + rgOnglets()); }
+function vAttnS(){
   if (!AT_OK) return `<h1>Attestations</h1><p class="sub">Chargement des attestations…</p>`;
   const all = atRows(), dup = atDup(all); all.forEach(r => { r.dup = dup.has(r.id); });
   const last = atLast(), anC = new Date().getFullYear();
@@ -1664,7 +1666,7 @@ function vAttn(){
   }
   return `<h1>Attestations</h1><p class="sub">Toutes les formations de l'application et l'historique des attestations, de la liste des apprenants jusqu'à la réception par le client.</p>
   <div class="at-cpt"><div><span>Dernier numéro utilisé</span><b>${last ? esc(atRefTxt(String(anC), last)) : '—'}</b>${cptTxt}</div><div><span>Prochain numéro disponible</span><b>${esc(atRefTxt(String(anC), last + 1))}</b></div>
-    <p class="note">Règle du 27/12 : le dernier numéro de série est donné à la main par la direction à chaque attribution ; l'application numérote les apprenants à la suite et refuse tout numéro déjà utilisé. Format EVIDENCIA « année|numéro ».</p>
+    <p class="note">Le fichier Drive est relu juste avant chaque attribution, faite par l'application de la direction à la suite du dernier numéro inscrit. Format EVIDENCIA « année|numéro ».</p>
     <div class="at-btns"><button class="btn alt s" id="at-imp">⇪ Importer un tableau PDF</button><button class="btn alt s" id="at-xls">⇩ Excel</button><button class="btn alt s" id="at-pdf">⇩ PDF</button>${ROLE && ROLE.adm ? '<button class="btn alt s" id="at-cj">Journal du compteur</button>' : ''}</div></div>
   <div class="at-kpis">${kp.map(([k, l, n]) => `<button data-dsrv="1" class="at-kpi${AT.kpi === k ? ' on' : ''}" data-atkpi="${k}"><b>${n}</b><span>${esc(l)}</span></button>`).join('')}<button class="at-kpi r${AT.st === 'anom' ? ' on' : ''}" data-atanom="1"><b>${anomN}</b><span>Formations en anomalie ou en retard</span></button></div>
   <div class="at-fl">
@@ -1700,6 +1702,9 @@ function atSubHtml(r){
 }
 function bindAttn(m){
   if (view !== 'attn') return;
+  m.querySelectorAll('[data-rgv]').forEach(b => b.onclick = () => { AT.vue = b.dataset.rgv; ATC.dernier = Math.max(ATC.dernier, E.rgDer || 0); render(); });
+  const rgh = m.querySelector('#rg-hote'); if (rgh) return P0.poserRegistre(rgh);
+  if (!E.rgDer) { const M = P0.registreAtt(); if (!M.donnees()) M.charger().then(x => { if (x && view === 'attn' && AT.vue !== 'reg' && x.dernier > ATC.dernier) { ATC.dernier = x.dernier; render(); } }); }
   const rr = () => render();
   const on = (sel, ev, fn) => m.querySelectorAll(sel).forEach(e => e.addEventListener(ev, fn));
   const q = m.querySelector('#at-q'); if (q){ q.oninput = () => { AT.q = q.value; AT.lim = 60; AT.focus = {id: 'at-q', pos: q.selectionStart}; clearTimeout(AT.qt); AT.qt = setTimeout(rr, 250); }; }
@@ -2009,7 +2014,7 @@ const pastilles = (() => {
     const J = JM.donnees(); EVAL = J.EVAL; RI = J.RI;
     RO = {}; for (const o of E.ouv || []) { const p = o.page === 'rapport' ? 'rapport' : o.page === 'evaluation' ? 'evaluation' : ''; if (!p || !o.session) continue; const x = RO[o.session] = RO[o.session] || { rapport: {}, evaluation: {} }, g = x[p], t = iso_(o.created_at); g.n = (g.n || 0) + 1; if (!g.first || t < g.first) g.first = t; if (!g.last || t > g.last) g.last = t; }
     ATD = {}; for (const a of E.attest || []) { const x = { ...a.data, et: { ...(a.data.et || {}) } }, p = x.pdf || {}; if (!x.titre && p.titre) x.titre = p.titre; if (!x.client && p.client) x.client = p.client; ATD[a.id] = atDocNorm(x); }
-    ATC = { dernier: +(E.sync && E.sync.details && E.sync.details.compteur) || 0 };
+    ATC = { dernier: Math.max(+(E.sync && E.sync.details && E.sync.details.compteur) || 0, E.rgDer || 0) };
     const lots = Object.keys(ATD).filter(k => !ATD[k].sid && !S.some(s => s.id === k)).map(id => ({ id, lot: true }));
     for (const s of [...S, ...lots]) if (!s.histo) for (const a of attEnAttente(s.id)) { const id = s.lot ? s.id : atDocFor(s.id), d = ATD[id] = ATD[id] || atDocNorm({ sid: s.id }); if (a.op === 'champ') d[a.f] = a.v || ''; if (a.op === 'et') { d.et[a.k] = { v: !!a.v, d: a.v ? atToday() : '' }; d.ap = d.ap.map(y => y.ann ? y : { ...y, et: { ...y.et, [a.k]: a.v ? y.et[a.k] || atToday() : '' } }); if (a.k === 'envcli') s.attest = a.v ? 'Oui' : 'Non'; } } // saisies pas encore reprises par l'application
     L = (E.logi || []).filter(x => x.data.rub !== 'fact').map(x => ({ ...x.data, id: x.id, ...(x.sess && !x.data.sess ? { sess: x.sess } : {}) }));
@@ -2034,7 +2039,7 @@ const pastilles = (() => {
   }
   // ---------- Affichage ----------
   function render() {
-    view = VUES[E.vue] || view; if (view === 'plan' && racine.activeElement && racine.activeElement.id === 'plr-d') { PLR.att = true; return; }
+    view = VUES[E.vue] || view; if (view === 'attn' && AT.vue === 'reg') { const M = P0.registreAtt(), z = zoneMain.querySelector('#rg-hote'); if (z && z.contains(M.el)) return M.attacher(z); } if (view === 'plan' && racine.activeElement && racine.activeElement.id === 'plr-d') { PLR.att = true; return; }
     const m = zoneMain, ae = racine.activeElement, id = ae && ae.id, sel = ae && /^(INPUT|TEXTAREA)$/.test(ae.tagName) && typeof ae.selectionStart === 'number' ? [ae.selectionStart, ae.selectionEnd] : null;
     try {
       m.innerHTML = ({ sessions: vSessionsP, plan: vPlan, docs: vDocs, dossiers: vDossiers, envois: vEnvois, attn: vAttn, logist: vLog, taches: vTaches })[view]().replace(/ style="/g, ' data-st="'); poser(m);
@@ -2064,7 +2069,7 @@ const pastilles = (() => {
   function refocus(id, sel) { const n = racine.getElementById(id); if (n && racine.activeElement !== n) try { n.focus({ preventScroll: true }); if (sel && n.setSelectionRange) n.setSelectionRange(sel[0], sel[1]); } catch (e) {} }
   // une étape de « ← Retour » quand on choisit un partenaire
   racine.addEventListener('click', e => { const t = e.target.closest && e.target.closest('[data-psc]'); if (t && filt.client !== t.dataset.psc) empiler(); }, true);
-  const etatEc = () => ({ filt: { ...filt }, tab: DS.tab, dq: DS.q, act: DS.act, plm: +PLM, plr: { ...PLR, att: false }, dpf: DPV.f, es: ES_F, at: { q: AT.q, cli: AT.cli, form: AT.form, du: AT.du, au: AT.au, st: AT.st, ref: AT.ref, kpi: AT.kpi, avenir: AT.avenir, lim: AT.lim }, lg: { t: lTab, f: { ...lf }, a: lgAct, g: lgGrpF, m: lgMore }, tn: { ...TN, v: TK_VUE.v, p: TK_VUE.p } });
+  const etatEc = () => ({ filt: { ...filt }, tab: DS.tab, dq: DS.q, act: DS.act, plm: +PLM, plr: { ...PLR, att: false }, dpf: DPV.f, es: ES_F, at: { vue: AT.vue, q: AT.q, cli: AT.cli, form: AT.form, du: AT.du, au: AT.au, st: AT.st, ref: AT.ref, kpi: AT.kpi, avenir: AT.avenir, lim: AT.lim }, lg: { t: lTab, f: { ...lf }, a: lgAct, g: lgGrpF, m: lgMore }, tn: { ...TN, v: TK_VUE.v, p: TK_VUE.p } });
   const remettre = x => { if (!x) { filt = { q: '', client: '', statut: '', prio: '' }; PS_Q = ''; DS.q = ''; return; } filt = { ...x.filt }; DS.tab = x.tab; DS.q = x.dq; DS.act = x.act; PLM = new Date(x.plm); Object.assign(PLR, x.plr); DPV.f = x.dpf; ES_F = x.es; Object.assign(AT, x.at); lTab = x.lg.t; lf = { ...x.lg.f }; lgAct = x.lg.a; lgGrpF = x.lg.g; lgMore = x.lg.m; TN.m = x.tn.m; TN.tag = x.tn.tag; TK_VUE.v = x.tn.v; TK_VUE.p = x.tn.p; };
   function vue(c, v) {
     const nom = { sessions: 'Sessions', planning: 'Planning', documents: 'Suivi des documents', dossiers: 'Dossiers post-formation', envois: 'Envois de la semaine', attestations: 'Attestations', logistique: 'Logistique', taches: 'Mes tâches' }[v]; if (v === 'taches' && E.tq.cote) { TK_VUE.v = E.tq.cote === 'conf' ? 'conf' : 'mes'; E.tq.cote = ''; }

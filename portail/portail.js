@@ -2847,14 +2847,23 @@ function bilanCalc(ev, rets, a, b, jourDe){
     return [h('div', { class: 'bloc-titre', style: { marginTop: '16px' } }, h('h3', {}, '🎓 Attestations', h('span', { class: 'nb' }, String(n))), h('button', { class: 'btn btn-petit btn-plein', onclick: () => genAttest(s.id) }, 'Modèle et génération'), h('button', { class: 'btn btn-petit', onclick: () => ficheAttest(s.id) }, n ? 'Voir chaque numéro' : attModifiable(r) ? 'Apprenants et numéros' : 'Voir')),
       h('p', { class: 'chapo' }, r.refs ? 'Numéros de série : ' + r.refs + '.' : 'Aucun numéro de série attribué pour le moment.'), noteAttente(s.id)];
   }
+  // v87 : registre des attestations, repris du fichier Drive ; toute l'équipe le remplit, la base refuse un numéro déjà pris
+  let RGM = null;
+  function registreAtt() { if (RGM) return RGM; const rpc = (f, x) => api('rpc/' + f, { method: 'POST', body: JSON.stringify(x) });
+    RGM = window.EVIDENCIA_REGISTRE({ direct: false, lire: async () => { const x = await rpc('p_registre_lire', {}); E.rgDer = x.dernier; return x; }, ecrire: p => rpc('p_registre_ecrire', { p }), confirmer: async t => confirm(t), toast });
+    setInterval(() => { if (RGM.el.isConnected && !document.hidden) RGM.charger(); }, 30000); return RGM; }
+  function poserRegistre(z) { const M = registreAtt(); M.theme(document.documentElement.classList.contains('sombre') ? 'dark' : 'light'); M.attacher(z); M.charger(); }
   function vAttestations(c) {
     if (SC() !== 'mba') return EC().vue(c, 'attestations'); // v57 : même écran que l'application ; la suite ne sert plus qu'au volet MBA
+    if (!E.rgDer && E.atv !== 'reg') registreAtt().charger().then(x => { if (x && E.vue === 'attestations' && E.atv !== 'reg') aller('attestations', !E.pile.length); });
+    const ong = () => h('div', { class: 'rg-ong', role: 'tablist' }, [['', 'Attestations des sessions'], ['reg', 'Registre des attestations']].map(([k, t]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String((E.atv || '') === k), onclick: () => { E.atv = k; aller('attestations', !E.pile.length); } }, t)));
+    if (E.atv === 'reg') { entete(c, 'Attestations', 'Toutes les attestations et tous les certificats, numéro par numéro, comme dans le fichier Drive. Chacun le remplit ici.', 'Qualité'); const z = h('div', {}); ajout(c, ong(), z); return poserRegistre(z); }
     const o = E.at = E.at || { q: '', cli: '', st: '', avenir: false, open: new Set(), lim: 60 };
     const brut = lignesAttest(), tous = filtrerPf(brut.map(r => Object.assign(r, { pf: r.s ? r.s.pf : null, esp: 'fc' })), E.filtres.pf === 'moi' && !monPf() ? 'tous' : E.filtres.pf);
     const K = [['tot', 'Total des attestations', r => !r.fut, r => r.nb], ['aenv', 'Formations terminées, attestations à envoyer', r => !r.fut && r.fin && r.fin < auj() && !['env', 'recu'].includes(r.st), () => 1],
       ['prep', 'Préparées', r => r.et.prep, r => r.nb], ['imp', 'Imprimées', r => r.et.imp, r => r.nb], ['envcli', 'Envoyées au client', r => r.et.envcli || r.et.fedex, r => r.nb], ['recu', 'Reçues par les clients', r => r.et.recu, r => r.nb]];
     entete(c, 'Attestations', 'Un numéro de série par attestation, de la liste des apprenants à la réception par le client. Cliquez directement sur un rond pour cocher une étape, sur ▸ pour voir chaque numéro, sur « Gérer » pour les apprenants, les numéros, le suivi FedEx et les observations.', 'Qualité');
-    const der = dernierNumero(brut), an = auj().slice(0, 4);
+    const der = Math.max(dernierNumero(brut), E.rgDer || 0), an = auj().slice(0, 4); ajout(c, ong());
     if (SC() === 'mba') ajout(c, h('div', { class: 'alerte bleu' }, h('span', { class: 'pic' }, '👁'), h('div', { class: 'txt' }, h('b', {}, 'Consultation'), h('small', {}, 'Ces attestations sont celles de la Formation continue.' + (deux() ? ' Passez au volet Formation continue pour les cocher.' : '')))));
     const refaire = k => { const y = window.scrollY, z = c.querySelector('.at-zone'), x = z ? z.scrollLeft : 0; aller('attestations', !E.pile.length); window.scrollTo(0, y); const z2 = document.querySelector('.at-zone'); if (z2) z2.scrollLeft = x; const b = [...document.querySelectorAll('.at-b')].find(q => q.dataset.k === k); if (b) b.focus({ preventScroll: true }); };
     const caseAt = (r, k, l) => { const on = r.et[k], qui = r.titre || r.id;
@@ -3480,7 +3489,7 @@ function bindRi2(m){
   })();
 
   // ---------- v57 : Sessions, Planning, Suivi des documents, Dossiers et Envois, repris tels quels de l'application (ecrans.js) ----------
-  let EC0 = null; const EC = () => EC0 = EC0 || window.EVIDENCIA_ECRANS({ fichePartenaire, version: VERSION_PORTAIL, libre, E, h, ajout, vider, api, toast, aller, empiler, boutonRetour, fermerPanneau, ouvrirPanneau, ficheSession, nouvelleSession, creationsEnAttente, valEtape, envoyerRetour, sessionDe, deux, SC, lateral, JM, renvoyer, peutRenvoyer, boutonMarquer, fichePresence, pdfPresence, pdfEval, LOGO_EXT, logoCle, exclue, valMarq, complements, ficheAttest, genAttest, pdfAttest, envoyerAttest, attEnAttente, attModifiable, rangAttest, cibleAt, attRaison, telecharger, imprimer, chargerLogi, ficheLogi, nouvelleLogi, peutLogi, alea, carteTache, formTache, photoDe, INITIALES, initiales, nomComplet, marquerLu, ouvrirNotifications, cloche, dansPerim });
+  let EC0 = null; const EC = () => EC0 = EC0 || window.EVIDENCIA_ECRANS({ poserRegistre, registreAtt, fichePartenaire, version: VERSION_PORTAIL, libre, E, h, ajout, vider, api, toast, aller, empiler, boutonRetour, fermerPanneau, ouvrirPanneau, ficheSession, nouvelleSession, creationsEnAttente, valEtape, envoyerRetour, sessionDe, deux, SC, lateral, JM, renvoyer, peutRenvoyer, boutonMarquer, fichePresence, pdfPresence, pdfEval, LOGO_EXT, logoCle, exclue, valMarq, complements, ficheAttest, genAttest, pdfAttest, envoyerAttest, attEnAttente, attModifiable, rangAttest, cibleAt, attRaison, telecharger, imprimer, chargerLogi, ficheLogi, nouvelleLogi, peutLogi, alea, carteTache, formTache, photoDe, INITIALES, initiales, nomComplet, marquerLu, ouvrirNotifications, cloche, dansPerim });
 
   // ---------- Événements ----------
   // v55 : dans la fenêtre aussi, chaque fiche ouverte depuis une autre garde la précédente ; « ← Retour » la rouvre (à jour, sauf si un texte y était en cours).
@@ -3635,7 +3644,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 86;
+  const VERSION_PORTAIL = 87;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé

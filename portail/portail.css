@@ -802,3 +802,10 @@ html.sombre .rpx{--rf:#7CCBFF;--rft:#12304F;--rfo:#072F61;--rc:#C0ACFF;--rct:#2A
 .am-champs{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 14px;align-items:end}.am-champs input[type=color]{height:42px;padding:4px;width:100%}
 /* v86 : dossier de la session */
 .dossier-s{border:1px solid #C9DDF2;border-left:5px solid #38B6FF;border-radius:14px;padding:12px 14px;margin:14px 0}.dossier-s h3{margin:0 0 8px}.dossier-s .doc-lignes{margin-bottom:0}.am-etat{font-weight:700;margin:0 0 12px}
+
+/* v87 : deux rubriques du volet Attestations */
+.rg-ong{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 16px;border-bottom:2px solid #d9e2ef}
+.rg-ong button{border:0;background:none;color:#5c6785;font:inherit;font-weight:800;font-size:16px;padding:10px 16px;min-height:44px;cursor:pointer;border-bottom:4px solid transparent;margin-bottom:-2px}
+.rg-ong button[aria-selected=true]{color:#072F61;border-bottom-color:#38B6FF}
+@media(max-width:480px){.rg-ong{flex-wrap:nowrap}.rg-ong button{flex:1;font-size:14px;padding:8px 6px;line-height:1.25}}
+html.sombre .rg-ong{border-color:#223253}html.sombre .rg-ong button{color:#9fb0cc}html.sombre .rg-ong button[aria-selected=true]{color:#9fd8ff}
