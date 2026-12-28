@@ -803,3 +803,15 @@ table.dpt tbody tr{cursor:default}table.dpt td[data-open]{cursor:pointer}tr.at-r
 @media(max-width:900px){.lo-sem{grid-template-columns:repeat(2,1fr)}.lo-ti{text-align:left;padding:8px}}
 .lo-ii{display:flex;gap:4px}.lo-i{flex:1 1 0;min-width:0;border:0;background:none;color:var(--mut);font:inherit;border-radius:12px;padding:6px 2px;min-height:58px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.lo-i span{font-size:25px;line-height:1.1}.lo-i small{font-size:12px;font-weight:700;line-height:1.2;text-align:center}.lo-i:hover{background:var(--gry)}.lo-i.fait{background:var(--lv);color:var(--lvt)}.lo-i.cours{background:var(--lr);color:var(--lrt)}.lo-i:focus-visible{outline:3px solid #38B6FF}
 #le-obs{min-height:210px;font-size:18px;border:2px solid #38B6FF}.le-et{margin:0 0 12px;font-weight:800;font-size:17px;color:var(--ln)}.le-q{white-space:pre-wrap;overflow-wrap:anywhere;font-size:18px;line-height:1.5;border-left:5px solid #38B6FF;background:var(--gry);border-radius:0 12px 12px 0;padding:14px 18px;margin:0 0 10px}
+
+/* Tableau de bord administratif */
+.tb-m{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0 12px}
+.tb-m b{font-size:17px;color:var(--ink)}
+.tb-m b::first-letter{text-transform:uppercase}
+.tb-m button{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:800;cursor:pointer}
+.tb-m span{color:var(--mut);font-size:14px}
+.tb-t th{padding:10px 8px}
+.tb-t .tb-c{min-width:128px;text-align:center}
+.tb-t .tb-c b{display:block;font-size:12.5px;margin-top:3px}
+.tb-t .tb-c small{display:block;color:var(--mut);font-size:11.5px;line-height:1.3}
+.ds-tb.tb-t th:last-child{text-align:center}

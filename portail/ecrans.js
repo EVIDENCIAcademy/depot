@@ -2214,9 +2214,36 @@ function dsTable(L, parJour){
     <td class="ds-nx">${x.next ? (x.todo ? esc(x.next) : `<span style="color:var(--gau)">${esc(x.next)}</span>`) : `<span class="ds-okt">${x.done === x.tot ? 'Dossier complet' : 'Rien à faire pour l\'instant'}</span>`}</td></tr>`; }).join('')}</tbody></table></div>`;
 }
 function dsShort(k, r){ const m = String(r.txt).match(/(\d+) (réponse|apprenant)/); if (m && (k === 'ev' || k === 'pl')) return m[1]; const d = String(r.txt).match(/le (\d{1,2} [a-zéû]+\.?)/i); return d ? d[1] : ''; }
+/* ===== Tableau de bord administratif (28/12/2026) : remplace la première feuille du fichier Drive. Même code dans l'application de la direction et dans celle de l'équipe. =====
+   Lecture seule : tout vient des sessions, des attestations et des factures. Rien à saisir ici ; un clic sur une ligne ouvre la fiche. */
+const TB = {m: ''};
+const tbMois = n => { const d = TB.m ? pd(TB.m + '-01') : today(); d.setDate(1); d.setMonth(d.getMonth() + (n || 0)); return ymd(d).slice(0, 7); };
+function tbInfo(s){
+  const ph = dsInfo(s).ph, tard = k => rgTard(s, k), aF = (k, mot) => tard(k) ? {st: 'todo', t: mot} : {st: 'wait', t: ph === 'avant' || k === 'docs' ? 'Prévu' : mot};
+  const C = {}, na = {st: 'na', t: ''}, d = rgDocs(s), j7 = dsSent(s, 'j7'), le = s.j7env || (j7 && j7.le) || s.fpenv || '';
+  C.docs = s.docs === 'N/A' ? na : d ? {st: 'ok', t: s.docs || 'Mail', p: le ? 'le ' + dsD(le) : ''} : aF('docs', 'À envoyer');
+  C.rapport = s.rapport === 'N/A' ? na : s.rapport === 'Oui' ? {st: 'ok', t: 'Transmis', p: s.daterap ? 'le ' + dsD(s.daterap) : ''} : aF('rapport', 'À transmettre');
+  const f = loAtt(s.id) || {}, N = (f.ap || []).filter(a => !a.ann && a.ref).map(a => a.ref), der = s.attfin || N[N.length - 1] || '', num = der ? 'dernier n° ' + der : '', env = loParti(s);
+  C.attest = s.attest === 'N/A' ? na : env ? {st: 'ok', t: 'Envoyées', p: [s.dateatt ? 'le ' + dsD(s.dateatt) : '', num].filter(Boolean).join(' · ')} : loPrep(s.id) ? {st: 'part', t: 'Préparées, à envoyer', p: num} : der ? {st: 'part', t: 'À vérifier par Ouarda', p: num} : aF('attest', 'À préparer');
+  const fd = typeof facFactDe === 'function' ? facFactDe(s.id) : null, no = s.facture || (fd && fd.num) || '', reg = s.regle === 'Oui' ? 'réglée' : '';
+  C.factenv = s.factenv === 'N/A' ? na : s.factenv === 'Oui' ? {st: 'ok', t: 'Envoyée', p: [no, s.datefact ? 'le ' + dsD(s.datefact) : '', reg].filter(Boolean).join(' · ')} : no ? {st: 'part', t: 'Générée, à envoyer', p: no} : aF('factenv', 'À générer');
+  const V = Object.values(C); return {s, ph, C, reste: V.filter(x => x.st === 'todo' || x.st === 'part').length, tard: V.filter(x => x.st === 'todo').length};
+}
+const TB_COL = [['docs', 'Documents envoyés'], ['rapport', 'Rapport au client'], ['attest', 'Attestations'], ['factenv', 'Facture']];
+function tbVue(){
+  const m = tbMois(), q = nrm(DS.q || ''), de = x => nrm([x.client, x.titre, x.formateur, x.id, x.facture].join(' ')).includes(q);
+  const T = S.filter(s => !dsExclu(s) && !isMBA(s) && (q ? de(s) : String(s.debut).slice(0, 7) === m)).sort((a, b) => q ? String(b.debut).localeCompare(String(a.debut)) : String(a.debut).localeCompare(String(b.debut))).map(tbInfo);
+  const L = T.filter(x => !DS.act || x.reste).slice(0, 80), fini = T.filter(x => !x.reste && x.ph === 'apres').length, r = T.filter(x => x.reste).length, nom = pd(m + '-01').toLocaleDateString('fr-FR', {month: 'long', year: 'numeric'});
+  const cel = c => `<td class="ds-c tb-c"><span class="ds-p ds-${c.st}">${DS_ICO[c.st]}</span><b>${esc(c.t)}</b>${c.p ? `<small>${esc(c.p)}</small>` : ''}</td>`;
+  return `<div class="tb-m">${q ? '<b>Résultats de la recherche, toutes les dates</b>' : `<button type="button" data-tbm="-1" aria-label="Mois précédent">←</button><b>${esc(nom)}</b><button type="button" data-tbm="1" aria-label="Mois suivant">→</button>`}<span>${T.length} session${T.length > 1 ? 's' : ''} · ${fini} terminée${fini > 1 ? 's' : ''} et complète${fini > 1 ? 's' : ''} · ${r} à finir</span></div>
+  <div class="ds-f"><input type="search" id="ds-q" placeholder="Rechercher un partenaire, une formation, un intervenant, un numéro de facture…" value="${esc(DS.q)}"><label><input type="checkbox" id="ds-act" ${DS.act ? 'checked' : ''}> Seulement ce qui reste à finir</label></div>
+  ${L.length ? `<div class="ds-tw"><table class="ds-tb tb-t"><thead><tr><th>Date</th><th>Session</th>${TB_COL.map(([, l]) => `<th>${l}</th>`).join('')}</tr></thead><tbody>${L.map(x => { const s = x.s; return `<tr data-dss="${esc(s.id)}" title="Ouvrir la fiche de la session"><td class="ds-dt"><b>${esc(dsD(s.debut))}</b>${q ? `<small>${esc(String(s.debut).slice(0, 4))}</small>` : ''}</td><td class="ds-se"><div>${dsLogo(s.client)}<span><b>${esc(s.client)}</b><small>${esc(s.titre)}</small><small class="ds-iv">${s.formateur ? '👤 ' + esc(s.formateur) : ''}</small></span></div></td>${TB_COL.map(([k]) => cel(x.C[k])).join('')}</tr>`; }).join('')}</tbody></table></div>` : `<p class="note ds-empty">${T.length ? 'Tout est terminé.' : 'Aucune session.'}</p>`}
+  <p class="note ds-lg">Rien à saisir ici : ce qui est coché dans la session, les attestations ou la logistique s'affiche tout seul. Cliquez sur une ligne pour ouvrir la fiche.</p></div>`;
+}
+/* fin du tableau de bord administratif */
 function vDocs(){
   const {sem, sem2, av, en, ap, w0, w1} = dsList();
-  const T = {sem: ['Cette semaine', sem, w0], sem2: ['Semaine prochaine', sem2, w1], apres: ['Terminées · à récupérer', ap], plus: ['30 prochains jours', av], journal: ['Envois faits (14 jours)', null]};
+  const T = {bord: ['📊 Tableau de bord', null], sem: ['Cette semaine', sem, w0], sem2: ['Semaine prochaine', sem2, w1], apres: ['Terminées · à récupérer', ap], plus: ['30 prochains jours', av], journal: ['Envois faits (14 jours)', null]};
   const cur = T[DS.tab] ? DS.tab : 'sem', J = cur === 'journal' ? dsJournal() : null, t = T[cur];
   const nTodo = L => L.filter(x => x.todo).length, k7 = [...sem, ...sem2].filter(x => x.R.j7.st === 'todo' || x.R.j2.st === 'todo').length, rec = ap.filter(x => ['fp', 'ev', 'rp', 'sp', 'at'].some(k => x.R[k].st === 'todo')).length;
   const kpi = [['Sessions cette semaine', sem.length, 'sem', ''], ['Semaine prochaine', sem2.length, 'sem2', ''], ['Envois aux intervenants en retard', k7, 'sem', 'warn'], ['Sessions finies : dossiers en retard', rec, 'apres', 'warn']];
@@ -2224,14 +2251,15 @@ function vDocs(){
   return `<div class="ds-v"><div class="hd"><h1>Suivi des documents</h1><p class="note">${qui}Vos 15 jours en un coup d'œil : la semaine en cours et la suivante, ce qui est parti aux intervenants et ce qui reste à recevoir. Cliquez sur une ligne pour ouvrir la fiche et ses documents.</p></div>
   <div class="ds-k">${kpi.map(([l, n, tb, w]) => `<button type="button" class="ds-kc${n && w ? ' warn' : ''}${tb === cur ? ' on' : ''}" data-dstab="${tb}"><b>${n}</b><span>${esc(l)}</span></button>`).join('')}</div>
   <div class="ds-tabs">${Object.entries(T).map(([k, [l, L, w]]) => `<button type="button" class="${k === cur ? 'on' : ''}" data-dstab="${k}">${esc(l)}${L ? ` <i>${L.length}</i>` : ''}${L && nTodo(L) ? ` <em>${nTodo(L)} en retard</em>` : ''}</button>`).join('')}</div>
-  ${t[2] ? `<div class="ds-wk"><b>${esc(t[0])}</b> · ${esc(dsSemTxt(t[2]))}</div>${dsEnvoisSem(t[2])}` : ''}
+  ${cur === 'bord' ? tbVue() : ''}${cur === 'bord' ? '' : `${t[2] ? `<div class="ds-wk"><b>${esc(t[0])}</b> · ${esc(dsSemTxt(t[2]))}</div>${dsEnvoisSem(t[2])}` : ''}
   ${J ? '' : `<div class="ds-f"><input type="search" id="ds-q" placeholder="Rechercher un partenaire, une formation, un intervenant…" value="${esc(DS.q)}"><label><input type="checkbox" id="ds-act" ${DS.act ? 'checked' : ''}> Seulement les sessions avec quelque chose à faire</label></div>`}
   ${J ? (J.length ? `<div class="ds-j">${J.map(y => `<div class="ds-jr" data-dss="${esc(y.s.id)}"><span class="ds-jd">${esc(new Date(y.le).toLocaleString('fr-FR', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}))}</span><b>${esc(y.lib)}</b><span>${esc(y.s.client)} · ${esc(y.s.titre)}</span><small>${y.to ? 'à ' + esc(y.to) : ''}${y.auto ? ' · automatique' : ''}</small></div>`).join('')}</div>` : '<p class="note ds-empty">Aucun envoi enregistré ces 14 derniers jours.</p>') : dsTable(t[1], !!t[2])}
-  <p class="note ds-lg">✓ fait · … en cours · <span class="ds-red">!</span> délai dépassé · ○ prévu plus tard · — non concerné. Passez la souris sur un symbole pour le détail.</p></div>`;
+  <p class="note ds-lg">✓ fait · … en cours · <span class="ds-red">!</span> délai dépassé · ○ prévu plus tard · — non concerné. Passez la souris sur un symbole pour le détail.</p></div>`}`;
 }
 function bindDocs(m){
   if (view !== 'docs') return;
   m.querySelectorAll('[data-dstab]').forEach(b => b.onclick = () => { DS.tab = b.dataset.dstab; render(); });
+  m.querySelectorAll('[data-tbm]').forEach(b => b.onclick = () => { TB.m = tbMois(+b.dataset.tbm); render(); });
   m.querySelectorAll('[data-dss]').forEach(r => r.onclick = () => openS(r.dataset.dss));
   const q = m.querySelector('#ds-q'); if (q) q.oninput = () => { DS.q = q.value; clearTimeout(DS.t); DS.t = setTimeout(() => { render(); const z = racine.getElementById('ds-q'); if (z){ z.focus(); z.setSelectionRange(z.value.length, z.value.length); } }, 250); };
   const a = m.querySelector('#ds-act'); if (a) a.onchange = () => { DS.act = a.checked; render(); };
