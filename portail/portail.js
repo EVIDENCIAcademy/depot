@@ -241,7 +241,7 @@
   const echEtape = (s, k) => ['bc', 'form', 'liste', 'docs', 'logist'].includes(k) ? ajoutJours(s.debut, -DELAI.avant) : ajoutJours(s.fin || s.debut, k === 'pres' ? DELAI.recup : DELAI.transmis);
   const echDoc = (s, k, ph) => ['j7', 'j2', 'ev'].includes(k) || (k === 'fp' && ph !== 'apres') ? ajoutJours(s.debut, -DELAI.avant) : ajoutJours(s.fin || s.debut, k === 'at' ? DELAI.transmis : DELAI.recup);
   const DOCS_CPT = ['j7', 'j2', 'fp', 'ev'], ET_CPT = ['bc', 'form', 'liste', 'docs', 'pres', 'factenv'];
-  const MIS_DOCS = { sabrina: DOCS_CPT, rahim: DOCS_CPT, loudmila: ['rp', 'ev'], ouarda: ['j7', 'j2', 'fp', 'pl', 'ev', 'rp', 'sp', 'at'], akila: [], radia: [], imene: [] }, MIS_ET = { sabrina: ET_CPT, rahim: ET_CPT, loudmila: ['pres', 'rapport'], ouarda: ['docs', 'attest'], akila: [], radia: [], imene: [] };
+  const MIS_DOCS = { sabrina: DOCS_CPT, rahim: DOCS_CPT, loudmila: ['rp', 'ev'], ouarda: ['at'], akila: [], radia: [], imene: [] }, MIS_ET = { sabrina: ET_CPT, rahim: ET_CPT, loudmila: ['pres', 'rapport'], ouarda: ['attest', 'factenv'], akila: [], radia: [], imene: [] };
   const maMissionDoc = k => { const m = MIS_DOCS[E.profil.cle]; return m ? m.includes(k) : k !== 'at'; };
   const maMissionEt = k => { const m = MIS_ET[E.profil.cle]; return m ? m.includes(k) : k !== 'attest'; };
   const suiviPar = (s, k) => 'Suivi par ' + (s.esp === 'mba' ? 'Mohamed' : ['rapport'].includes(k) ? 'Loudmila' : ['at', 'attest', 'rp', 'sp', 'logist'].includes(k) || (k === 'ev' || k === 'pres') && !s.pf ? 'Ouarda' : s.pf || 'Ouarda');
@@ -429,7 +429,7 @@
   const MISSION = {
     sabrina: ['Vous êtes la voix d\'EVIDENCIA auprès de vos partenaires.', 'Bon de commande, intervenant confirmé, documents envoyés deux jours avant : la session part sur de bonnes bases.'],
     rahim: ['Vous êtes la voix d\'EVIDENCIA auprès de vos partenaires.', 'Bon de commande, intervenant confirmé, documents envoyés deux jours avant : la session part sur de bonnes bases.'],
-    ouarda: ['Vous veillez à ce que chaque apprenant et chaque intervenant soit bien accueilli.', 'La logistique avant la session, les documents à récupérer ensuite, puis les attestations : la reconnaissance du travail accompli.'],
+    ouarda: ['Vous veillez à ce que chaque apprenant et chaque intervenant soit bien accueilli.', 'L\'hôtel et le transport avant la session, puis les attestations et la facture : la reconnaissance du travail accompli.'],
     loudmila: ['Vous transformez chaque session en preuve de qualité.', 'Les évaluations et les rapports montrent à nos partenaires ce que leurs équipes ont appris.'],
     lynda: ['Vous gardez la vue d\'ensemble de la Formation continue.', 'Un coup d\'œil aux sessions du jour et un appui à l\'équipe quand un délai approche.'],
     mohamed: ['Vous ouvrez la porte du MBA à de futurs dirigeants.', 'Chaque prospect rappelé à temps est une carrière qui peut avancer.'], akila: ['Vous ouvrez la porte du MBA à de futurs dirigeants.', 'Chaque prospect rappelé à temps est une carrière qui peut avancer.'], radia: ['Vous ouvrez la porte du MBA à de futurs dirigeants.', 'Chaque prospect rappelé à temps est une carrière qui peut avancer.'],
@@ -502,6 +502,14 @@
     ajout(vider(z), bt(ap, '📞', 'appel manqué', 'appels manqués', 'rt-ap'), bt(ms, '💬', 'message', 'messages', 'rt-ms', ' non lu'),
       h('button', { type: 'button', class: 'rt rt-ok', title: 'Marquer comme vus', onclick: () => { const nids = [...ap, ...ms].map(m => 'msg:' + m.id), tl = new Date().toISOString(); nids.forEach(x => E.lus.set(x, tl)); api('p_lus', { method: 'POST', headers: { Prefer: 'return=minimal,resolution=ignore-duplicates' }, body: JSON.stringify(nids.map(nid => ({ nid }))) }).catch(() => {}); lateral(); } }, '✓', h('span', { class: 'rt-l' }, '\u00a0Tout vu')));
   }
+  // Checklist d'Ouarda : seulement ce qui est en instance, avec trois réponses possibles
+  let instPret = null; const instOuarda = () => { if (!E.profil || E.profil.cle !== 'ouarda' || !peutLogi()) return []; if (!E.logi || !E.rep) { instPret = instPret || Promise.all([E.logi ? null : chargerLogi(), E.rep ? null : api('p_repertoire?select=id,cat,data').then(r => { E.rep = r; })]).then(() => lateral()).catch(() => {}).then(() => { instPret = null; }); return []; }
+    try { return EC().instances(); } catch (e) { console.error(e); return []; } };
+  // déjà dans « En instance » : pas une deuxième fois dans « Alertes en cours »
+  const horsListe = L => E.profil && E.profil.cle === 'ouarda' ? L.filter(x => !/ · (attestations?|facture)/i.test(x.titre)) : L;
+  function blocInstances(rafr, max) { const L = instOuarda(), n = max || 5; if (!L.length) return null; const rep = (x, v, l) => h('button', { type: 'button', class: 'inst-' + v, onclick: async e => { e.currentTarget.parentElement.querySelectorAll('button').forEach(b => { b.disabled = true; }); const p = EC().repondre(x.c, v); toast('Noté : ' + l.toLowerCase() + '.'); await p; rafr(); } }, l);
+    const z = h('div', { class: 'inst', role: 'region', 'aria-label': 'En instance' }, h('h3', {}, 'En instance', h('span', { class: 'nb rouge' }, L.length > 9 ? '9+' : L.length)), L.slice(0, n).map(x => h('div', { class: 'inst-l' }, h('span', { class: 'pic' }, EC().icone(x.k)), h('div', { class: 'inst-t' }, h('b', {}, x.titre), h('small', {}, x.sous)), h('div', { class: 'inst-b' }, rep(x, 'fait', 'Fait'), rep(x, 'cours', 'En cours'), rep(x, 'todo', 'Non fait')))));
+    if (L.length > n) z.append(h('button', { type: 'button', class: 'btn btn-petit', onclick: () => z.replaceWith(blocInstances(rafr, n + 10)) }, 'Voir la suite (' + (L.length - n) + ')')); return z; }
   function lateral() {
     cacheDocs.clear(); majRates();
     const s = E.sync && E.sync.dernier, frais = s && Date.now() - Date.parse(s) < 3 * 3600e3;
@@ -515,7 +523,7 @@
          ['Rapports et évaluations', 'lus en direct dès qu\'un intervenant ou un apprenant répond']].map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
         h('button', { class: 'btn btn-plein', onclick: async () => { try { await charger(); fermerPanneau(); aller(E.vue, !E.pile.length); toast('Données rechargées.'); } catch (e) { toast('Échec : ' + e.message); } } }, '⟳ Recharger maintenant'));
       ouvrirPanneau(); };
-    const al = alertes(), rouges = al.filter(x => x.niv === 'rouge').length, nvx = nouveautes(), nv = cloche().length, rg = clocheMsg() ? 0 : rouges; // v47
+    const al = alertes(), rouges = al.filter(x => x.niv === 'rouge').length, nvx = nouveautes(), nv = cloche().length, rg = (clocheMsg() ? 0 : horsListe(al).filter(x => x.niv === 'rouge').length) + Math.min(9, instOuarda().length); // v47
     const nb = $('nb-notif'); nb.textContent = nv + rg; nb.className = 'compteur' + (nv + rg ? ' rouge' : '');
     $('nb-notif-m').textContent = nv + rg; $('nb-notif-m').hidden = !(nv + rg);
     document.title = (nv + rg ? '(' + (nv + rg) + ') ' : '') + 'Application EVIDENCIA';
@@ -1543,7 +1551,7 @@
 
   // ---------- Notifications ----------
   function ouvrirNotifications() {
-    const c = vider($('p-corps')), T = cloche(true), N = T.filter(n => !n.lu), lues = T.filter(n => n.lu).slice(0, 8), al = alertes(), seul = clocheMsg();
+    const c = vider($('p-corps')), T = cloche(true), N = T.filter(n => !n.lu), lues = T.filter(n => n.lu).slice(0, 8), al = horsListe(alertes()), seul = clocheMsg();
     const rafr = () => { lateral(); ouvrirNotifications(); };
     const ligne = n => h('div', { class: 'notif' + (n.lu ? '' : ' nouv') },
       h('button', { class: 'coche' + (n.lu ? ' faite' : ''), title: n.lu ? 'Lue' : n.val ? 'Valider' : 'Marquer comme lue', onclick: async e => { e.stopPropagation(); if (n.lu) return; try { await marquerLu([n.nid]); rafr(); } catch (er) { toast('Échec : ' + er.message); } } }, n.lu ? '✓' : ''),
@@ -1551,6 +1559,7 @@
       h('div', { class: 'nt', onclick: async () => { if (!n.val) try { await marquerLu([n.nid]); } catch (e) {} fermerPanneau(); lateral(); n.go(); } }, h('b', {}, n.titre), h('small', {}, n.sous), h('small', {}, dateFr(n.le, true))),
       n.reagir && !n.lu ? h('button', { class: 'btn btn-petit', onclick: async e => { e.stopPropagation(); try { await marquerLu([n.nid]); await n.reagir[1](); if (E.vue !== 'messages') { toast(n.val ? '✓ Session validée.' : 'C\'est noté.'); rafr(); if (n.val) aller(E.vue, !E.pile.length); } } catch (er) { toast('Échec : ' + er.message); } } }, n.reagir[0]) : null);
     ajout(c, h('h2', {}, '🔔 Notifications'), h('p', { class: 'chapo' }, seul ? 'Vos messages, les réponses, les mentions et les appels manqués. Le suivi de l\'équipe se trouve dans « À faire » et « Tâches ».' : 'Cochez une notification quand vous l\'avez traitée ; elle reste non lue tant qu\'elle n\'est pas cochée, sur tous vos appareils. Les alertes en cours, elles, disparaissent quand le problème est réglé.'));
+    ajout(c, blocInstances(rafr));
     ajout(c, h('div', { class: 'bloc-titre' }, h('h3', {}, 'Non lues', h('span', { class: 'nb' + (N.length ? ' rouge' : '') }, N.length)),
       N.length ? h('button', { class: 'btn btn-petit', onclick: async () => { try { if (seul) await marquerLu(N.map(n => n.nid)); else await toutLu(); rafr(); } catch (e) { toast('Échec : ' + e.message); } } }, '✓ Tout marquer comme lu') : null),
       N.length ? N.slice(0, 60).map(ligne) : h('p', { class: 'vide-ok' }, '✓ Tout est lu.'));
@@ -3644,7 +3653,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 88;
+  const VERSION_PORTAIL = 89;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé

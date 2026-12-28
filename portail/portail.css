@@ -813,3 +813,9 @@ html.sombre .rg-ong{border-color:#223253}html.sombre .rg-ong button{color:#9fb0c
 /* v88 : prochain numéro automatique */
 .at-suite{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;background:#EAF7FF;color:#072F61;border-radius:12px;padding:12px 14px;margin:12px 0;font-size:15px}.at-suite b{font-weight:900;font-size:17px;white-space:nowrap}
 html.sombre .at-suite{background:#172844;color:#e8eef8}
+
+/* Cloche d'Ouarda : points en instance */
+.inst{border:2px solid #38B6FF;border-radius:16px;padding:10px 14px 14px;margin:0 0 18px}.inst-l{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:10px 0;border-top:1px solid #d9e2ef}.inst-l .pic{font-size:21px}.inst-t{flex:1;min-width:180px}.inst-t b,.inst-t small{display:block}.inst-t small{color:#5c6785}
+.inst-b{display:flex;gap:6px}.inst-b button{border:0;border-radius:10px;min-height:42px;padding:8px 13px;font:inherit;font-weight:800;font-size:14px;cursor:pointer;background:#e8edf5;color:#0f1b33}.inst-b .inst-fait{background:#dff5e6;color:#14663a}.inst-b .inst-cours{background:#fde6e4;color:#a8261d}.inst-b button:disabled{opacity:.5}
+html.sombre .inst-l{border-color:#223253}html.sombre .inst-t small{color:#9fb0cc}html.sombre .inst-b button{background:#223253;color:#e8eef8}html.sombre .inst-b .inst-fait{background:#123524;color:#8fe0b0}html.sombre .inst-b .inst-cours{background:#431d1d;color:#ffb1aa}
+@media(max-width:600px){.inst-b{width:100%}.inst-b button{flex:1;padding:8px 4px}}

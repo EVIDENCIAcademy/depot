@@ -229,7 +229,7 @@ function vSessions(){
 const PF_OF = {};
 const pfOwner = c => PF_OF[c] || '';
 let refTab = 'f';
-let L = [], lTab = 'ma', lf = {q:'', st:'', client:'', form:'', nat:''}, ASSETS = null;
+let L = [], lTab = 'simple', lf = {q:'', st:'', client:'', form:'', nat:''}, ASSETS = null;
 const RUBS = {resto:'Traiteur et restauration', hotel:'Hôtel et hébergement', exp:'Envois et expéditions', fact:'Factures originales', vol:'Gestion des déplacements'};
 const LST = {
   resto:['À réserver','En attente de confirmation','Confirmée','Réalisée','Annulée'],
@@ -318,7 +318,170 @@ function lMatch(o){
   if (lf.form && o.formation !== lf.form && !(o.sess||[]).some(s => s.id===lf.form)) return false;
   return true;
 }
-function vLog(){
+/* ===== Checklist logistique (28/12/2026) : une ligne par session, cinq cases. Même code dans l'application de la direction et dans celle de l'équipe. =====
+   Un clic sur une case ouvre ses choix : Hébergement, Transport (avion, route, aucun), Attestations préparées, Facture générée, FedEx (facture, attestations, fournitures).
+   Vert : fait. Rouge : en cours. Sans couleur : pas encore commencé. Une session dont tout est fait quitte la liste.
+   « Préparées » est l'étape du même nom dans le volet Attestations ; les autres réponses tiennent dans le champ statut de la fiche « Besoins » (LB-<session>) ; l'envoi des attestations et de la facture reste l'étape de la session (attest, factenv),
+   donc ce que Sabrina, Rahim ou la direction coche ailleurs est déjà coché ici. Aucune fiche d'hôtel, de billet ou d'envoi n'est modifiée ni supprimée. */
+const LO_K = {hotel: ['🏨', 'Hébergement', ['hotel']], vol: ['🧳', 'Transport', ['vol']], att: ['🎓', 'Attestations', ['pat']], fac: ['🧾', 'Facture', ['pfa']], fedex: ['🚚', 'FedEx', ['factenv', 'attest', 'four']]};
+// Tâche : icône, nom enregistré, ce que dit la cloche, nom court dans FedEx
+const LO_A = {hotel: ['🏨', 'Hébergement', "Réserver l'hébergement"], vol: ['🧳', 'Transport', 'Organiser le transport'], four: ['📦', 'Envoi fournitures', 'Envoyer les fournitures', 'Fournitures'], pat: ['🎓', 'Attestations préparées', 'Préparer les attestations'], pfa: ['🧾', 'Facture générée', 'Générer la facture'], attest: ['🎓', 'Envoi attestations', 'Envoyer les attestations', 'Attestations'], factenv: ['🧾', 'Envoi facture', 'Envoyer la facture', 'Facture']};
+const LO_AV = ['hotel', 'vol', 'four'], LO_AP = ['pat', 'pfa', 'attest', 'factenv'], LO_T = Object.keys(LO_A), LO_COL = Object.keys(LO_K), LO_DEB = '2026-11-01';
+const LO_MOT = {fait: 'fait', cours: 'en cours', todo: 'à faire', na: 'rien à faire'}, LO_TR = {avion: ['✈️', 'Avion'], route: ['🚗', 'Par la route']};
+const LO = {q: '', cl: false, nb: 5, m: '', tout: {}, fini: false, loc: {}, t: {}, file: Promise.resolve()};
+const loLire = sid => { const r = {}; for (const p of String((lgDoc('LB-' + sid) || {}).statut || '').split(' ; ')){ const m = /^(.+) : (fait|en cours|à faire|rien à faire)(?:, (avion|route))?(?: \((\d{4}-\d{2}-\d{2})\))?$/.exec(p.trim()), k = m && LO_T.find(x => LO_A[x][1] === m[1]); if (k) r[k] = {e: Object.keys(LO_MOT).find(x => LO_MOT[x] === m[2]), m: m[3] || '', d: m[4] || ''}; } return r; };
+const loEcr = r => LO_T.filter(k => r[k]).map(k => `${LO_A[k][1]} : ${LO_MOT[r[k].e]}${r[k].m ? ', ' + r[k].m : ''}${r[k].d ? ` (${r[k].d})` : ''}`).join(' ; ');
+const loSess = () => S.filter(s => s.debut && !s.histo && !isMBA(s) && !/^(DEMO|TEST)/i.test(s.id) && lgSessOn(s) && (s.fin || s.debut) >= LO_DEB && s.debut <= lgAddD(lgT(), 60));
+const loFinie = s => (s.fin || s.debut) < lgT();
+const loOk = e => e === 'fait' || e === 'na';
+// Attestations : une seule vérité, l'étape « Préparées » de la fiche d'attestations (volet Attestations)
+const loAtt = sid => ATD[sid] || Object.values(ATD).find(d => d.sid === sid || (d.liees || []).includes(sid));
+const loEt = (sid, k) => { const p = ((loAtt(sid) || {}).et || {})[k]; return !!(p && p.v); }, loPrep = sid => loEt(sid, 'prep');
+const loParti = s => s.attest === 'Oui' || ['envcli', 'fedex', 'recu'].some(k => loEt(s.id, k)); // envoyées, qui que ce soit qui l'ait coché, dans l'un ou l'autre écran
+// État d'une tâche : la réponse donnée ici, sinon ce que disent déjà les fiches et les étapes de la session
+function loEtat(s, k, by, M){
+  const T = lgT(), ap = LO_AP.includes(k), r = M[k], fini = loFinie(s), tard = ap ? T > lgAddD(s.fin || s.debut, 7) : T > lgAddD(s.debut, -2), aF = (d, m) => ({e: 'todo', tard, d, m});
+  if (k === 'attest' || k === 'factenv') return (k === 'attest' ? loParti(s) : s[k] === 'Oui') ? {e: 'fait'} : s[k] === 'N/A' ? {e: 'na'} : r && r.e === 'cours' ? {e: 'cours', tard} : aF();
+  if (ap){ const e = k === 'pat' ? 'attest' : 'factenv';
+    if (s[e] === 'N/A') return {e: 'na'};
+    if ((k === 'pat' ? loParti(s) : s[e] === 'Oui') || (k === 'pat' ? loPrep(s.id) : r ? r.e === 'fait' : s.facture)) return {e: 'fait'};
+    if (r && r.e === 'cours') return {e: 'cours', tard};
+    if (k === 'pfa') return aF();
+    const N = ((loAtt(s.id) || {}).ap || []).filter(a => !a.ann && a.ref).map(a => a.ref), nu = [s.attdeb || N[0], s.attfin || N[N.length - 1]].filter(Boolean).map(x => String(x).split('|').pop());
+    return nu.length ? {...aF(), t: 'À vérifier', d: 'n° ' + [...new Set(nu)].join(' à ')} : aF(); } // lot préparé par Rahim, Sabrina ou l'application : Ouarda vérifie, puis coche
+  const D = (by[s.id] || []).filter(o => o.rub === (k === 'four' ? 'exp' : k) && !DEAD.includes(o.statut) && o.nec !== 'Non'), n = lgNeed(s);
+  let det = '', mode = (r && r.m) || '', deja = false, cours = false, besoin = D.length > 0;
+  if (k === 'hotel'){ besoin = besoin || n.hotel !== 'Non'; det = D.map(o => o.hotel).filter(Boolean).join(', '); deja = D.length > 0 && D.every(o => LG_OKH.includes(o.statut)); cours = D.some(o => ['Réservation demandée', 'En attente de confirmation'].includes(o.statut)); }
+  if (k === 'vol'){ besoin = besoin || n.vol !== 'Non'; deja = D.length > 0 && lgTripsOf(s).every(lgTripOk); cours = D.some(o => o.statut === 'Option identifiée'); if (!mode){ const a = D.map(o => String(o.modeA || o.modeR || '')).find(Boolean) || ''; mode = /^avion/.test(a) ? 'avion' : /^(perso|orga)/.test(a) ? 'route' : ''; } }
+  if (k === 'four'){ besoin = besoin || (n.four !== 'Non' && n.mode === 'Expédition'); deja = D.length > 0 && D.every(o => ['Expédié', 'En transit', 'Livré'].includes(o.statut)); cours = D.some(o => o.statut === 'Prêt à expédier'); }
+  if (r && r.e === 'na') return {e: 'na'};
+  if (fini) return besoin && (k !== 'four' || deja || (r && r.e === 'fait')) || (r && r.e === 'fait') ? {e: 'fait', d: det, m: mode} : {e: 'na'}; // la formation a eu lieu : plus rien à réserver
+  if (r && r.e === 'todo') return aF(det, mode);
+  if (r && r.e === 'fait') return r.d && r.d !== s.debut ? {e: 'cours', t: 'Dates changées', tard: true, m: mode} : {e: 'fait', d: det, m: mode};
+  if (['Oui', 'N/A'].includes(s.logist)) return besoin ? {e: 'fait', d: det, m: mode} : {e: 'na'};
+  if (r && r.e === 'cours') return {e: 'cours', d: det, m: mode, tard};
+  if (!besoin) return {e: 'na'};
+  return deja ? {e: 'fait', d: det, m: mode} : cours ? {e: 'cours', d: det, m: mode, tard} : aF(det, mode);
+}
+function loRangs(){
+  const by = lgByF(), R = {av: [], ap: [], fini: []};
+  for (const s of loSess()){ const M = loLire(s.id), fini = loFinie(s), c = {}, r = {s, c, fini}; let att = LO.m.startsWith(s.id + '|');
+    for (const k of LO_T){ const l = LO.loc[s.id + '|' + k]; c[k] = l ? {...l} : loEtat(s, k, by, M); if (l) att = true; }
+    const L = fini ? LO_T : LO_AV; r.tard = L.some(k => !loOk(c[k].e) && c[k].tard); r.ok = !att && L.every(k => loOk(c[k].e)); (r.ok ? R.fini : fini ? R.ap : R.av).push(r); }
+  R.av.sort((a, b) => a.s.debut.localeCompare(b.s.debut) || a.s.id.localeCompare(b.s.id)); const f = (a, b) => (a.s.fin || a.s.debut).localeCompare(b.s.fin || b.s.debut) || a.s.id.localeCompare(b.s.id); R.ap.sort(f); R.fini.sort((a, b) => f(b, a)); return R;
+}
+// La cloche : une seule ligne par session, la prochaine chose à faire, si le délai est passé ou si la formation commence dans les 72 heures. Une session lointaine ne sonne jamais. Une réponse fait taire la session jusqu'au lendemain.
+const loMem = () => { try { return JSON.parse(localStorage.getItem('ev-lo-rep') || '{}') || {}; } catch (e) { return {}; } };
+function loNoter(c){ const T = lgT(), m = Object.fromEntries(Object.entries(loMem()).filter(x => x[1] === T)); m[c.split('|')[0]] = T; try { localStorage.setItem('ev-lo-rep', JSON.stringify(m)); } catch (e) {} }
+function loInstances(R){
+  const m = loMem(), T = lgT(), L = []; R = R || loRangs();
+  for (const r of [...R.av, ...R.ap]){ if (m[r.s.id] === T) continue; const k = (r.fini ? LO_AP : LO_AV).find(k => !loOk(r.c[k].e)); if (!k) continue; const x = r.c[k];
+    if (r.fini ? x.tard || x.e === 'cours' : r.s.debut <= lgAddD(T, 3)) L.push({c: r.s.id + '|' + k, k, titre: (x.t === 'À vérifier' ? 'Vérifier les attestations' : LO_A[k][2]) + ' · ' + r.s.client, sous: (r.fini ? 'Formation terminée le ' : 'Formation le ') + lgDc(r.fini ? r.s.fin || r.s.debut : r.s.debut) + (x.t ? ' · ' + x.t.toLowerCase() : x.e === 'cours' ? ' · en cours' : '')}); }
+  return L;
+}
+const loTitre = s => String(s.titre || '').replace(/\s*\(\s*interv[^)]*\)?/i, '').replace(/^.*?\|\s*/, '').replace(/^\s*formation\s*:\s*/i, '').trim() || s.titre || '';
+const loPer = s => { const a = pd(s.debut), b = pd(s.fin || s.debut), m = d => d.toLocaleDateString('fr-FR', {month: 'short'}); return +a === +b ? `${a.getDate()} ${m(a)}` : a.getMonth() === b.getMonth() ? `${a.getDate()} au ${b.getDate()} ${m(b)}` : `${a.getDate()} ${m(a)} au ${b.getDate()} ${m(b)}`; };
+// Ce que montre une case : couleur, texte, précision
+function loMontre(r, k){
+  const c = r.c, x = c[LO_K[k][2][0]], nb = n => ({e: 'todo', t: n}), plus = {e: 'plus', t: 'Après'};
+  if (k === 'hotel') return x.e === 'na' ? {e: 'na', t: 'Aucun'} : x.e === 'fait' ? {e: 'fait', t: 'Réservé', d: x.d} : x.e === 'cours' ? {e: 'cours', t: x.t || 'En cours'} : nb('À réserver');
+  if (k === 'vol'){ const m = x.m ? LO_TR[x.m] : null; return x.e === 'na' ? {e: 'na', t: 'Aucun'} : x.e === 'fait' ? {e: 'fait', t: m ? m[1] : 'Organisé', p: m && m[0]} : x.e === 'cours' ? {e: 'cours', t: x.t || (m ? m[1] : 'En cours'), p: m && m[0], d: x.t ? '' : m ? 'en cours' : ''} : nb('À prévoir'); }
+  if (k !== 'fedex') return x.t && x.e === 'todo' ? {e: 'todo', t: x.t, d: x.d} : x.e === 'na' ? {e: 'na', t: 'Aucune'} : x.e === 'fait' ? {e: 'fait', t: k === 'att' ? 'Préparées' : 'Générée'} : x.e === 'cours' ? {e: 'cours', t: 'En cours'} : r.fini ? nb(k === 'att' ? 'À préparer' : 'À générer') : plus;
+  const L = LO_K.fedex[2].filter(a => c[a].e !== 'na' && (r.fini || a === 'four' || c[a].e !== 'todo')), F = L.filter(a => c[a].e === 'fait'), N = L.filter(a => c[a].e !== 'fait'), noms = A => A.map(a => LO_A[a][3]).join(', ').toLowerCase();
+  if (!L.length) return r.fini ? {e: 'na', t: 'Aucun'} : plus;
+  if (!N.length) return r.fini ? {e: 'fait', t: 'Envoyé'} : {e: 'fait', t: 'Envoyé', d: noms(F)};
+  return F.length || N.some(a => c[a].e === 'cours') ? {e: 'cours', t: 'En cours', d: 'reste : ' + noms(N)} : {e: 'todo', t: 'À envoyer', d: N.length < 3 ? noms(N) : ''};
+}
+const loDit = (c, v, l, on, cl) => `<button type="button" class="lo-ch${on ? ' on' : ''}${cl ? ' ' + cl : ''}" data-loch="${esc(c)}" data-v="${v}" aria-pressed="${!!on}">${l}</button>`;
+function loMenu(r, k){
+  const id = r.s.id + '|', a = LO_K[k][2][0], x = r.c[a], oui = x.e === 'fait' || x.e === 'cours', md = x.m ? ':' + x.m : '', et = `<div class="lo-chs">${loDit(id + a, 'cours' + md, 'En cours', x.e === 'cours', 'cours')}${loDit(id + a, 'fait' + md, '✓ Fait', x.e === 'fait', 'fait')}</div>`; let h = '';
+  if (k === 'hotel') h = `<div class="lo-chs">${loDit(id + a, '?', '🏨 Oui', oui)}${loDit(id + a, 'na', "Pas d'hébergement", x.e === 'na')}</div>${oui ? et : ''}`;
+  else if (k === 'vol') h = `<div class="lo-chs">${Object.entries(LO_TR).map(([m, [i, l]]) => loDit(id + a, '?:' + m, i + ' ' + l, oui && x.m === m)).join('')}${loDit(id + a, 'na', 'Pas de transport', x.e === 'na')}</div>${oui ? et : ''}`;
+  else if (k !== 'fedex') h = `<div class="lo-chs">${loDit(id + a, 'todo', 'Pas encore', x.e === 'todo')}${loDit(id + a, 'cours', 'En cours', x.e === 'cours', 'cours')}${loDit(id + a, 'fait', k === 'att' ? '✓ Préparées' : '✓ Générée', x.e === 'fait', 'fait')}</div>`;
+  else h = LO_K.fedex[2].map(b => { const f = r.c[b].e === 'fait'; return `<button type="button" class="lo-fx${f ? ' fait' : ''}" role="checkbox" aria-checked="${f}" data-loch="${esc(id + b)}" data-v="${f ? 'todo' : 'fait'}"><i aria-hidden="true">${f ? '✓' : ''}</i>${LO_A[b][0]} ${LO_A[b][3]}<small>${f ? (b === 'four' ? 'envoyées' : b === 'attest' ? 'envoyées' : 'envoyée') : r.c[b].e === 'na' ? 'rien à envoyer' : ''}</small></button>`; }).join('');
+  const sans = k === 'fedex' && (r.fini ? LO_K.fedex[2] : ['four']).some(b => !loOk(r.c[b].e)) ? `<button type="button" class="lo-li" data-losans="${esc(r.s.id)}">${r.fini ? 'Remis autrement, sans FedEx' : 'Pas de fournitures à envoyer'}</button>` : '';
+  const eff = (k === 'hotel' || k === 'vol') && x.e !== 'todo' ? `<button type="button" class="lo-li" data-loch="${esc(id + a)}" data-v="todo">Remettre à faire</button>` : '';
+  return `<div class="lo-me" role="dialog" aria-label="${LO_K[k][1]}, ${esc(r.s.client)}"><div class="lo-mt"><b>${LO_K[k][0]} ${LO_K[k][1]}</b><small>${esc(r.s.client)} · ${loPer(r.s)}</small></div>${h}<div class="lo-mb">${sans || eff || '<span></span>'}<button type="button" class="lo-ok" data-lofer>OK</button></div></div>`;
+}
+function loCase(r, k){
+  const x = loMontre(r, k), c = r.s.id + '|' + k, on = LO.m === c && LOA.peut();
+  return `<td class="lo-td" data-lib="${LO_K[k][1]}"><div class="lo-c ${x.e}${on ? ' ouv' : ''}"><button type="button" class="lo-b" data-lob="${esc(c)}" aria-haspopup="dialog" aria-expanded="${on}" aria-label="${esc(`${LO_K[k][1]}, ${r.s.client}, ${loPer(r.s)} : ${x.t} ${x.d || ''}`)}"${LOA.peut() ? '' : ' disabled'}>${x.e === 'na' ? '' : `<i aria-hidden="true">${x.e === 'fait' ? '✓' : x.e === 'cours' ? '…' : ''}</i>`}<span>${x.p ? x.p + ' ' : ''}${esc(x.t)}${x.d ? `<small>${esc(x.d)}</small>` : ''}</span></button>${on ? loMenu(r, k) : ''}</div></td>`;
+}
+// « Préparée » : une seule case pour toute la session, elle coche d'un coup ce qui restait avant la formation
+function loPrete(r){ if (r.fini) return ''; const ok = LO_AV.every(k => loOk(r.c[k].e)); return `<button type="button" class="lo-pr${ok ? ' fait' : ''}" role="checkbox" aria-checked="${ok}" aria-label="Session préparée : ${esc(r.s.client)}, ${loPer(r.s)}" data-lopr="${esc(r.s.id)}"${LOA.peut() ? '' : ' disabled'}><i aria-hidden="true">${ok ? '✓' : ''}</i>Préparée</button>`; }
+function loLigne(r){
+  const s = r.s, c = lgCtx(s), tr = r.fini ? '' : `<small class="lo-tr">${esc(s.formateur || 'Intervenant à confirmer')}${c.ville ? ' · ' + (c.away && s.formateur ? `${esc(c.home[0])} ➜ <b>${esc(c.ville)}</b>` : esc(c.ville)) : ''}</small>`;
+  return `<tr class="lo-l"><td class="lo-s"><div class="lo-sd">${loPrete(r)}<button type="button" class="lo-o" data-loo="${esc(s.id)}" title="Ouvrir la session">${logo(s.client, 's')}<span><b>${esc(s.client)}</b><em>${loPer(s)}</em><small>${esc(loTitre(s))}</small>${tr}</span></button></div></td>${LO_COL.map(k => loCase(r, k)).join('')}</tr>`;
+}
+function loBloc(id, t, L, max){
+  if (!L.length) return ''; const V = LO.tout[id] || LO.q ? L : L.slice(0, max);
+  return `<h2 class="lo-g">${t} <span>${L.length}</span></h2><div class="lo-tab"><table class="lo-tb"><thead><tr><th>Session</th>${LO_COL.map(k => `<th class="lo-h"><span aria-hidden="true">${LO_K[k][0]}</span> ${LO_K[k][1]}</th>`).join('')}</tr></thead><tbody>${V.map(loLigne).join('')}</tbody></table></div>${V.length < L.length ? `<button type="button" class="lo-p" data-lop="${id}">Voir les ${L.length - V.length} suivantes</button>` : ''}`;
+}
+const loRep = c => `<span class="lo-nb">${[['fait', 'Fait'], ['cours', 'En cours'], ['todo', 'Non fait']].map(([v, l]) => `<button type="button" class="lo-m ${v}" data-lor="${v}" data-loc="${esc(c)}"${LOA.peut() ? '' : ' disabled'}>${l}</button>`).join('')}</span>`;
+const loCloche = I => !LO.cl ? '' : `<section class="lo-cl" aria-label="En instance"><div class="lo-clt"><b>${I.length ? 'En instance : où en êtes-vous ?' : '✓ Rien en instance'}</b><button type="button" class="lo-x" data-locl aria-label="Fermer">✕</button></div>${I.slice(0, LO.nb).map(x => `<div class="lo-n"><span class="lo-ni" aria-hidden="true">${LO_A[x.k][0]}</span><span class="lo-nt"><b>${esc(x.titre)}</b><small>${esc(x.sous)}</small></span>${loRep(x.c)}</div>`).join('')}${I.length > LO.nb ? `<button type="button" class="lo-p" data-lonb>Voir la suite (${I.length - LO.nb})</button>` : ''}</section>`;
+// Ce qui est accompli, bien en vue
+function loBravo(R){ const f = R.fini.length, n = f + R.av.length + R.ap.length; if (!n) return ''; const p = Math.round(f / n * 100); return `<div class="lo-br"><span><b>${f}</b> session${f > 1 ? 's' : ''} bouclée${f > 1 ? 's' : ''} sur ${n}${p === 100 ? ' : bravo, tout est fait !' : p >= 50 ? ' : plus de la moitié est derrière vous' : ''}</span><progress max="${n}" value="${f}" aria-label="Sessions bouclées"></progress></div>`; }
+function loVue(){
+  const R = loRangs(), I = loInstances(R), q = nrm(LO.q), f = L => q ? L.filter(r => nrm([r.s.client, r.s.titre, r.s.formateur, r.s.lieu].join(' ')).includes(q)) : L, av = f(R.av), ap = f(R.ap), fi = f(R.fini);
+  return `<div class="lo"><div class="lo-tete"><div><h1>Logistique</h1><p class="sub">Une ligne par session. Cliquez sur une case, choisissez, c'est noté. <span class="lo-lg fait">Fait</span> <span class="lo-lg cours">En cours</span></p></div><button type="button" class="lo-cb" data-locl aria-expanded="${LO.cl}" aria-label="${I.length} point(s) en instance">🔔${I.length ? `<b>${I.length > 9 ? '9+' : I.length}</b>` : ''}</button></div>
+  ${loBravo(R)}${loCloche(I)}<input id="lo-q" type="search" placeholder="Rechercher une session" aria-label="Rechercher une session" value="${esc(LO.q)}">
+  ${loBloc('av', 'Prochaines formations', av, 8)}${loBloc('ap', 'Formations terminées', ap, 8)}${av.length || ap.length ? '' : `<p class="lo-v">${q ? 'Aucune session ne correspond.' : '✓ Bravo, tout est fait. Rien ne vous attend.'}</p>`}
+  <p class="lo-bas"><button type="button" data-lof>${LO.fini ? 'Masquer ce qui est fait' : 'Voir ce qui est fait (' + fi.length + ')'}</button><button type="button" data-lt="ma">Fiches détaillées</button></p>${LO.fini ? loBloc('fini', 'Fait', fi, 10) : ''}</div>`;
+}
+// Le clic s'affiche aussitôt ; l'enregistrement part après une courte pause, avec la dernière réponse seulement. Une réponse s'écrit « fait », « cours:avion »…
+const loVal = v => { const [e, m] = String(v).split(':'); return {e, m: m || ''}; };
+function loPoser(c, v, vite){ LO.loc[c] = loVal(v); clearTimeout(LO.t[c]); const go = () => { delete LO.t[c]; LO.file = LO.file.then(() => loGarder(c)); return LO.file; }; LO.t[c] = setTimeout(go, vite ? 0 : 1100); LO.t[c + '>'] = go; render(); }
+function loVider(){ for (const c of Object.keys(LO.loc)) if (LO.t[c]){ clearTimeout(LO.t[c]); LO.t[c + '>'](); } }
+document.addEventListener('visibilitychange', () => { if (document.hidden) loVider(); });
+async function loGarder(c){
+  const l = LO.loc[c], [sid, k] = c.split('|'), s = S.find(x => x.id === sid); if (!l || !s) return; const v = l.e;
+  try {
+    const M = loLire(sid), by = lgByF(), avant = {}, N = {...M}, env = k === 'attest' || k === 'factenv' || k === 'pat', av = LO_AV.includes(k), val = ['Oui', 'N/A'].includes(s.logist); for (const x of LO_T) avant[x] = loEtat(s, x, by, M);
+    const apres = {...avant, [k]: {e: v}}, tout = LO_AV.every(x => loOk(apres[x].e)), dt = x => x === 'four' ? '' : s.debut;
+    if (env){ if (v === 'cours') N[k] = {e: 'cours', m: '', d: ''}; else delete N[k]; } else N[k] = {e: v, m: k === 'vol' && v !== 'na' ? l.m || avant.vol.m || '' : '', d: av && v === 'fait' ? dt(k) : ''};
+    if (av && !loFinie(s) && val && !tout) for (const x of LO_AV) if (x !== k && !N[x] && avant[x].e === 'fait') N[x] = {e: 'fait', m: avant[x].m || '', d: dt(x)}; // la validation d'ensemble est levée : les autres cases restent cochées
+    if (k === 'pat'){ if ((v === 'fait') !== loPrep(sid)) await LOA.et(s, 'prep', v === 'fait'); }
+    else if (k === 'attest'){ if (v === 'fait'){ if (!loParti(s)) await LOA.et(s, 'envcli', true); } else for (const x of ['recu', 'fedex', 'envcli']) if (loEt(sid, x) || (x === 'envcli' && s.attest === 'Oui')) await LOA.et(s, x, false); }
+    else if (env){ const w = v === 'fait' ? 'Oui' : ''; if (w ? s[k] !== w : ['Oui', 'N/A'].includes(s[k])) await LOA.etape(s, k, w); }
+    if (loEcr(N) !== loEcr(M)) await LOA.besoins(s, loEcr(N));
+    if (av && !loFinie(s) && tout !== val) await LOA.logist(S.find(x => x.id === sid) || s, tout ? 'Oui' : '');
+    const L = loFinie(s) ? LO_T : LO_AV; if (loOk(v) && !loOk(avant[k].e) && L.every(x => loOk(apres[x].e))) toast('🎉 Bravo ! ' + s.client + ', ' + loPer(s) + (loFinie(s) ? ' : session bouclée.' : ' : tout est prêt.'));
+  } catch (e) { toast('Pas enregistré : ' + e.message + '. Cochez à nouveau.'); }
+  if (LO.loc[c] === l && !LO.t[c]) delete LO.loc[c]; LOA.fini();
+}
+function loRepondre(c, v){ loNoter(c); loPoser(c, v, true); }
+const loFocus = f => { const n = [...loRac().querySelectorAll('.lo button')].find(f); if (n) n.focus({preventScroll: true}); };
+function loFermer(){ const c = LO.m; if (!c) return; LO.m = ''; render(); loFocus(y => y.dataset.lob === c); }
+function loLier(m){
+  const z = m.querySelector('.lo'); if (!z) return false;
+  z.addEventListener('click', e => { const b = e.target.closest('button'); if (!b){ if (LO.m && !e.target.closest('.lo-me')) loFermer(); return; } const d = b.dataset;
+    if (d.lob){ LO.m = LO.m === d.lob ? '' : d.lob; render(); const p = loRac().querySelector('.lo-me'); if (p) p.scrollIntoView({block: 'nearest'}); return loFocus(LO.m ? y => y.closest('.lo-me') : y => y.dataset.lob === d.lob); }
+    if (d.loch){ const id = d.loch, a = id.split('|')[1]; let v = d.v; if (v[0] === '?') v = (b.closest('.lo-me').querySelector('.lo-ch.fait.on') ? 'fait' : 'cours') + v.slice(1);
+      const reste = a === 'four' || a === 'attest' || a === 'factenv' || (d.v[0] === '?'); if (!reste) LO.m = ''; loPoser(id, v); return loFocus(reste ? y => y.dataset.loch === id && (y.dataset.v === d.v || y.classList.contains('lo-fx')) : y => y.dataset.lob === id.split('|')[0] + '|' + LO_COL.find(k => LO_K[k][2].includes(a))); }
+    if (d.losans){ const r = loRangs(), x = [...r.av, ...r.ap, ...r.fini].find(y => y.s.id === d.losans); LO.m = ''; for (const a of x ? (x.fini ? LO_K.fedex[2] : ['four']) : []) if (!loOk(x.c[a].e)) loPoser(d.losans + '|' + a, a === 'four' ? 'na' : 'fait'); return render(); }
+    if ('lofer' in d) return loFermer();
+    if (d.lopr){ const R = loRangs(), x = [...R.av, ...R.fini].find(y => y.s.id === d.lopr); LO.m = ''; if (!x) return render(); const ok = LO_AV.every(k => loOk(x.c[k].e)); for (const k of LO_AV) if (ok ? x.c[k].e === 'fait' : !loOk(x.c[k].e)) loPoser(d.lopr + '|' + k, (ok ? 'todo' : 'fait') + (x.c[k].m ? ':' + x.c[k].m : '')); return loFocus(y => y.dataset.lopr === d.lopr); }
+    LO.m = '';
+    if (d.lor) return loRepondre(d.loc, d.lor);
+    if (d.loo) return openS(d.loo);
+    if (d.lt){ lTab = d.lt; return render(); }
+    if ('locl' in d){ LO.cl = !LO.cl; LO.nb = 5; return render(); }
+    if ('lonb' in d){ LO.nb += 10; return render(); }
+    if (d.lop){ LO.tout[d.lop] = true; return render(); }
+    if ('lof' in d){ LO.fini = !LO.fini; return render(); } });
+  z.addEventListener('keydown', e => { if (e.key === 'Escape' && LO.m){ e.stopPropagation(); loFermer(); } });
+  const q = z.querySelector('#lo-q'); q.addEventListener('input', () => { LO.q = q.value; const p = q.selectionStart; render(); const n = loRac().querySelector('#lo-q'); if (n){ n.focus(); n.setSelectionRange(p, p); } });
+  return true;
+}
+/* ===== fin de la checklist logistique ===== */
+const loRac = () => racine, LOA = {peut: () => peutLogi(),
+  etape: (s, k, v) => envoyerRetour('etape', s.id, JSON.stringify({k, v})).then(lire),
+  et: (s, k, v) => envoyerRetour('champ', s.id, JSON.stringify({at: {op: 'et', k, v}})).then(lire),
+  logist: (s, v) => envoyerRetour('champ', s.id, JSON.stringify({m: {logist: v}})).then(lire),
+  besoins: (s, t) => envoyerRetour('logi', 'LB-' + s.id, JSON.stringify({m: lgDoc('LB-' + s.id) ? {statut: t} : {rub: 'besoins', sess: s.id, statut: t}})).then(lire),
+  fini: () => { if (VUES[E.vue] === 'logist' && hote.isConnected){ lire(); render(); } lateral(); }};
+function vLog(){ return lTab === 'simple' ? loVue() : `<button type="button" class="lo-ret" data-lt="simple">← Revenir à la liste simple</button>` + vLogD(); }
+function vLogD(){
   const N = lAll(), F = lFacts();
   const fs = lf.client ? S.filter(s => s.client===lf.client).sort((a,b) => (b.debut||'').localeCompare(a.debut||'')) : [];
   const cnt = k => k==='fact' ? F.filter(lMatch).length : N.filter(o => o.rub===k && lMatch(o)).length;
@@ -417,6 +580,7 @@ function lList(k,N,F){
   ${rows.map(o => `<tr ${k==='fact' ? `data-openf="${esc(o.num)}"` : `data-openl="${esc(o.id)}"`}>${cols.map(c => `<td class="${c[2]||''}">${c[1](o)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${cols.length}" class="empty">Aucune ligne. Utilisez « ${add.slice(2)} » pour en créer une.</td></tr>`}</tbody></table></div>`;
 }
 function bindL(m){
+  if (loLier(m)) return;
   m.querySelectorAll('[data-openl]').forEach(e => e.addEventListener('click', ev => { ev.stopPropagation(); openL(e.dataset.openl); }));
   m.querySelectorAll('[data-openf]').forEach(e => e.addEventListener('click', ev => { ev.stopPropagation(); openF(e.dataset.openf); }));
   m.querySelectorAll('[data-prep]').forEach(e => e.addEventListener('click', ev => { ev.stopPropagation(); const s = sessOf(e.dataset.prep); lNew('exp', {client: s?.client || '', formation: s?.id || '', natures:['Attestations de formation']}); }));
@@ -477,6 +641,7 @@ function lgNeed(s){
   const p = lgProp(s), b = lgDoc('LB-' + s.id), f = lgDoc('LF-' + s.id), r = {...p, prop: !b};
   if (b) for (const k of ['hotel', 'vol', 'resto', 'four', 'autre']) if (NEC.includes(b[k])) r[k] = b[k];
   if (b && b.autreTxt) r.autreTxt = b.autreTxt;
+  { const M = loLire(s.id); for (const k of LO_AV) if (M[k] && ['fait', 'na'].includes(M[k].e)) r[k] = 'Non'; } // déjà réglé dans la checklist
   r.mode = (f && LG_MODES.includes(f.mode)) ? f.mode : (b && LG_MODES.includes(b.mode)) ? b.mode : p.mode;
   return r;
 }
@@ -2059,7 +2224,7 @@ const pastilles = (() => {
     if (TK_VUE.v === 'conf' || !m.querySelector('.tnsum')) { const p = m.querySelector('.sub'); p.textContent = p.textContent.replace(/ Une tâche achevée attend.*/, ''); } }
   const plusTk = (id, t, f) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm alt'; b.dataset.plus = id; b.textContent = t; b.addEventListener('click', ev => { ev.stopPropagation(); f(); }); return b; };
   // ce qui reste à la direction : coûts, paiements, factures originales, réglages et reports de rappel
-  function droitsLog(m) { m.querySelector('h1').textContent = 'Logistique'; m.querySelectorAll('[data-lt=dash],[data-lt=fact],[data-lga=snz],[data-lga=done],[data-lga=cfg],[data-lga=shipFact]').forEach(e => e.remove());
+  function droitsLog(m) { if (m.querySelector('.lo')) return; m.querySelector('h1').textContent = 'Logistique'; m.querySelectorAll('[data-lt=dash],[data-lt=fact],[data-lga=snz],[data-lga=done],[data-lga=cfg],[data-lga=shipFact]').forEach(e => e.remove());
     m.querySelectorAll('table').forEach(T => { const H = [...T.querySelectorAll('thead th')], K = H.map((e, i) => /^(Coût|Paiement)$/.test(e.textContent.trim()) ? i : -1).filter(i => i >= 0).reverse(); if (K.length) T.querySelectorAll('tr').forEach(r => { if (r.children.length === H.length) K.forEach(i => r.children[i].remove()); else if (r.children.length === 1) r.children[0].colSpan = H.length - K.length; }); });
     m.querySelectorAll('p.note').forEach(e => { if (/^\d+ ligne\(s\) · /.test(e.textContent)) e.textContent = e.textContent.replace(/ · .*/, ''); });
     m.querySelector('.sub').textContent = m.querySelector('.sub').textContent.replace('factures originales et ', '').replace('expéditions, billets', 'expéditions et billets'); }
@@ -2081,5 +2246,9 @@ const pastilles = (() => {
   }
   new MutationObserver(() => { hote.dataset.theme = document.documentElement.classList.contains('sombre') ? 'dark' : 'light'; }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   const saisie = () => { const a = hote.isConnected && racine.activeElement; return a && a.id ? { id: a.id, sel: typeof a.selectionStart === 'number' ? [a.selectionStart, a.selectionEnd] : null } : null; };
-  return { vue, etat: etatEc, remettre, saisie, refocus, racine };
+  // la cloche d'Ouarda : les mêmes points en instance que dans sa checklist
+  const instances = () => { lire(); return loInstances(); }, repondre = (c, v) => { loNoter(c); LO.loc[c] = loVal(v); return LO.file = LO.file.then(() => loGarder(c)); };
+  // l'e-mail du matin (fc_matin/logistique72.mjs) : formations qui commencent dans les j jours et ce qui n'est pas coché
+  const bientot = j => { lire(); const T = lgT(); return loRangs().av.filter(r => r.s.debut >= T && r.s.debut <= lgAddD(T, j)).map(r => ({ sess: r.s.id, client: r.s.client, titre: loTitre(r.s), debut: r.s.debut, per: loPer(r.s), reste: LO_AV.filter(k => !loOk(r.c[k].e)).map(k => LO_A[k][2] + (r.c[k].e === 'cours' ? ' (en cours)' : '')) })).filter(x => x.reste.length); };
+  return { bientot, instances, repondre, icone: k => LO_A[k][0], vue, etat: etatEc, remettre, saisie, refocus, racine };
 };
