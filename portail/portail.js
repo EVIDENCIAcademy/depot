@@ -2762,7 +2762,7 @@ function bilanCalc(ev, rets, a, b, jourDe){
     if (r.numerotes || r.rmin == null || r.rmax == null || r.rmax < r.rmin || r.rmax - r.rmin >= 400) return [];
     const N = r.d.noms || {}; return Array.from({ length: r.rmax - r.rmin + 1 }, (_, i) => { const n = r.rmin + i, x = N[n] || {}; return { n, ref: refTxt(r.an, n), nom: x.nom || '', pre: x.pre || '' }; });
   }
-  const dernierNumero = L => { let m = +(E.sync && E.sync.details && E.sync.details.compteur) || 0; for (const r of L) { if (r.rmax > m) m = r.rmax; if (r.d.fin_n > m) m = r.d.fin_n; for (const a of r.tousAp) { const x = refLit(a.ref); if (x && x.n > m) m = x.n; } } return m; };
+  const dernierNumero = L => { const an = auj().slice(0, 4), dt = (E.sync && E.sync.details) || {}, anD = String(dt.genere || '').slice(0, 4) || '2026'; let m = anD === an ? +dt.compteur || 0 : 0; for (const r of L) { const ar = (/20\d\d/.exec(r.refs || '') || [])[0] || r.d.an || '2026'; if (ar === an) { if (r.rmax > m) m = r.rmax; if (r.d.fin_n > m) m = r.d.fin_n; } for (const a of r.tousAp) { const x = refLit(a.ref); if (x && (x.an || '2026') === an && x.n > m) m = x.n; } } return m; };
   const attEnAttente = sid => { const vus = new Set(), out = []; // du plus récent au plus ancien : pour une même case, seule la dernière saisie compte
     for (const x of E.retours) { if (x.type !== 'champ' || x.cible !== sid || x.traite) continue; const a = lireJ(x.texte).at; if (!a) continue;
       if (['mod', 'gen'].includes(a.op)) { if (!reflete(x)) out.push(a); continue; } // v85
@@ -2863,7 +2863,7 @@ function bilanCalc(ev, rets, a, b, jourDe){
         if (on && !b.dataset.ok) { b.dataset.ok = '1'; b.textContent = '✕'; b.classList.add('at-sur'); toast('Cliquez encore une fois pour décocher « ' + l + ' ».'); setTimeout(() => { if (b.isConnected && !b.disabled) { delete b.dataset.ok; b.textContent = '✓'; b.classList.remove('at-sur'); } }, 5000); return; }
         b.disabled = true; b.textContent = '…';
         if (await envoyerAttest(cibleAt(r), { op: 'et', k, v: !on }, l + (on ? ' : décoché.' : ' : noté.'))) { if (E.vue === 'attestations') refaire(r.id + ':' + k); } else { b.disabled = false; b.textContent = on ? '✓' : '○'; } } }, on ? '✓' : '○'); };
-    ajout(c, h('div', { class: 'at-cpt' }, h('div', {}, h('span', {}, 'Dernier numéro attribué'), h('b', {}, der ? refTxt(an, der) : '—')), h('div', {}, h('span', {}, 'Prochain numéro'), h('b', {}, refTxt(an, der + 1))), h('p', {}, 'Compteur unique et permanent : jamais remis à zéro, aucun numéro réutilisé, même après une annulation.')));
+    ajout(c, h('div', { class: 'at-cpt' }, h('div', {}, h('span', {}, 'Dernier numéro attribué'), h('b', {}, der ? refTxt(an, der) : '—')), h('div', {}, h('span', {}, 'Prochain numéro'), h('b', {}, refTxt(an, der + 1))), h('p', {}, 'Une seule série par année pour les attestations et les certificats : elle repart à 1 en janvier. Aucun numéro n\'est réutilisé, même après une annulation.')));
     ajout(c, pucesPf(E.filtres.pf, E.sessions.filter(s => s.esp === 'fc'), v => { E.filtres.pf = v; aller('attestations', !E.pile.length); }));
     ajout(c, h('div', { class: 'kpis' }, K.map(([k, l, f, v]) => kpi(tous.filter(f).reduce((n, r) => n + Math.max(0, v(r) || 0), 0), l, null, k === 'aenv' ? 'urgent' : null))));
     const q = h('input', { type: 'search', placeholder: 'Rechercher : partenaire, formation, numéro, apprenant…', value: o.q });
