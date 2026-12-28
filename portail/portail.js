@@ -388,15 +388,17 @@
   // Notifications : chacune a un identifiant ; elle reste « non lue » jusqu'à ce qu'on la coche (gardé d'un appareil à l'autre)
   function nouveautes(toutes) {
     const cut = coupure(), me = E.profil.cle, N = [];
-    for (const t of mesTaches()) if (t.data.cree && t.data.parM !== me) N.push({ nid: 'tache:' + t.id, le: t.data.cree, pic: '✓', titre: 'Nouvelle tâche confiée par ' + nomDe(t.data.parM || 'direction'), sous: t.data.titre || '', go: () => aller('taches'),
+    const lxT = new Set(window.LX ? (E.msgs || []).filter(m => m.tache && LX.lire(m)).map(m => m.tache) : []);
+    for (const t of mesTaches()) if (t.data.cree && t.data.parM !== me && !lxT.has(t.id)) N.push({ nid: 'tache:' + t.id, le: t.data.cree, pic: '✓', titre: 'Nouvelle tâche confiée par ' + nomDe(t.data.parM || 'direction'), sous: t.data.titre || '', go: () => aller('taches'),
       reagir: !t.data.recu && !E.retours.some(r => r.cible === t.id && r.type === 'tache_recu') && !estFini(t) ? ['👍 Bien reçue', async () => { await envoyerRetour('tache_recu', t.id, ''); }] : null });
     for (const x of aValider()) N.push({ nid: 'sesv:' + x.n.id, val: true, le: x.n.cree, pic: '📅', titre: 'Nouvelle session : ' + (x.s.data.client || '') + ' · ' + periode(x.s), sous: [x.s.data.titre, 'déjà dans votre planning'].filter(Boolean).join(' · '), go: () => ficheSession(x.s.id), reagir: ['✓ Valider', async () => {}] });
-    if (E.lt) for (const t of E.taches) if (t.data.parM === me && t.pour !== me && ['fait', 'bloq'].includes(t.data.st)) { const e = (t.data.ev || []).filter(x => x.t === t.data.st).pop(); if (e) N.push({ nid: 'tconf:' + t.id + ':' + t.data.st, le: e.le, pic: t.data.st === 'fait' ? '✓' : '⏸', titre: nomDe(t.pour) + (t.data.st === 'fait' ? ' a achevé une tâche que vous avez confiée' : ' signale un blocage'), sous: [t.data.titre, e.msg].filter(Boolean).join(' · '), go: () => { E.tq.cote = 'conf'; E.tq.stMoi = 'toutes'; aller('taches'); } }); }
+    if (E.lt) for (const t of E.taches) if (t.data.parM === me && t.pour !== me && ['fait', 'bloq'].includes(t.data.st) && !(t.data.st === 'fait' && lxT.has(t.id) && (LX.etatTache(t.id) || {}).k === 'fait')) { const e = (t.data.ev || []).filter(x => x.t === t.data.st).pop(); if (e) N.push({ nid: 'tconf:' + t.id + ':' + t.data.st, le: e.le, pic: t.data.st === 'fait' ? '✓' : '⏸', titre: nomDe(t.pour) + (t.data.st === 'fait' ? ' a achevé une tâche que vous avez confiée' : ' signale un blocage'), sous: [t.data.titre, e.msg].filter(Boolean).join(' · '), go: () => { E.tq.cote = 'conf'; E.tq.stMoi = 'toutes'; aller('taches'); } }); }
     // v46 : une mise à jour bien intégrée ne dérange plus personne, seul un refus est signalé
     { const x = mbaEtat(me); if (x && x.st === 'ok') N.push({ nid: 'mbafait:' + x.D, le: x.le, pic: '✓', titre: 'Fait : tous vos prospects primaires ont été contactés', sous: 'Bravo, votre portefeuille est à jour au relevé Fenekio du ' + dateFr(x.le, true) + '.', go: () => aller('prospection') }); }
     for (const r of E.retours) if (r.traite && /refus/i.test(r.resultat || '')) N.push({ nid: 'ret:' + r.id, le: r.traite, pic: /refus/i.test(r.resultat || '') ? '✕' : '⟳', titre: /refus/i.test(r.resultat || '') ? 'Votre mise à jour n\'a pas été intégrée' : 'Votre mise à jour est intégrée dans l\'application',
       sous: (r.type === 'champ' && lireJ(r.texte).at ? 'Attestations' : LIB_RET[r.type] || r.type) + (['logi', 'tnouv', 'tmod'].includes(r.type) ? (j => j.titre ? ' · ' + j.titre : '')(lireJ(r.texte)) : ['etape', 'renvoi', 'doc', 'champ'].includes(r.type) ? (x => x && x.data ? ' · ' + (x.data.client || '') + ' · ' + (x.data.titre || '') : '')(sessionDe(r.cible)) : r.texte ? ' · ' + r.texte : '') + (r.resultat ? ' · ' + r.resultat : ''), go: () => r.type.startsWith('tache_') || r.type === 'tnouv' || r.type === 'tmod' ? aller('taches') : r.type === 'logi' ? aller('logistique') : ficheSession(r.cible) });
-    for (const m of E.msgs) if (!estMoi(m.de)) { const s = m.sess && sessionDe(m.sess), tag = (m.tags || []).some(estMoi), g = m.conv && groupeDe(m.conv);
+    for (const m of E.msgs) if (!estMoi(m.de)) { const q = window.LX && LX.notif(m); if (q) { N.push({ nid: 'msg:' + m.id, le: m.cree, pic: '📌', lx: q, titre: q.titre, sous: q.sous, go: () => { (E.wa || (E.wa = { q: '', mode: '' })).k = cleConv(m); aller('messages'); } }); continue; }
+      const s = m.sess && sessionDe(m.sess), tag = (m.tags || []).some(estMoi), g = m.conv && groupeDe(m.conv);
       N.push({ nid: 'msg:' + m.id, le: m.cree, pic: tag ? '🏷' : '💬', titre: tag ? nomComplet(m.de) + ' vous a tagué' + (g ? ' dans « ' + g.nom + ' »' : m.a === 'tous' ? ' dans un message à l\'équipe' : '') : 'Message de ' + nomComplet(m.de) + (g ? ' dans « ' + g.nom + ' »' : m.a === 'tous' ? ' à l\'équipe' : estMoi(m.a) ? ' (privé)' : ' à ' + nomComplet(m.a)), sous: (s ? (s.data.client || '') + ' · ' : '') + apercu(m.texte).slice(0, 140),
         go: () => { (E.wa || (E.wa = { q: '', mode: '' })).k = cleConv(m); aller('messages'); }, reagir: ['↩ Répondre', () => repondre(m)] }); }
     { const parS = {};
@@ -511,6 +513,7 @@
     const z = h('div', { class: 'inst', role: 'region', 'aria-label': 'En instance' }, h('h3', {}, 'En instance', h('span', { class: 'nb rouge' }, L.length > 9 ? '9+' : L.length)), L.slice(0, n).map(x => h('div', { class: 'inst-l' }, h('span', { class: 'pic' }, EC().icone(x.k)), h('div', { class: 'inst-t' }, h('b', {}, x.titre), h('small', {}, x.sous)), h('div', { class: 'inst-b' }, rep(x, 'fait', 'Fait'), rep(x, 'cours', 'En cours'), rep(x, 'todo', 'Non fait')))));
     if (L.length > n) z.append(h('button', { type: 'button', class: 'btn btn-petit', onclick: () => z.replaceWith(blocInstances(rafr, n + 10)) }, 'Voir la suite (' + (L.length - n) + ')')); return z; }
   function lateral() {
+    try { lxVeille(true); } catch (e) {}
     cacheDocs.clear(); majRates();
     const s = E.sync && E.sync.dernier, frais = s && Date.now() - Date.parse(s) < 3 * 3600e3;
     const es = $('etat-synchro'); es.className = 'etat-synchro' + (frais ? '' : ' vieux');
@@ -1429,16 +1432,17 @@
 
   // ---------- Tâches ----------
   const LIB_ST = { cours: 'En cours', fait: 'Achevée · à confirmer par la direction', confirme: 'Achevée et confirmée', bloq: 'Bloquée' };
-  const estFini = t => ['fait', 'confirme'].includes(t.data.st) || tacheAuto(t);
+  const lxTache = t => { const q = window.LX && t.data.st !== 'confirme' && LX.etatTache(t.id, t.data.ev); return q ? q.k : ''; };
+  const estFini = t => ['fait', 'confirme'].includes(t.data.st) || lxTache(t) === 'fait' || tacheAuto(t);
   const trierTaches = L => L.slice().sort((x, y) => (echTache(x) || '9').localeCompare(echTache(y) || '9'));
   function etatTache(t) {
     const d = t.data, n = ecart(echTache(t)), att = E.retours.filter(r => r.cible === t.id && r.type.startsWith('tache_') && !r.traite);
     if (d.st === 'confirme') return ['fini', 'vert', '✓ Confirmée'];
-    if (d.st === 'fait' || att.some(r => r.type === 'tache_fait')) return ['fini', 'vert', '✓ Achevée'];
+    if (d.st === 'fait' || lxTache(t) === 'fait' || att.some(r => r.type === 'tache_fait')) return ['fini', 'vert', '✓ Achevée'];
     if (d.st === 'bloq' || att.some(r => r.type === 'tache_bloq')) return ['bloq', 'orange', '⏸ Bloquée'];
     if (tacheAuto(t)) return ['fini', 'vert', '✓ Fait · ' + (tacheLiee(t) === 'docs' ? 'documents envoyés' : 'logistique validée')]; // v46
     if (n !== null && n < 0) return ['retard', 'rouge', 'En retard de ' + (-n) + ' j'];
-    if (d.st === 'cours' || att.some(r => r.type === 'tache_cours')) return ['cours', 'bleu', 'En cours'];
+    if (d.st === 'cours' || lxTache(t) === 'cours' || att.some(r => r.type === 'tache_cours')) return ['cours', 'bleu', 'En cours'];
     if (n === 0) return ['', 'orange', 'Pour aujourd\'hui'];
     return ['', 'bleu', 'Dans les délais'];
   }
@@ -1533,10 +1537,10 @@
     ajout(c, h('div', { class: 'bloc' }, h('div', { class: 'outils' }, q, par, o.qui !== 'tous' ? h('button', { class: 'btn btn-petit', onclick: () => { o.qui = 'tous'; aller('equipe', !E.pile.length); } }, '✕ ' + nomDe(o.qui)) : null), zone));
     maj();
   }
-  async function envoyerRetour(type, cible, texte) {
+  async function envoyerRetour(type, cible, texte, deLx) {
     await api('p_retours', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ cle: E.profil.cle, type, cible, texte: texte || '' }) });
     E.retours = await api('p_retours?select=id,type,cible,texte,cree,traite,resultat&order=id.desc&limit=300');
-    cacheDocs.clear();
+    cacheDocs.clear(); if (window.LX && !deLx && type.startsWith('tache_')) await LX.suivreTache(cible, type, texte).catch(() => {});
     if (E.direct && !type.startsWith('tache_')) try { // v26 : visible aussitôt
       if (type === 'interv' || type === 'corrige') E.rep = null;
       else if (type === 'logi') await chargerLogi();
@@ -1550,13 +1554,14 @@
   const txtFait = () => E.direct ? 'Toute l\'équipe le voit déjà.' : 'L\'application sera mise à jour à la synchronisation (une minute si elle est ouverte).';
 
   // ---------- Notifications ----------
+  const lxEl = html => { const z = document.createElement('div'); z.innerHTML = html; return z.firstElementChild; };
   function ouvrirNotifications() {
     const c = vider($('p-corps')), T = cloche(true), N = T.filter(n => !n.lu), lues = T.filter(n => n.lu).slice(0, 8), al = horsListe(alertes()), seul = clocheMsg();
     const rafr = () => { lateral(); ouvrirNotifications(); };
     const ligne = n => h('div', { class: 'notif' + (n.lu ? '' : ' nouv') },
       h('button', { class: 'coche' + (n.lu ? ' faite' : ''), title: n.lu ? 'Lue' : n.val ? 'Valider' : 'Marquer comme lue', onclick: async e => { e.stopPropagation(); if (n.lu) return; try { await marquerLu([n.nid]); rafr(); } catch (er) { toast('Échec : ' + er.message); } } }, n.lu ? '✓' : ''),
-      h('span', { class: 'pic' }, n.pic),
-      h('div', { class: 'nt', onclick: async () => { if (!n.val) try { await marquerLu([n.nid]); } catch (e) {} fermerPanneau(); lateral(); n.go(); } }, h('b', {}, n.titre), h('small', {}, n.sous), h('small', {}, dateFr(n.le, true))),
+      n.lx ? lxEl(n.lx.pic) : h('span', { class: 'pic' }, n.pic),
+      h('div', { class: 'nt', onclick: async () => { if (!n.val) try { await marquerLu([n.nid]); } catch (e) {} fermerPanneau(); lateral(); n.go(); } }, h('b', {}, n.titre), h('small', {}, n.sous), h('small', {}, dateFr(n.le, true)), n.lx && n.lx.rep ? lxEl(n.lx.rep) : null),
       n.reagir && !n.lu ? h('button', { class: 'btn btn-petit', onclick: async e => { e.stopPropagation(); try { await marquerLu([n.nid]); await n.reagir[1](); if (E.vue !== 'messages') { toast(n.val ? '✓ Session validée.' : 'C\'est noté.'); rafr(); if (n.val) aller(E.vue, !E.pile.length); } } catch (er) { toast('Échec : ' + er.message); } } }, n.reagir[0]) : null);
     ajout(c, h('h2', {}, '🔔 Notifications'), h('p', { class: 'chapo' }, seul ? 'Vos messages, les réponses, les mentions et les appels manqués. Le suivi de l\'équipe se trouve dans « À faire » et « Tâches ».' : 'Cochez une notification quand vous l\'avez traitée ; elle reste non lue tant qu\'elle n\'est pas cochée, sur tous vos appareils. Les alertes en cours, elles, disparaissent quand le problème est réglé.'));
     ajout(c, blocInstances(rafr));
@@ -1783,8 +1788,8 @@
         !moi && !k.startsWith('p:') ? h('b', { class: 'wa-auteur', style: { color: (EQUIPE[m.de] || [0, '#1F5FA8'])[1] } }, nomComplet(m.de)) : moi && (!k.startsWith('p:') || stk || pjDe(m).length) ? h('b', { class: 'wa-auteur wa-moi' }, avatar(m.de, 'mini'), nomComplet(m.de) + (m.de === E.profil.cle ? ' (vous)' : '')) : null,
         (m.tags || []).length ? h('div', { class: 'tags-msg' }, m.tags.map(x => h('span', { class: 'tag-m' + (estMoi(x) ? ' moi' : '') }, '@' + (estMoi(x) ? 'vous' : nomMsg(x))))) : null,
         s ? h('a', { href: '#', class: 'lien-s', style: { borderLeftColor: coulSession(s) }, onclick: e => { e.preventDefault(); ficheSession(s.id); } }, logo(s.data.client, true), h('span', {}, (s.data.client || '') + ' · ' + (s.data.titre || s.id) + ' · ' + dateFr(s.debut))) : null,
-        t ? h('div', { class: 'lien-t' }, '✅ Tâche : ' + (t.data.titre || t.id)) : null,
-        stk || (E.wa.edit && E.wa.edit.id === m.id ? editeur(m) : pjDe(m).length && /^(📎|🎤) /.test(m.texte) ? null : h('div', { class: 'mt' }, avecLiens(m.texte))),
+        t && !(window.LX && LX.lire(m)) ? h('div', { class: 'lien-t' }, '✅ Tâche : ' + (t.data.titre || t.id)) : null,
+        stk || (E.wa.edit && E.wa.edit.id === m.id ? editeur(m) : pjDe(m).length && /^(📎|🎤) /.test(m.texte) ? null : window.LX && LX.lire(m) ? lxEl(LX.bulle(m)) : h('div', { class: 'mt' }, avecLiens(m.texte))),
         lignePj(m),
         ligneReac(m),
         h('div', { class: 'wa-pied' }, moi && m.de === E.profil.cle ? h('button', { type: 'button', class: 'wa-corb', title: 'Supprimer ce message', 'aria-label': 'Supprimer ce message', onclick: e => { e.stopPropagation(); demanderSuppr(m, e.currentTarget); } }, '🗑') : null, /^📞 Appel (manqué|non abouti)/.test(m.texte) && k.startsWith('p:') && window.EVA && EVA.dispo() ? h('button', { class: 'btn-lien', onclick: e => { e.stopPropagation(); EVA.appeler(k.slice(2)); } }, '📞 Rappeler') : null, k === 'mentions' || (k !== 'equipe' && !k.startsWith('p:') && !moi) ? h('button', { class: 'btn-lien', title: 'Répondre en privé', onclick: () => { E.wa.k = 'p:' + m.de; aller('messages', !E.pile.length); } }, '↩ en privé') : null,
@@ -3502,6 +3507,30 @@ function bindRi2(m){
   // ---------- v57 : Sessions, Planning, Suivi des documents, Dossiers et Envois, repris tels quels de l'application (ecrans.js) ----------
   let EC0 = null; const EC = () => EC0 = EC0 || window.EVIDENCIA_ECRANS({ poserRegistre, registreAtt, fichePartenaire, version: VERSION_PORTAIL, libre, E, h, ajout, vider, api, toast, aller, empiler, boutonRetour, fermerPanneau, ouvrirPanneau, ficheSession, nouvelleSession, creationsEnAttente, valEtape, envoyerRetour, sessionDe, deux, SC, lateral, JM, renvoyer, peutRenvoyer, boutonMarquer, fichePresence, pdfPresence, pdfEval, LOGO_EXT, logoCle, exclue, valMarq, complements, ficheAttest, genAttest, pdfAttest, envoyerAttest, attEnAttente, attModifiable, rangAttest, cibleAt, attRaison, telecharger, imprimer, chargerLogi, ficheLogi, nouvelleLogi, peutLogi, alea, carteTache, formTache, photoDe, INITIALES, initiales, nomComplet, marquerLu, ouvrirNotifications, cloche, dansPerim, estOuarda, prepAilleurs });
 
+  // ---------- v96 : contact direct Ouarda / chargés de compte (contact.js), relié à la Messagerie et aux Tâches ----------
+  const lxSess = s => ({ id: s.id, client: s.data.client || '', titre: s.data.titre || '', debut: s.debut || '', fin: s.fin || '', pf: s.pf || s.data.pf || '' });
+  const lxFc = () => (E.tout || []).filter(s => s.esp !== 'mba' && !exclue(s)), LXV = new Set();
+  if (window.LX) LX.init({
+    moi: () => E.profil ? E.profil.cle : '', nom: nomDe, photo: photoDe, toast, logo: c => { const k = logoCle(c); return k && LOGO_EXT[k] ? 'logos/' + k + '.' + LOGO_EXT[k] : ''; },
+    dest: () => { const k = E.profil && E.profil.cle; return !k ? [] : k === 'ouarda' ? ['sabrina', 'rahim'] : ['sabrina', 'rahim'].includes(k) ? ['ouarda'] : ['direction', 'fethi'].includes(k) ? ['ouarda', 'sabrina', 'rahim'] : []; },
+    sessions: () => lxFc().map(lxSess), session: id => { const s = sessionDe(id); return s && s.esp !== 'mba' ? lxSess(s) : null; },
+    pf: c => { const L = lxFc().filter(s => s.data.client === c && (s.pf || s.data.pf)).sort((x, y) => String(y.debut).localeCompare(String(x.debut))); return L[0] ? L[0].pf || L[0].data.pf : ''; },
+    msgs: () => E.msgs || [], vu: id => (E.vu && E.vu.get(id)) || [],
+    creerTache: async f => { const id = 'T-eq' + alea(10); await api('p_retours', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ cle: E.profil.cle, type: 'tnouv', cible: id, texte: JSON.stringify(f) }) }); try { E.taches = await api('p_taches?select=id,pour,data'); } catch (e) {} return id; },
+    etatTache: async (id, type) => { const t = (E.taches || []).find(x => x.id === id), d = t ? t.data : {}; if ((type === 'tache_recu' && d.recu) || (type === 'tache_cours' && d.st === 'cours') || ['fait', 'confirme'].includes(d.st) || (E.retours || []).some(r => r.cible === id && r.type === type && !r.traite)) return; await envoyerRetour(type, id, '', true); },
+    envoyer: async m => { await api('p_messages', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ de: E.profil.cle, a: m.a, sess: m.sess || null, tache: m.tache || null, texte: m.texte, tags: [], repond: m.repond || null }) }); await chargerEchanges().catch(() => {}); },
+    lu: ids => marquerLu(ids.map(i => 'msg:' + i)), maj: () => { lateral(); lxRedessiner(); },
+    ouvrirSession: id => ficheSession(id), ouvrirDiscussion: m => { marquerLu(['msg:' + m.id]).then(lateral).catch(() => {}); repondre(m); }
+  });
+  async function lxRedessiner() { if (!['messages', 'logistique', 'taches', 'journee'].includes(E.vue)) return; await libre(); if (E.profil && $('voile').hidden && !occupe()) aller(E.vue, !E.pile.length); }
+  // Demandes non lues : montrées une seule fois par ouverture, retirées de l'écran dès qu'elles sont lues ailleurs
+  function lxVeille(bruit) {
+    if (!window.LX || !E.profil || !E.lus) return [];
+    document.querySelectorAll('[data-lxc]').forEach(c => { if (E.lus.has('msg:' + c.dataset.lxc)) c.remove(); });
+    const L = (E.msgs || []).filter(m => !LXV.has(m.id) && nonLu(m) && LX.notif(m)); L.forEach(m => LXV.add(m.id)); if (!L.length) return [];
+    LX.arrivee(L.sort((x, y) => y.id - x.id).slice(0, 3)); if (bruit) bip(); if (L.some(m => LX.notif(m).type === 'reponse') && E.vue === 'logistique') lxRedessiner(); return L;
+  }
+
   // ---------- Événements ----------
   // v55 : dans la fenêtre aussi, chaque fiche ouverte depuis une autre garde la précédente ; « ← Retour » la rouvre (à jour, sauf si un texte y était en cours).
   const PAN = { suiv: [], pile: [], cle: '', refaire: null, prochain: null, avant: null, ferme: null };
@@ -3554,7 +3583,7 @@ function bindRi2(m){
     ouvrirPanneau();
   });
   async function deconnecter(prevenu) {
-    if ($('rates')) $('rates').remove(); document.body.classList.remove('a-rates'); try { navigator.clearAppBadge && navigator.clearAppBadge().catch(() => {}); } catch (e) {}
+    if ($('rates')) $('rates').remove(); if ($('lx-pile')) $('lx-pile').remove(); LXV.clear(); document.body.classList.remove('a-rates'); try { navigator.clearAppBadge && navigator.clearAppBadge().catch(() => {}); } catch (e) {}
     if (window.CRM) CRM.arreter(); if (window.FACT) FACT.arreter(); E.fac = false; if ($('crm-rappels')) $('crm-rappels').remove(); if (window.EVA) EVA.arreter(); if (window.EVN) await EVN.arreter(prevenu);
     try { const t = await valide(); await fetch(C.url + '/auth/v1/logout?scope=local', { method: 'POST', headers: enTetes(t) }); } catch (e) {}
     garder(null); E.profil = null; E.vue = null; location.hash = ''; afficherConnexion('Vous êtes déconnecté(e).' + (prevenu ? ' Les appels et les messages vous préviendront encore sur cet appareil.' : ''));
@@ -3646,17 +3675,17 @@ function bindRi2(m){
       if (!L.length) return;
       E.msgs = [...L, ...E.msgs]; if (L.some(m => m.conv && !groupeDe(m.conv))) await chargerGroupes(); await chargerPj();
       const nv = L.filter(m => !estMoi(m.de)); // v16 : la base ne renvoie que les messages qui vous concernent (privés, groupes, équipe, tags)
-      lateral();
+      const lx = lxVeille(false); lateral();
       if (E.vue === 'messages' && !cache && !E.voc && !E.wa.edit && !saisieAilleurs()) { await libre(); if (E.vue === 'messages') aller('messages', !E.pile.length); }
       if (nv.length) { const tg = nv.filter(m => (m.tags || []).includes(E.profil.cle)); bip(); if (tg.length) setTimeout(bip, 650); alerteMac(nv);
-        toast(tg.length ? '🏷 ' + [...new Set(tg.map(m => nomComplet(m.de)))].join(', ') + ' vous a tagué.' : '💬 ' + nv.length + ' nouveau(x) message(s) de ' + [...new Set(nv.map(m => nomComplet(m.de)))].join(', ') + '.'); }
+        if (nv.some(m => !lx.includes(m))) toast(tg.length ? '🏷 ' + [...new Set(tg.map(m => nomComplet(m.de)))].join(', ') + ' vous a tagué.' : '💬 ' + nv.length + ' nouveau(x) message(s) de ' + [...new Set(nv.map(m => nomComplet(m.de)))].join(', ') + '.'); }
     } catch (e) {} finally { veilleMsg = false; if (encoreMsg) setTimeout(veillerMsg, 50); }
   }
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 97;
-  const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || document.documentElement.dataset.loOuvert || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
+  const VERSION_PORTAIL = 98;
+  const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.LX && LX.occupe()) || document.documentElement.dataset.loOuvert || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé
   async function majEcran(e0) {
