@@ -3432,24 +3432,25 @@ function bindRi2(m){
 
   // ---------- Événements ----------
   // v55 : dans la fenêtre aussi, chaque fiche ouverte depuis une autre garde la précédente ; « ← Retour » la rouvre (à jour, sauf si un texte y était en cours).
-  const PAN = { pile: [], cle: '', refaire: null, prochain: null, avant: null, ferme: null };
+  const PAN = { suiv: [], pile: [], cle: '', refaire: null, prochain: null, avant: null, ferme: null };
   const titrePan = L => { for (const n of L) { const x = n.nodeType === 1 && (n.matches('h2') ? n : n.querySelector('h2')); if (x) return x.textContent.trim(); } return ''; };
   const saisie = L => L.some(n => n.nodeType === 1 && [...n.querySelectorAll('textarea,input[type=text]')].some(t => t.value.trim() && t.value !== t.defaultValue));
   const figer = () => ({ noeuds: [...$('p-corps').childNodes], cle: PAN.cle, refaire: PAN.refaire, y: $('p-corps').parentNode.scrollTop, pile: PAN.pile.slice() });
   function vider(e) { if (e && e.id === 'p-corps') PAN.avant = !$('voile').hidden && e.firstChild ? figer() : null; return viderBrut(e); }
   function barrePan() {
     let b = $('p-nav'); if (!b) { b = h('div', { id: 'p-nav', class: 'p-nav' }); $('p-corps').before(b); }
-    const p = PAN.pile[PAN.pile.length - 1]; viderBrut(b).append(h('button', { type: 'button', class: 'btn btn-petit', id: 'p-retour', title: 'Revenir en arrière (Alt + ←)', onclick: reculerPan }, '← Retour'), h('span', {}, p ? p.cle : ''));
+    const p = PAN.pile[PAN.pile.length - 1]; viderBrut(b).append(h('button', { type: 'button', class: 'btn btn-petit', id: 'p-retour', title: 'Revenir en arrière (Alt + ←)', onclick: reculerPan }, '← Retour'), h('button', { type: 'button', class: 'btn btn-petit', id: 'p-suiv', title: 'Suivant (Alt + →)', 'aria-label': 'Suivant', disabled: !PAN.suiv.length, onclick: avancerPan }, '→'), filFac() || h('span', {}, p ? p.cle : ''));
   }
+  const filFac = () => { const e = $('p-corps').querySelector('[data-pv]'), t = e && window.FACT && FACT.titre(e.dataset.pv); return t ? h('span', {}, t.t + ' › ', h('b', {}, titrePan([...$('p-corps').childNodes]))) : null; }; // facturation : la rubrique, puis la pièce ouverte
   function ouvrirPanneau() {
     const c = $('p-corps'), a = PAN.avant, cle = titrePan([...c.childNodes]), haut = PAN.pile[PAN.pile.length - 1], suite = !$('voile').hidden; PAN.avant = null;
     if (!suite) PAN.pile = [];
     else if (haut && haut.cle === cle && PAN.cle !== cle) PAN.pile.pop(); // la fiche d'avant vient d'être rouverte
-    else if (a && a.cle && a.cle !== cle && !PAN.verrou) PAN.pile.push(a);
+    else if (a && a.cle && a.cle !== cle && !PAN.verrou) PAN.pile.push(a); if (!PAN.verrou && !(suite && PAN.cle === cle)) PAN.suiv = [];
     const meme = suite && PAN.cle === cle, y = a ? a.y : 0; PAN.cle = cle; PAN.refaire = PAN.prochain; PAN.prochain = null; PAN.ferme = null;
     $('voile').hidden = false; barrePan(); c.parentNode.scrollTop = meme ? y : 0;
   }
-  function fermerPanneau() { if (!$('voile').hidden) { const f = figer(); PAN.ferme = f; setTimeout(() => { if (PAN.ferme === f) PAN.ferme = null; }, 0); } PAN.pile = []; PAN.avant = null; $('voile').hidden = true; }
+  function fermerPanneau() { if (!$('voile').hidden) { const f = figer(); PAN.ferme = f; setTimeout(() => { if (PAN.ferme === f) PAN.ferme = null; }, 0); } PAN.pile = []; PAN.suiv = []; PAN.avant = null; $('voile').hidden = true; }
   function rouvrir(p) {
     const c = $('p-corps'); PAN.verrou = true;
     try { if (p.refaire && !saisie(p.noeuds)) p.refaire(); else { viderBrut(c).append(...p.noeuds); PAN.prochain = p.refaire; PAN.avant = null; ouvrirPanneau(); } } finally { PAN.verrou = false; }
@@ -3457,7 +3458,9 @@ function bindRi2(m){
   }
   const saisieFac = () => !$('voile').hidden && !!document.querySelector('#voile .fq-e[data-touche]'), gardeFac = () => saisieFac() && (toast('Enregistrez ou annulez d\'abord cette modification'), true);
   window.addEventListener('beforeunload', e => { if (saisieFac()) { e.preventDefault(); e.returnValue = ''; } });
-  function reculerPan() { if (gardeFac()) return;  const p = PAN.pile[PAN.pile.length - 1]; if (p) rouvrir(p); else { fermerPanneau(); PAN.ferme = null; } }
+  function reculerPan() { if (gardeFac()) return;  const p = PAN.pile[PAN.pile.length - 1]; if (p) { const S = PAN.suiv, f = figer(); rouvrir(p); PAN.suiv = [...S, f]; barrePan(); } else { fermerPanneau(); PAN.ferme = null; } }
+  function avancerPan() { if (gardeFac()) return; const S = PAN.suiv.slice(), f = S.pop(); if (!f) return; rouvrir(f); PAN.suiv = S; barrePan(); }
+  document.addEventListener('keydown', e => { if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === 'ArrowRight' && !$('voile').hidden && PAN.suiv.length && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName || '')) { e.preventDefault(); avancerPan(); } });
   document.addEventListener('keydown', e => { if (!e.altKey || e.ctrlKey || e.metaKey || e.key !== 'ArrowLeft' || !E.profil || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName || '')) return; e.preventDefault(); if (!$('voile').hidden) reculerPan(); else { const b = document.querySelector('#contenu [data-retour]'); if (b) b.click(); } });
   // le menu ramène à la liste, même si un dossier est ouvert
   $('menu').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b && b.dataset.v === E.vue && JM.sel()) { empiler(); JM.remettre(null); } }, true);
@@ -3580,7 +3583,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 79;
+  const VERSION_PORTAIL = 80;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé
