@@ -225,15 +225,17 @@ async function generer(sid, cles) {
   if (attModifiable(r.src)) await envoyerAttest(cibleAt(r.src), { op: 'gen', ks: act.map(a => a.k), modele: M[0] }, act.length + ' ' + T.toLowerCase() + '(s) téléchargé(s).');
   return true;
 }
-function ouvrir(sid) {
-  const r = rang(sid); if (!r) return; const cible = cibleAt(r.src), peut = attModifiable(r.src), M = atMod(r), act = r.d.ap.filter(a => !a.ann), sans = act.filter(a => !a.ref), avec = act.filter(a => a.ref), man = atManques(r), iv = atIntv(r), c = vider(document.getElementById('p-corps'));
-  const maj = async (k, v, dit) => { if ((r.d[k] || '') === v) return; if (await envoyerAttest(cible, { op: 'mod', m: { [k]: v } }, dit)) ouvrir(sid); };
+function ouvrir(sid, propose) {
+  const r = rang(sid); if (!r) return; const choisi = AT_MODS.find(m => m[0] === r.d.modele), prop = AT_MODS.find(m => m[0] === propose && m !== choisi); if (prop) r.d = { ...r.d, modele: prop[0] }; const cible = cibleAt(r.src), peut = attModifiable(r.src), M = atMod(r), act = r.d.ap.filter(a => !a.ann), sans = act.filter(a => !a.ref), avec = act.filter(a => a.ref), man = atManques(r), iv = atIntv(r), c = vider(document.getElementById('p-corps'));
+  const maj = async (k, v, dit) => { if (!(prop && k === 'modele') && (r.d[k] || '') === v) return; if (await envoyerAttest(cible, { op: 'mod', m: { [k]: v } }, dit)) ouvrir(sid); };
   const champ = (k, lib, val, o) => { const i = h('input', Object.assign({ id: 'am-' + k, type: 'text', value: val, disabled: !peut || !!(o && o.fixe) }, o && o.att)); i.addEventListener('change', () => { const v = i.value.trim(); if (k === 'modules' && v && !(+v >= 1 && +v <= 60)) return toast('Indiquez un nombre entre 1 et 60.'); maj(k, v, lib + ' : noté.'); }); return h('label', {}, lib, i); };
   const pv = h('div', { id: 'at-pvs', class: 'am-pvs' }), pb = h('p', { class: 'msg', id: 'g-pb' }), lg = h('p', { class: 'chapo' });
   const coul = h('input', { id: 'am-couleur', type: 'color', value: /^#[0-9a-f]{6}$/i.test(r.d.couleur || '') ? r.d.couleur : '#2f8fd8', disabled: !peut }); coul.addEventListener('change', () => maj('couleur', coul.value, 'Couleur : notée.'));
   const bt = h('button', { class: 'btn btn-plein', id: 'am-pdf', disabled: !avec.length || !!man.length, onclick: async e => { const b = e.currentTarget; b.disabled = true; await generer(sid); b.disabled = false; } }, '⇩ PDF HD (' + avec.length + ')');
   ajout(c, h('h2', {}, 'Attestations et certificats'), h('p', { class: 'chapo' }, [r.client, r.titre, act.length + ' apprenant(s)'].filter(Boolean).join(' · ')),
     peut ? null : h('div', { class: 'alerte bleu' }, h('span', { class: 'pic' }, '👁'), h('div', { class: 'txt' }, h('b', {}, 'Consultation'), h('small', {}, attRaison(r.src)))),
+    prop ? h('div', { class: 'alerte bleu' }, h('span', { class: 'pic' }, '🎓'), h('div', { class: 'txt' }, h('b', {}, prop[2] + ', modèle n° ' + prop[1]), h('small', {}, 'Vérifiez l\'aperçu, puis confirmez votre choix pour cette session.')), h('button', { class: 'btn btn-plein', id: 'am-choix', disabled: !peut, onclick: () => maj('modele', prop[0], 'Modèle n° ' + prop[1] + ' choisi pour cette session.') }, '✓ Choisir ce modèle'))
+      : h('div', { class: 'am-etat', id: 'am-etat' }, choisi ? '✓ Modèle choisi : n° ' + choisi[1] + ', ' + choisi[2].toLowerCase() + '.' : 'Aucun modèle choisi pour l\'instant. Cliquez sur celui qui convient.'),
     [['att', 'Attestations'], ['cert', 'Certificats']].map(([t, l]) => h('div', { class: 'puces am-mods' }, h('b', {}, l), AT_MODS.filter(m => m[3] === t).map(m => h('button', { type: 'button', class: 'chip' + (m[0] === M[0] ? ' actif' : ''), 'data-mod': m[0], 'aria-pressed': String(m[0] === M[0]), disabled: !peut, onclick: () => maj('modele', m[0], 'Modèle n° ' + m[1] + ' choisi.') }, 'N° ' + m[1] + ' ' + m[2].replace(/^\S+ /, ''))))),
     h('div', { class: 'at-pvw am-pvw' }, pv), pb, lg,
     h('div', { class: 'am-champs' }, champ('lieuSign', 'Fait à (ville de la formation)', atVille(r), { att: { maxlength: '40', placeholder: 'À préciser' } }), champ('le', 'Fait le (dernier jour de la session)', atDateLong(r.fin || r.debut), { fixe: true }),

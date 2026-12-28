@@ -458,7 +458,7 @@
     if (MOI) { document.querySelector('#ecran-connexion h1').textContent = 'Accès de ' + nomComplet(MOI); let m = ''; try { m = localStorage.getItem('evp-adresse-' + MOI) || ''; } catch (e) {} $('c-email').value = m; }
   }
   function ouvrirLien(voulu) { // v32 : clic sur une alerte alors que l'application est déjà ouverte
-    const l = /^msg=([^&]+)(?:&(app|rep|vid)=\d{13})?$/.exec(voulu); if (!E.profil) return; if (/^s-/.test(voulu)) { const id = voulu.slice(2), va = () => { if (!sessionDe(id)) return false; ficheSession(id); return true; }; if (!E.voc && !va()) charger().then(va).catch(() => {}); return; } if (!l) { if (visible('messages')) aller('messages', true); return; }
+    const l = /^msg=([^&]+)(?:&(app|rep|vid)=\d{13})?$/.exec(voulu); if (!E.profil) return; if (/^s-/.test(voulu)) { const id = voulu.slice(2), va = () => lienSession(id); if (!E.voc && !va()) charger().then(va).catch(() => {}); return; } if (!l) { if (visible('messages')) aller('messages', true); return; }
     const k = decodeURIComponent(l[1]); if (l[2] && k.startsWith('p:') && window.EVA) EVA.lancer(k.slice(2), l[2] === 'rep', l[2] === 'vid');
     if (/^(equipe|p:[a-z]+|g:\d+)$/.test(k) && !(k.startsWith('g:') && !groupeDe(k.slice(2))) && !(k.startsWith('p:') && (!EQUIPE[k.slice(2)] || estMoi(k.slice(2)))) && !E.voc) { fermerPanneau(); E.wa = { ...(E.wa || {}), k, q: '', mode: '' }; aller('messages', true); }
   }
@@ -479,7 +479,7 @@
       if (lien[2] === '&voc=1') setTimeout(() => { const b = document.querySelector('.wa-outils button[aria-label="Enregistrer un message vocal"]'); if (b) { b.classList.add('voc-appel'); b.focus(); toast('🎤 Cliquez sur le micro pour enregistrer votre message vocal.'); } }, 400);
       history.replaceState(null, '', location.pathname + location.search); return; } }
     aller(visible(voulu) || (deux() && MENU.some(m => m[0] === voulu && (m[3] === '*' || a(m[3])))) ? voulu : deux() ? 'choix' : MENU.map(m => m[0]).find(visible) || 'journee', true);
-    if (sid && sessionDe(sid)) ficheSession(sid);
+    if (sid) lienSession(sid);
   }
   // ---------- v35 : ce que vous avez raté, toujours visible en bas de l'écran ----------
   function placerWa() { // la messagerie s'arrête juste au-dessus du bandeau : la zone d'écriture n'est jamais couverte
@@ -1090,8 +1090,23 @@
   let modLib = null, MODELES = null;
   const modeles = async () => { if (!window.EVIDENCIA_MODELES) await (modLib = modLib || new Promise((ok, ko) => { const x = h('script', { src: 'attestations.js?v=' + VERSION_PORTAIL }); x.onload = () => ok(); x.onerror = () => { modLib = null; x.remove(); ko(new Error('réessayez dans un instant')); }; document.head.append(x); }));
     return MODELES = MODELES || window.EVIDENCIA_MODELES({ E, h, ajout, vider, toast, api, ouvrirPanneau, logoCle, LOGO_EXT, rangAttest, cibleAt, attModifiable, attRaison, envoyerAttest, ficheAttest, telechargerBlob: cloA.telecharger, auj }); };
-  const genAttest = async sid => { try { (await modeles()).ouvrir(sid); } catch (e) { toast('Modèles indisponibles : ' + e.message); } };
+  const genAttest = async (sid, propose) => { try { (await modeles()).ouvrir(sid, propose); } catch (e) { toast('Modèles indisponibles : ' + e.message); } };
   const pdfAttest = async (sid, cles) => { try { return await (await modeles()).generer(sid, cles); } catch (e) { toast('Génération impossible : ' + e.message); return false; } };
+
+  // v86 : lien reçu par e-mail « #s-<session>~<modèle> » : la session s'ouvre sur le modèle proposé
+  const lienSession = v => { const [id, mod] = String(v).split('~'); if (!sessionDe(id)) return false; ficheSession(id); if (mod && sessionDe(id).esp === 'fc' && a('attestations')) genAttest(id, mod); return true; };
+  // v86 : le dossier de la session réunit documents, support, attestations et résultats
+  function blocDossier(s) {
+    if (s.esp !== 'fc') return null; const r = D(s), ic = { ok: '✓', todo: '!', part: '…', wait: '○' }, vers = t => () => { const e = [...$('p-corps').querySelectorAll('h3')].find(x => x.textContent.includes(t)); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    const ligne = (st, titre, sous, ...b) => h('div', { class: 'doc-l ' + st }, h('span', { class: 'ic ' + st }, ic[st]), h('div', { class: 'tx' }, h('b', {}, titre), h('small', {}, sous.filter(x => typeof x === 'string').join(' · ')), sous.filter(x => x && typeof x !== 'string')), h('div', { class: 'res-btn' }, b));
+    const sp = r.R.sp, fSp = fichiersDe(s, 'sp'), at = a('attestations') ? rangAttest(s.id) : null, num = at ? at.tousAp.filter(x => !x.ann && x.ref) : [], gen = num.filter(x => x.gen).length, nR = rapportsDe(s.id).length, nE = (E.evals || []).filter(x => x.session === s.id).length, apres = (s.fin || s.debut) < auj();
+    const noms = { classique: 'attestation n° 1', arche_attestation: 'attestation n° 6', laureat: 'attestation n° 7', ruban: 'certificat n° 4', arche: 'certificat n° 5' };
+    return h('section', { class: 'dossier-s', 'aria-label': 'Dossier de la session' }, h('h3', {}, '📁 Dossier de la session'), h('div', { class: 'doc-lignes' },
+      ligne(r.faits >= r.total ? 'ok' : Object.values(r.R).some(x => x.st === 'todo') ? 'todo' : 'part', 'Documents', [r.faits + ' sur ' + r.total + ' à jour', listeFichiers(s, 'fp')], h('button', { class: 'btn btn-petit', onclick: vers('Documents et envois') }, 'Voir')),
+      ligne(fSp.length || sp.st === 'ok' ? 'ok' : sp.st === 'na' ? 'wait' : sp.st, 'Support de formation', [fSp.length ? null : sp.txt, listeFichiers(s, 'sp')], boutonDeposer(s, 'sp')),
+      at ? ligne(['env', 'recu'].includes(at.st) || (num.length && gen === num.length) ? 'ok' : num.length ? 'part' : 'wait', 'Attestations et certificats', [at.d.modele ? 'Modèle choisi : ' + noms[at.d.modele] : 'Modèle à choisir', num.length ? num.length + ' numéro(s), ' + gen + ' document(s) généré(s)' : at.refs ? 'Numéros : ' + at.refs : 'Aucun numéro attribué'], h('button', { class: 'btn btn-petit btn-plein', onclick: () => genAttest(s.id) }, 'Modèle et génération'), num.length ? h('button', { class: 'btn btn-petit', onclick: async e => { const b = e.currentTarget; b.disabled = true; await pdfAttest(s.id); b.disabled = false; } }, '⇩ PDF HD') : null) : null,
+      ligne(['todo', 'part', 'wait'].find(k => [r.R.rp.st, r.R.ev.st].includes(k)) || 'ok', 'Rapport et évaluations', [r.R.rp.st === 'na' && !nR ? null : nR && r.R.rp.st !== 'ok' ? 'Rapport de l\'intervenant reçu' : r.R.rp.txt, nE ? nE + ' évaluation(s) reçue(s)' : r.R.ev.st === 'na' ? null : r.R.ev.txt], h('button', { class: 'btn btn-petit', onclick: vers('Résultats') }, 'Voir'))));
+  }
 
   function ficheSession(id) {
     const s = sessionDe(id); if (!s) return;
@@ -1100,6 +1115,7 @@
       h('div', { class: 'puces' }, h('span', { class: 'etat', style: { background: coulSession(s), color: '#fff' } }, s.esp === 'mba' ? 'MBA Corporate' : s.pf ? 'Portefeuille ' + s.pf : 'Hors portefeuille'), puce(s), d.statut ? h('span', { class: 'etat gris' }, d.statut) : null,
         h('button', { class: 'btn btn-petit', onclick: () => { E.fil = { a: 'tous', sess: s.id }; fermerPanneau(); aller('messages'); } }, '💬 Écrire à l\'équipe sur cette session')));
     if (!peut) ajout(c, h('div', { class: 'alerte bleu' }, h('span', { class: 'pic' }, '👁'), h('div', { class: 'txt' }, h('b', {}, 'Consultation'), h('small', {}, E.total ? 'Cette session relève de l\'autre espace (formation continue ou MBA Corporate) : vous voyez tout, sans pouvoir la modifier.' : 'Cette session est suivie par un autre portefeuille : vous voyez tout, sans pouvoir la modifier.'))));
+    ajout(c, blocDossier(s));
     ajout(c, blocCloture(s));
     ajout(c, blocEtapes(s));
     ajout(c, h('h3', { style: { marginTop: '18px' } }, '📨 Documents et envois', h('span', { class: 'nb' }, r.faits + '/' + r.total)),
@@ -3619,7 +3635,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 85;
+  const VERSION_PORTAIL = 86;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé

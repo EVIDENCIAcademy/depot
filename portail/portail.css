@@ -800,3 +800,5 @@ html.sombre .rpx{--rf:#7CCBFF;--rft:#12304F;--rfo:#072F61;--rc:#C0ACFF;--rct:#2A
 .am-mods{align-items:center;margin:0 0 8px}.am-mods>b{min-width:92px;font-size:13px}
 .am-pvw{width:100%;aspect-ratio:297/210;overflow:hidden;border:1px solid #D5DEEC;border-radius:10px;background:#fff;margin:10px 0}.am-pvs{width:297mm;height:210mm;transform-origin:0 0}
 .am-champs{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 14px;align-items:end}.am-champs input[type=color]{height:42px;padding:4px;width:100%}
+/* v86 : dossier de la session */
+.dossier-s{border:1px solid #C9DDF2;border-left:5px solid #38B6FF;border-radius:14px;padding:12px 14px;margin:14px 0}.dossier-s h3{margin:0 0 8px}.dossier-s .doc-lignes{margin-bottom:0}.am-etat{font-weight:700;margin:0 0 12px}
