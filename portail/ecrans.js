@@ -1666,7 +1666,7 @@ function vAttnS(){
   }
   return `<h1>Attestations</h1><p class="sub">Toutes les formations de l'application et l'historique des attestations, de la liste des apprenants jusqu'à la réception par le client.</p>
   <div class="at-cpt"><div><span>Dernier numéro utilisé</span><b>${last ? esc(atRefTxt(String(anC), last)) : '—'}</b>${cptTxt}</div><div><span>Prochain numéro disponible</span><b>${esc(atRefTxt(String(anC), last + 1))}</b></div>
-    <p class="note">Le fichier Drive est relu juste avant chaque attribution, faite par l'application de la direction à la suite du dernier numéro inscrit. Format EVIDENCIA « année|numéro ».</p>
+    <p class="note">Le prochain numéro se met tout seul, à la suite du registre commun. Un numéro ne sert qu'une seule fois. Format EVIDENCIA « année|numéro ».</p>
     <div class="at-btns"><button class="btn alt s" id="at-imp">⇪ Importer un tableau PDF</button><button class="btn alt s" id="at-xls">⇩ Excel</button><button class="btn alt s" id="at-pdf">⇩ PDF</button>${ROLE && ROLE.adm ? '<button class="btn alt s" id="at-cj">Journal du compteur</button>' : ''}</div></div>
   <div class="at-kpis">${kp.map(([k, l, n]) => `<button data-dsrv="1" class="at-kpi${AT.kpi === k ? ' on' : ''}" data-atkpi="${k}"><b>${n}</b><span>${esc(l)}</span></button>`).join('')}<button class="at-kpi r${AT.st === 'anom' ? ' on' : ''}" data-atanom="1"><b>${anomN}</b><span>Formations en anomalie ou en retard</span></button></div>
   <div class="at-fl">

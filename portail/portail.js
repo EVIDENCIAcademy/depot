@@ -1089,7 +1089,7 @@
   // ---------- v85 : modèles d'attestations et de certificats (attestations.js, chargé à la demande) ----------
   let modLib = null, MODELES = null;
   const modeles = async () => { if (!window.EVIDENCIA_MODELES) await (modLib = modLib || new Promise((ok, ko) => { const x = h('script', { src: 'attestations.js?v=' + VERSION_PORTAIL }); x.onload = () => ok(); x.onerror = () => { modLib = null; x.remove(); ko(new Error('réessayez dans un instant')); }; document.head.append(x); }));
-    return MODELES = MODELES || window.EVIDENCIA_MODELES({ E, h, ajout, vider, toast, api, ouvrirPanneau, logoCle, LOGO_EXT, rangAttest, cibleAt, attModifiable, attRaison, envoyerAttest, ficheAttest, telechargerBlob: cloA.telecharger, auj }); };
+    return MODELES = MODELES || window.EVIDENCIA_MODELES({ E, h, ajout, vider, toast, api, ouvrirPanneau, logoCle, LOGO_EXT, rangAttest, cibleAt, attModifiable, attRaison, envoyerAttest, ficheAttest, boutonNumeros, telechargerBlob: cloA.telecharger, auj }); };
   const genAttest = async (sid, propose) => { try { (await modeles()).ouvrir(sid, propose); } catch (e) { toast('Modèles indisponibles : ' + e.message); } };
   const pdfAttest = async (sid, cles) => { try { return await (await modeles()).generer(sid, cles); } catch (e) { toast('Génération impossible : ' + e.message); return false; } };
 
@@ -2765,7 +2765,7 @@ function bilanCalc(ev, rets, a, b, jourDe){
   const dernierNumero = L => { const an = auj().slice(0, 4), dt = (E.sync && E.sync.details) || {}, anD = String(dt.genere || '').slice(0, 4) || '2026'; let m = anD === an ? +dt.compteur || 0 : 0; for (const r of L) { const ar = (/20\d\d/.exec(r.refs || '') || [])[0] || r.d.an || '2026'; if (ar === an) { if (r.rmax > m) m = r.rmax; if (r.d.fin_n > m) m = r.d.fin_n; } for (const a of r.tousAp) { const x = refLit(a.ref); if (x && (x.an || '2026') === an && x.n > m) m = x.n; } } return m; };
   const attEnAttente = sid => { const vus = new Set(), out = []; // du plus récent au plus ancien : pour une même case, seule la dernière saisie compte
     for (const x of E.retours) { if (x.type !== 'champ' || x.cible !== sid || x.traite) continue; const a = lireJ(x.texte).at; if (!a) continue;
-      if (['mod', 'gen'].includes(a.op)) { if (!reflete(x)) out.push(a); continue; } // v85
+      if (['mod', 'gen', 'ap', 'num', 'nom', 'corr', 'ann'].includes(a.op)) { if (!reflete(x)) out.push(a); continue; } // v85
       if (['et', 'champ'].includes(a.op)) { const k = a.op + ':' + (a.k || a.f); if (vus.has(k)) continue; vus.add(k); if (reflete(x) || dejaDansFiche(sid, a)) continue; }
       out.push(a); }
     return out; };
@@ -2797,6 +2797,11 @@ function bilanCalc(ev, rets, a, b, jourDe){
   }
   const canonAp = (n, p) => (nrm(n) + ' ' + nrm(p)).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').sort().join(' ');
   async function envoyerAttest(sid, o, dit) { try { await envoyerRetour('champ', sid, JSON.stringify({ at: o })); toast(dit || 'C\'est noté.'); lateral(); return true; } catch (e) { toast('Échec : ' + e.message); return false; } }
+  // v88 : le prochain numéro vient du registre commun ; la base le donne aussitôt, à la suite, et jamais deux fois
+  async function suiteNumeros(r, n) { await registreAtt().charger(); const an = String(r.fin || r.debut).slice(0, 4), d = registreAtt().dernier(an) + 1; return refTxt(an, d) + (n > 1 ? ' à ' + refTxt(an, d + n - 1) : ''); }
+  function boutonNumeros(r, n, apres) {
+    const cible = cibleAt(r), txt = h('b', {}, '…'), LIB = 'Attribuer ' + (n > 1 ? 'les ' + n + ' numéros' : 'le numéro'); let ok = false; suiteNumeros(r, n).then(t => { txt.textContent = t; }).catch(() => { txt.textContent = 'à la suite du dernier'; });
+    return h('div', { class: 'at-suite' }, h('span', {}, n > 1 ? 'Prochains numéros : ' : 'Prochain numéro : ', txt), h('button', { class: 'btn btn-plein', onclick: async e => { const b = e.currentTarget; if (!ok) { ok = true; b.textContent = 'Confirmer : numéros définitifs'; return; } b.disabled = true; if (await envoyerAttest(cible, { op: 'num' }, 'Numéros attribués.')) apres(); else { b.disabled = false; ok = false; b.textContent = LIB; } } }, LIB)); }
   function ficheAttest(sid) {
     const r = rangAttest(sid); if (!r) return; const cible = cibleAt(r), arch = !r.s, c = vider($('p-corps')), peut = attModifiable(r), L = lotNumeros(r), rouvrir = () => ficheAttest(sid);
     const commence = r.debut && r.debut <= auj(), sans = r.ap.filter(a => !a.ref), attente = cible ? attEnAttente(cible) : [], numAtt = attente.some(x => x.num || x.op === 'num');
@@ -2813,22 +2818,17 @@ function bilanCalc(ev, rets, a, b, jourDe){
     ajout(c, h('h3', { style: { marginTop: '16px' } }, '🔢 Numéros de série', h('span', { class: 'nb' }, String(r.tousAp.length || L.length))), r.refs ? h('p', { class: 'chapo' }, (L.length ? L.length + ' numéro(s) déjà attribué(s) : ' : 'Attribués : ') + r.refs + (L.length && r.nb && r.nb !== L.length ? ' · ' + r.nb + ' attestation(s) indiquée(s), écart à vérifier' : '')) : null, h('div', { class: 'defile' }, tableNumeros(r, modif)));
     // 2) Apprenants et attribution
     if (peut && !arch && !L.length) { // un lot archivé garde ses numéros : pas de nouvelle attribution
-      const champDern = () => h('input', { inputmode: 'numeric', maxlength: 11, placeholder: 'ex. 956', 'aria-label': 'Dernier numéro de série donné par la direction', style: { width: '110px', margin: '0 8px' } });
-      const lireDern = i => { const v = String(i.value || '').trim().replace(/^20\d\d\s*[|/-]\s*/, ''); if (/^\d{1,6}$/.test(v)) return parseInt(v, 10); toast('Saisissez d\'abord le dernier numéro de série donné par la direction'); i.focus(); return null; };
-      if (sans.length && commence && !numAtt) { /* att27 */ let ok = false; const dern = champDern();
-        ajout(c, h('label', { class: 'note' }, 'Dernier n° de série donné par la direction', dern));
-        const btNum = h('button', { class: 'btn btn-plein', onclick: async e => { const b = e.target; const n = lireDern(dern); if (n == null) return;
-          if (!ok) { ok = true; b.textContent = 'Confirmer : n° ' + (n + 1) + ' à ' + (n + sans.length) + ' (définitifs)'; return; } b.disabled = true; if (await envoyerAttest(cible, { op: 'num', dernier: n }, 'Demande enregistrée : les numéros arrivent.')) rouvrir(); else b.disabled = false; } }, 'Attribuer les numéros (' + sans.length + ')'); dern.addEventListener('input', () => { ok = false; btNum.textContent = 'Attribuer les numéros (' + sans.length + ')'; }); ajout(c, btNum); }
+      if (sans.length && commence && !numAtt) ajout(c, boutonNumeros(r, sans.length, rouvrir));
       const ta = h('textarea', { rows: '6', placeholder: 'BENALI Amina\nKHIATI Djilali\n…', 'aria-label': 'Liste des apprenants' }), zone = h('div', {});
       const voir = () => { const deja = new Set(r.tousAp.map(a => canonAp(a.nom, a.pre))), vu = new Set(), P = lireListe(ta.value).map(x => { const k = canonAp(x.nom, x.pre), dup = deja.has(k) ? 'déjà dans la liste' : vu.has(k) ? 'en double' : ''; vu.add(k); return { ...x, dup }; }); vider(zone);
         if (!P.length) return ajout(zone, h('p', { class: 'msg' }, 'Aucun nom reconnu. Écrivez un apprenant par ligne.')); if (P.length > 120) return ajout(zone, h('p', { class: 'msg' }, '120 apprenants au maximum à la fois.'));
         const I = P.map(x => ({ x, n: h('input', { type: 'text', value: x.nom, maxlength: '60', 'aria-label': 'Nom' }), p: h('input', { type: 'text', value: x.pre, maxlength: '60', 'aria-label': 'Prénom' }), g: h('input', { type: 'checkbox', checked: !x.dup, 'aria-label': 'Garder' }) }));
-        const lire = () => I.filter(i => i.g.checked && i.n.value.trim()).map(i => [i.n.value.trim(), i.p.value.trim()]); let sur = ''; const dl = champDern(), LIB = 'Enregistrer et attribuer les numéros';
-        const go = num => async e => { const l = lire(), b = e.target; if (!l.length) return toast('Aucun apprenant coché.'); let n = null; if (num) { n = lireDern(dl); if (n == null) return; const cle = JSON.stringify([n, l]); if (sur !== cle) { sur = cle; b.textContent = 'Confirmer : n° ' + (n + 1) + ' à ' + (n + l.length + sans.length) + ' (définitifs)'; return; } } // v66 : le dernier numéro part avec la liste
-          b.disabled = true; if (await envoyerAttest(cible, num ? { op: 'ap', l, num, dernier: n } : { op: 'ap', l, num }, num ? 'Demande enregistrée : les numéros arrivent.' : 'Liste enregistrée.')) rouvrir(); else b.disabled = false; };
-        const btAp = h('button', { class: 'btn btn-plein', onclick: go(true) }, LIB); dl.addEventListener('input', () => { sur = ''; btAp.textContent = LIB; });
+        const lire = () => I.filter(i => i.g.checked && i.n.value.trim()).map(i => [i.n.value.trim(), i.p.value.trim()]); let sur = false; const LIB = 'Enregistrer et attribuer les numéros', pn = h('b', {}, '…'), prevoir = () => { const n = lire().length + sans.length; if (commence && n) suiteNumeros(r, n).then(t => { pn.textContent = t; }).catch(() => {}); };
+        const go = num => async e => { const l = lire(), b = e.target; if (!l.length) return toast('Aucun apprenant coché.'); if (num) { const cle = JSON.stringify(l); if (sur !== cle) { sur = cle; b.textContent = 'Confirmer : numéros définitifs'; return; } }
+          b.disabled = true; if (await envoyerAttest(cible, { op: 'ap', l, num }, num ? 'Numéros attribués.' : 'Liste enregistrée.')) rouvrir(); else b.disabled = false; };
+        const btAp = h('button', { class: 'btn btn-plein', onclick: go(true) }, LIB); I.forEach(i => [i.g, i.n].forEach(x => x.addEventListener('change', () => { sur = false; btAp.textContent = LIB; prevoir(); }))); prevoir();
         ajout(zone, h('p', { class: 'chapo' }, 'Vérifiez l\'orthographe : c\'est elle qui figurera sur l\'attestation.'), h('div', { class: 'defile' }, h('table', { class: 'tab-pres at-num' }, h('thead', {}, h('tr', {}, ['', 'Nom', 'Prénom', 'Contrôle'].map(x => h('th', {}, x)))), h('tbody', {}, I.map(i => h('tr', {}, h('td', {}, i.g), h('td', {}, i.n), h('td', {}, i.p), h('td', {}, i.x.dup ? h('span', { class: 'etat rouge' }, i.x.dup) : h('span', { class: 'etat vert' }, 'nouveau'))))))),
-          commence ? h('label', { class: 'note' }, 'Dernier n° de série donné par la direction', dl) : null,
+          commence ? h('p', { class: 'at-suite' }, h('span', {}, 'Prochains numéros : ', pn)) : null,
           h('div', { class: 'puces' }, commence ? btAp : null, h('button', { class: 'btn' + (commence ? '' : ' btn-plein'), onclick: go(false) }, 'Enregistrer la liste seulement')),
           commence ? null : h('p', { class: 'chapo' }, 'Les numéros s\'attribuent à partir du premier jour de la formation.')); };
       ajout(c, h('h3', { style: { marginTop: '16px' } }, '👥 Ajouter des apprenants'), h('label', {}, 'Collez la liste, un apprenant par ligne (NOM Prénom), ou deux colonnes copiées d\'Excel', ta), h('button', { class: 'btn', onclick: voir }, 'Vérifier la liste'), zone);
@@ -3644,7 +3644,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 87;
+  const VERSION_PORTAIL = 88;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé

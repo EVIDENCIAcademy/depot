@@ -809,3 +809,7 @@ html.sombre .rpx{--rf:#7CCBFF;--rft:#12304F;--rfo:#072F61;--rc:#C0ACFF;--rct:#2A
 .rg-ong button[aria-selected=true]{color:#072F61;border-bottom-color:#38B6FF}
 @media(max-width:480px){.rg-ong{flex-wrap:nowrap}.rg-ong button{flex:1;font-size:14px;padding:8px 6px;line-height:1.25}}
 html.sombre .rg-ong{border-color:#223253}html.sombre .rg-ong button{color:#9fb0cc}html.sombre .rg-ong button[aria-selected=true]{color:#9fd8ff}
+
+/* v88 : prochain numéro automatique */
+.at-suite{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;background:#EAF7FF;color:#072F61;border-radius:12px;padding:12px 14px;margin:12px 0;font-size:15px}.at-suite b{font-weight:900;font-size:17px;white-space:nowrap}
+html.sombre .at-suite{background:#172844;color:#e8eef8}

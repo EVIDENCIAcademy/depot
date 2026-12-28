@@ -1,7 +1,7 @@
 // EVIDENCIA · v85 : les 5 modèles d'attestations et de certificats, tirés de l'application de la direction. Fichier produit par gen85.py : ne pas le modifier ici.
 // Aucun cachet ni aucune signature dans ce fichier : les emplacements restent vides, on signe à la main.
 window.EVIDENCIA_MODELES = P0 => {
-const { E, h, ajout, vider, toast, api, ouvrirPanneau, logoCle, LOGO_EXT, rangAttest, cibleAt, attModifiable, attRaison, envoyerAttest, ficheAttest, telechargerBlob, auj } = P0;
+const { E, h, ajout, vider, toast, api, ouvrirPanneau, logoCle, LOGO_EXT, rangAttest, cibleAt, attModifiable, attRaison, envoyerAttest, ficheAttest, boutonNumeros, telechargerBlob, auj } = P0;
 const pd = x => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(x || ''); return m ? new Date(+m[1], m[2] - 1, +m[3]) : null; };
 const esc = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const atToday = auj, LOGOS = {}, SAL_INTV = {};
@@ -242,7 +242,8 @@ function ouvrir(sid, propose) {
       champ('formAtt', 'Intervenant', iv.nom, { att: { maxlength: '60' } }), champ('roleAtt', 'Fonction de l\'intervenant', iv.role, { att: { maxlength: '40' } }), h('label', {}, 'Couleur du client', coul), M[0] === 'laureat' ? champ('modules', 'Nombre de modules (facultatif)', r.d.modules || '', { att: { type: 'number', min: '1', max: '60' } }) : null),
     champ('titreAtt', 'Intitulé', r.d.titreAtt || atTitreNet(r), { att: { maxlength: '160' } }),
     man.length ? h('p', { class: 'msg' }, 'Il manque ' + man.join(', ') + '. Complétez avant de générer.') : null,
-    !act.length ? h('p', { class: 'chapo' }, 'Ajoutez les apprenants pour générer. Vous pouvez déjà choisir le modèle.') : sans.length ? h('p', { class: 'chapo' }, sans.length + ' apprenant(s) sans numéro : attribuez d\'abord les numéros dans « Apprenants et numéros ».') : null,
+    !act.length ? h('p', { class: 'chapo' }, 'Ajoutez les apprenants pour générer. Vous pouvez déjà choisir le modèle.') : sans.length ? h('p', { class: 'chapo' }, sans.length + ' apprenant(s) sans numéro.') : null,
+    peut && sans.length && r.debut && r.debut <= atToday() ? boutonNumeros(r.src, sans.length, () => ouvrir(sid)) : null,
     h('div', { class: 'puces' }, bt, h('button', { class: 'btn', onclick: () => ficheAttest(sid) }, 'Apprenants et numéros')),
     h('p', { class: 'chapo' }, 'Imprimez en A4 paysage, à la taille réelle. Un document corrigé puis régénéré garde toujours son numéro d\'origine.'));
   ouvrirPanneau();
