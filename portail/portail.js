@@ -78,7 +78,7 @@
   const photoDe = cle => { const x = E.annu && E.annu.get(cle); return x && /^data:image\/(jpeg|png|webp);base64,/.test(x.photo || '') ? x.photo : null; };
   const avatar = (cle, cls) => { const e = EQUIPE[cle] || [cle, '#7281A4'], ph = photoDe(cle);
     return h('span', { class: 'avatar' + (ph ? ' photo' : '') + (cls ? ' ' + cls : ''), 'data-cle': cle, style: { background: e[1], color: ['#A7B4CC', '#C3CCDA', '#94A3BF'].includes(e[1]) ? '#072F61' : '#fff', boxShadow: '0 0 0 2px ' + e[1] }, title: e[0] }, ph ? h('img', { src: ph, alt: '' }) : INITIALES[cle] || initiales(e[0])); };
-  const rafraichirPhotos = () => document.querySelectorAll('.avatar[data-cle]').forEach(a => { const ph = photoDe(a.dataset.cle); if (ph && !a.querySelector('img')) { a.textContent = ''; a.classList.add('photo'); a.append(h('img', { src: ph, alt: '' })); } });
+  const rafraichirPhotos = () => { [document, window.CRM && CRM._.rac].forEach(z => z && z.querySelectorAll('.vph-i[data-moi]').forEach(a => { const ph = photoDe(a.dataset.moi); if (ph && !a.querySelector('img')) a.replaceChildren(h('img', { src: ph, alt: nomDe(a.dataset.moi) })); })); document.querySelectorAll('.avatar[data-cle]').forEach(a => { const ph = photoDe(a.dataset.cle); if (ph && !a.querySelector('img')) { a.textContent = ''; a.classList.add('photo'); a.append(h('img', { src: ph, alt: '' })); } }); };
   const nomDe = cle => cle === 'direction' ? 'Hafida' : cle === 'fethi' ? 'Fethi' : (EQUIPE[cle] ? EQUIPE[cle][0].split(' ')[0] : cle);
 
   // ---------- Thème clair / sombre ----------
@@ -610,7 +610,7 @@
     const pl = (n, un, des) => n ? n + ' ' + (n > 1 ? des : un) : '';
     const nb = { sessions: pl(sem.length, 'dans les 7 jours', 'dans les 7 jours'), planning: pl(conflits().size, 'session en conflit', 'sessions en conflit'), documents: pl(E.volDoc, 'en retard', 'en retard'), rapports: pl(N.filter(n => n.nid.startsWith('rap:')).length, 'nouveau', 'nouveaux'), evaluations: pl(N.filter(n => n.nid.startsWith('ev:')).length, 'nouvelle', 'nouvelles') };
     const tu = (ico, lib, sous, n, go, chaud, v) => h('button', { type: 'button', class: 'vtu' + (chaud ? ' chaud' : ''), 'data-tuile': v, onclick: go }, h('span', { class: 'vtu-i' }, volIco(ico, 28)), h('b', {}, lib), h('small', {}, sous || ''), n ? h('em', {}, n) : null);
-    entete(c, V.nom, JOURS_L[new Date().getDay()] + ' ' + dateFr(aj, true).replace(/^\S+ /, ''), 'Accueil');
+    enteteMoi(c, V.nom, [h('b', {}, salut()), ' · ' + JOURS_L[new Date().getDay()] + ' ' + dateFr(aj, true).replace(/^\S+ /, '')], 'Accueil');
     ajout(c, blocNouvelles(), blocMission());
     if (deux()) { const o = e === 'mba' ? 'fc' : 'mba'; ajout(c, h('button', { type: 'button', class: 'vbasc', onclick: () => ouvrirVolet(o) }, volIco(VOLS[o].ico, 18), 'Passer à ' + (o === 'fc' ? 'la Formation continue' : 'MBA Corporate'))); }
     ajout(c, h('div', { class: 'veq' }, V.eq.map(k => h('button', { type: 'button', class: 'veq-p', disabled: estMoi(k), title: estMoi(k) ? 'Vous' : 'Écrire à ' + nomComplet(k), onclick: () => { E.wa = { ...(E.wa || {}), k: 'p:' + k, q: '', mode: '' }; aller('messages'); } }, avatar(k), h('span', {}, nomDe(k))))));
@@ -655,6 +655,12 @@
   const outilsFac = () => ({ api, h, toast, nomDe, cle: E.profil.cle, logo: n => logo(n), lib: cloPdf, sessions: () => E.brut || [], fermer: fermerPanneau, aller: v => aller(v), panneau: (...x) => { ajout(vider($('p-corps')), ...x); ouvrirPanneau(); } });
   const ouvrirFac = voulu => { E.fac = false; if (!window.FACT) return; const moi = E.profil.cle; FACT.demarrer(outilsFac()).then(ok => { if (!E.profil || E.profil.cle !== moi) return; E.fac = ok; if (!ok) return; if (dirU() && E.vue === 'choix') aller('choix', true); if (VOL_FAC.includes(voulu) && !E.pile.length) aller(voulu, true); else lateral(); }); };
   const outilsCrm = () => ({ api, toast, libre, nomDe, couleur: k => (EQUIPE[k] || [0, '#7281A4'])[1], photoDe, cle: E.profil.cle, courriel: o => ecrireMail(null, o), montrer: v => aller(v), rappel: crmRappel, dir: dirU(), complet: v => { E.crmTout = v || dirU(); VOL_V.crm[0] = E.crmTout ? 'Tous les prospects' : 'Mes prospects'; if (!E.profil) return; const x = E.crmVoulu; E.crmVoulu = ''; if (v && x && !E.pile.length && visible(x)) aller(x, true); else lateral(); } });
+  // La photo de la personne en tête de son volet (photo d'origine de l'annuaire, jamais retouchée) ; ses initiales tant qu'elle n'est pas là
+  function maPhoto() { const k = E.profil.cle, ph = photoDe(k); return h('span', { class: 'vph-i', 'data-moi': k }, ph ? h('img', { src: ph, alt: nomDe(k) }) : initiales(nomComplet(k))); }
+  const salut = () => (new Date().getHours() < 18 ? 'Bonjour ' : 'Bonsoir ') + nomDe(E.profil.cle);
+  function enteteMoi(c, titre, chapo, rubrique) {
+    entete(c, titre, chapo, rubrique); const t = c.querySelector('h1'), p = t.nextElementSibling, z = h('div', { class: 'vph' }, maPhoto()); t.before(z); z.append(h('div', {}, t, p));
+  }
   function entete(c, titre, chapo, rubrique) {
     const ret = boutonRetour();
     ajout(c, h('div', { class: 'fil' }, ret, h('span', {}, rubrique || (SC() === 'mba' ? 'MBA Corporate' : 'Formation continue'), ' › ', h('b', {}, titre))), h('h1', {}, titre), chapo ? h('p', { class: 'chapo' }, chapo) : null);
@@ -699,7 +705,7 @@
     const al = alertes(), rouges = al.filter(x => x.niv === 'rouge');
     const ouv = mesTaches().filter(t => !estFini(t));
     const docTodo = L.filter(x => x.debut <= ajoutJours(aj, 14) && (x.fin || x.debut) >= ajoutJours(aj, -7) && D(x).todo).length;
-    entete(c, (h0 < 18 ? 'Bonjour ' : 'Bonsoir ') + (EQUIPE[p.cle] || [p.nom])[0].split(' ')[0], 'ⓘ ' + JOURS_L[new Date().getDay()] + ' ' + dateFr(aj, true).replace(/^\S+ /, '') + ' · suivi des sessions de la formation continue depuis le 1er novembre et à venir · cliquez sur une ligne pour ouvrir la fiche.', 'Ma journée');
+    enteteMoi(c, (h0 < 18 ? 'Bonjour ' : 'Bonsoir ') + (EQUIPE[p.cle] || [p.nom])[0].split(' ')[0], 'ⓘ ' + JOURS_L[new Date().getDay()] + ' ' + dateFr(aj, true).replace(/^\S+ /, '') + ' · suivi des sessions de la formation continue depuis le 1er novembre et à venir · cliquez sur une ligne pour ouvrir la fiche.', 'Ma journée');
     ajout(c, blocNouvelles(), blocMission(), pucesPf(pf, base, v => { E.filtres.pfj = v; aller('journee', true); }));
     ajout(c, h('div', { class: 'kpis' },
       kpi(rouges.length, 'à traiter maintenant', () => document.querySelector('.alertes') && document.querySelector('.alertes').scrollIntoView({ behavior: 'smooth' }), rouges.length ? 'urgent' : 'ok'),
@@ -3694,7 +3700,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 100;
+  const VERSION_PORTAIL = 101;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.LX && LX.occupe()) || document.documentElement.dataset.loOuvert || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé

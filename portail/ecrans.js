@@ -6,7 +6,7 @@ window.EVIDENCIA_ECRANS = P0 => {
   const corps = document.createElement('div'); corps.className = 'corps prem'; const zoneMain = document.createElement('main'); zoneMain.id = 'main'; corps.append(zoneMain);
   const feuille = document.createElement('link'); feuille.rel = 'stylesheet'; feuille.href = 'ecrans.css?v=' + P0.version;
   // la feuille est lue une fois : les écrans suivants s'affichent sans clignoter
-  let lue = null; const styles = () => lue = lue || fetch(feuille.href).then(r => { if (!r.ok) throw 0; return r.text(); }).then(t => { const s = new CSSStyleSheet(); s.replaceSync(t); racine.adoptedStyleSheets = [s]; if (feuille.isConnected) feuille.remove(); }).catch(() => { if (!feuille.isConnected) racine.prepend(feuille); });
+  let lue = null; const styles = () => lue = lue || fetch(feuille.href).then(r => { if (!r.ok) throw 0; return r.text(); }).then(async t => t + '\n' + await fetch('volets-ecrans.css?v=' + P0.version).then(r => r.ok ? r.text() : '').catch(() => '')).then(t => { const s = new CSSStyleSheet(); s.replaceSync(t); racine.adoptedStyleSheets = [s]; if (feuille.isConnected) feuille.remove(); }).catch(() => { if (!feuille.isConnected) racine.prepend(feuille); });
   racine.append(corps);
   const REF = { logos: Object.fromEntries(Object.entries(LOGO_EXT).map(([k, x]) => [k, 'logos/' + k + '.' + x])), formateurs: [], clients: [], contacts: [], prestataires: [] };
   const logoKey = c => { const k = logoCle(c); return k && LOGO_EXT[k] ? k : null; };

@@ -1,0 +1,26 @@
+/* Photo de chacun en tête de son volet et écrans plus aérés (28/12/2026, demande de Hafida) : espacements seulement, l'agencement ne change pas */
+.vph{display:flex;align-items:center;gap:20px;margin:6px 0 26px;min-width:0}.vph>div{min-width:0}
+.vph h1{margin:0 0 4px}.vph .chapo{margin:0}
+.vph-i{flex:none;display:grid;place-items:center;width:84px;height:84px;box-sizing:border-box;border:3px solid #38B6FF;border-radius:50%;background:#072F61;color:#fff;font-weight:900;font-size:26px;overflow:hidden}
+.vph-i img{display:block;width:100%;height:100%;object-fit:cover}
+@media(min-width:901px){
+.contenu{padding:32px 30px 72px}
+.fil{margin-bottom:12px}.chapo{line-height:1.55}
+.nvs{padding:22px 24px;margin-bottom:26px}.nvs-l{gap:22px;padding-top:18px;margin-top:18px}.nvs-s small{line-height:1.6;margin-top:3px}
+.mission{padding:22px 24px;margin-bottom:26px;gap:16px 28px}.mi-t span{margin-top:5px;line-height:1.5}.mi-t i{margin-top:10px}
+.veq{gap:12px;margin-bottom:28px}
+.vtus{gap:20px}.vtu{padding:20px 18px;column-gap:16px;min-height:124px}.vtu small{margin-top:4px;line-height:1.45}.vtu em{margin-top:8px}
+.vh2{margin-top:36px;margin-bottom:16px}
+.vpts{gap:14px;grid-template-columns:repeat(auto-fill,minmax(196px,1fr))}.vpt{padding:14px 16px;gap:13px}
+.psa button{padding:17px 20px;gap:18px;line-height:1.45}
+.kpis{gap:18px;margin-bottom:26px}.kpi{padding:20px}
+.puces-filtre{gap:10px;margin-bottom:22px}
+.bloc,.alertes{padding:22px 24px;margin-bottom:26px}.bloc-titre{margin-bottom:16px}
+.ls{padding-top:16px;padding-bottom:16px}.ls .titre-s{margin-top:4px;line-height:1.45}.ls .sous-t{margin-top:4px;line-height:1.5}
+.rpx-tu{gap:18px;margin-bottom:24px}.rpx-tu button{padding:20px 22px}.rpx-ba{margin-bottom:16px}.rpx-fi{margin-bottom:22px}.rpx-g{gap:18px}.rpx-r{padding:16px 18px}
+.ev2-kpi{gap:16px;margin:18px 0 22px}.ev2-kpi>div{padding:16px 18px}.ev2-chips{gap:10px;padding-bottom:14px}.ev2-seg{gap:10px;margin:8px 0 12px}.ev2-grp{margin:28px 0 14px}.ev2-grid{gap:20px}.ev2-bd{padding:16px 18px 18px}.ev3-rib{padding:20px 14px 12px;margin:20px 0 14px}
+.alerte{padding-top:14px;padding-bottom:14px}.mba-grille{gap:24px;margin:20px 0}.mba-al{gap:10px}.rp{padding:16px 20px;margin-bottom:24px}.cal-barres{gap:6px}
+.outils{gap:12px;margin-bottom:18px}
+.menu .vme button{padding-top:.56em;padding-bottom:.56em}.vme{gap:2px;padding-bottom:10px}.vperso{gap:8px}
+}
+@media(max-width:900px){.vph{gap:14px;margin:2px 0 18px}.vph-i{width:64px;height:64px;font-size:20px}.nvs,.mission{margin-bottom:20px}.nvs-l{padding-top:14px;margin-top:14px}.nvs-s small{line-height:1.5}.vh2{margin-top:26px}.psa button{padding-top:14px;padding-bottom:14px}}

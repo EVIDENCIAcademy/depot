@@ -4,7 +4,7 @@ window.CRM = (() => {
 
 let O = null; // outils prêtés par portail.js : {api, toast, nomDe, couleur, photoDe, cle, equipe, courriel, montrer}
 const hote = window.document.createElement('div'), rac = hote.attachShadow({mode: 'open'});
-hote.id = 'crm-hote'; rac.innerHTML = '<link rel="stylesheet" href="crm.css?v=83"><div id="main"></div><div id="drawer" class="drawer"><div id="panel" class="panel" role="dialog" aria-modal="true"></div></div>';
+hote.id = 'crm-hote'; rac.innerHTML = '<link rel="stylesheet" href="crm.css?v=83"><link rel="stylesheet" href="volets-ecrans.css?v=1"><div id="main"></div><div id="drawer" class="drawer"><div id="panel" class="panel" role="dialog" aria-modal="true"></div></div>';
 // Le CRM croit parler à une page entière : on lui donne la sienne, isolée du reste de l'application.
 const document = {getElementById: id => rac.getElementById(id), querySelector: s => rac.querySelector(s), querySelectorAll: s => rac.querySelectorAll(s), createElement: t => window.document.createElement(t), addEventListener: (t, f, o) => rac.addEventListener(t, f, o), get activeElement(){ return rac.activeElement; }, body: rac};
 // La sécurité du site refuse les styles écrits dans le HTML : ils sont posés un par un, avant l'affichage.
@@ -148,10 +148,12 @@ function crmCherche(){
 }
 document.addEventListener('input', e => { if (e.target && e.target.id === 'crm-qa'){ CRM_QA = e.target.value; render(); } });
 document.addEventListener('submit', e => { if (e.target && e.target.id === 'crm-qf'){ e.preventDefault(); const q = CRM_QA.trim(); if (!q){ document.getElementById('crm-qa')?.focus(); return; } CRM_QA = ''; volGo('crm', 'crm'); Object.assign(CRMF, {q, st: '', cons: '', src: '', bloc: '', tag: '', vip: false, old: true, mode: 'liste', n: 50}); render(); } });
+// La photo de la personne en tête de son CRM (photo d'origine), sinon ses initiales
+const maPh = () => { const ph = O.photoDe(O.cle), n = mName(O.cle); return `<span class="vph-i" data-moi="${esc(O.cle)}">${ph ? `<img src="${esc(ph)}" alt="${esc(n)}">` : esc(n.slice(0, 2).toUpperCase())}</span>`; };
 function vCrmAcc(){
   const L = CRMP.filter(crmVis), n = (k, b) => (b && b !== 'mba' ? CRMP : L).filter(p => crmSt(p) === k && (!b || crmBl(p).includes(b))).length, D = crmDue(), dv = CRM_D.filter(d => d.type === 'devis' && d.statut === 'envoye'), sans = L.filter(p => crmOuvert(p) && !p.cons).length;
   const N0 = CRMP.filter(p => !crmBl(p).length).length, V0 = CRMP.filter(crmVip).length, AF = [['vip0', '★', 'VIP à appeler', V0], ['', '⏰', 'Rappels à faire', D.length, 'data-vgo="crmj" data-ve="crm"'], ['sans', '👤', 'À attribuer', sans], ['ataguer', '🏷', 'À taguer', N0], ['', '📄', 'Devis sans réponse', dv.length, 'data-vgo="crmdoc" data-ve="crm"']].filter(x => x[3]);
-  return `<div class="crm-top"><div><h1>Relation client</h1><p class="sub">Du premier contact à l'inscription : où en est chaque prospect, et qui rappeler aujourd'hui.</p></div><button type="button" class="btn" data-crm="new" data-b="">+ Nouveau prospect</button></div>
+  return `<div class="crm-top"><div class="vph">${maPh()}<div><h1>Relation client</h1><p class="sub"><b>${new Date().getHours() < 18 ? 'Bonjour' : 'Bonsoir'} ${esc(mName(O.cle))}</b> · Du premier contact à l'inscription : où en est chaque prospect, et qui rappeler aujourd'hui.</p></div></div><button type="button" class="btn" data-crm="new" data-b="">+ Nouveau prospect</button></div>
   ${crmCherche()}
   <h2 class="vh2">Le parcours</h2><div class="crm-ets">${CRM_ST.map(([k, l, d]) => `<button type="button" class="crm-et ${k}" data-crm="versst" data-k="${k}"><b>${n(k)}</b><span>${esc(l)}</span><small>${esc(d)}</small></button>`).join('')}</div>
   <h2 class="vh2">À faire</h2>${AF.length ? `<div class="crm-af">${AF.map(([k, i, l, c, x]) => `<button type="button" ${x || `data-crm="${k}"`}><i aria-hidden="true">${i}</i><span>${l}</span><b>${c}</b></button>`).join('')}</div>` : '<p class="note">Rien en attente.</p>'}
