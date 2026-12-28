@@ -323,15 +323,18 @@ function lMatch(o){
    Vert : fait, ou rien à faire pour l'école (par route, pas de transport…). Bleu ciel : en cours. Rouge : délai dépassé (72 heures avant le début ; 7 jours après la fin pour attestations, facture et FedEx). Sans couleur : pas commencé, dans les délais. Une session faite reste à sa semaine, en vert.
    « Préparées » est l'étape du même nom dans le volet Attestations ; les autres réponses tiennent dans le champ statut de la fiche « Besoins » (LB-<session>) ; l'envoi des attestations et de la facture reste l'étape de la session (attest, factenv),
    donc ce que Sabrina, Rahim ou la direction coche ailleurs est déjà coché ici. Aucune fiche d'hôtel, de billet ou d'envoi n'est modifiée ni supprimée. */
-const LO_K = {hotel: ['🏨', 'Hébergement', ['hotel']], vol: ['🧳', 'Transport', ['vol']], att: ['🎓', 'Attestations', ['pat']], fac: ['🧾', 'Facture', ['pfa']], fedex: ['🚚', 'FedEx', ['factenv', 'attest', 'four']]};
+const LO_K = {hotel: ['🏨', 'Hébergement', ['hotel']], vol: ['🧳', 'Transport', ['vol']], fourn: ['📦', 'Fournitures', ['four']], att: ['🎓', 'Attestations', ['pat']], fac: ['🧾', 'Facture', ['pfa']], fedex: ['🚚', 'FedEx', ['factenv', 'attest', 'four']]};
 // Tâche : icône, nom enregistré, ce que dit la cloche, nom court dans FedEx
 const LO_A = {hotel: ['🏨', 'Hébergement', "Réserver l'hébergement"], vol: ['🧳', 'Transport', 'Organiser le transport'], four: ['📦', 'Envoi fournitures', 'Envoyer les fournitures', 'Fournitures'], pat: ['🎓', 'Attestations préparées', 'Préparer les attestations'], pfa: ['🧾', 'Facture générée', 'Générer la facture'], attest: ['🎓', 'Envoi attestations', 'Envoyer les attestations', 'Attestations'], factenv: ['🧾', 'Envoi facture', 'Envoyer la facture', 'Facture']};
 const LO_AV = ['hotel', 'vol', 'four'], LO_AP = ['pat', 'pfa', 'attest', 'factenv'], LO_T = Object.keys(LO_A), LO_COL = Object.keys(LO_K), LO_DEB = '2026-11-01', LO_MAX = 180;
 const LO_MOT = {fait: 'fait', cours: 'en cours', todo: 'à faire', na: 'rien à faire'}, LO_TR = {avion: ['✈️', 'Avion'], route: ['🚗', 'Par la route']};
+// Fournitures : la formation a lieu dans l'une des deux écoles (rien à envoyer) ou ailleurs (à envoyer avant le début). Une seule réponse, montrée aussi dans FedEx
+const LO_FO = {oran: 'École Oran', bz: 'École Bab Ezzouar'}, LO_ME = {avion: 'avion', route: 'route', oran: 'école Oran', bz: 'école Bab Ezzouar', hors: 'hors école'};
+const loLieu = s => { const x = nrm(s.lieu || ''), ec = /evidencia|\becole\b/.test(x), bz = /bab ?ez+ouar|rezig kadda/.test(x), or = /bir ?el ?djir/.test(x); return !x || /en ligne|visio|zoom|teams|a distance|a confirmer|a definir/.test(x) || /^(oran|alger)$/.test(x.trim()) || (bz && or) ? '' : bz && (ec || /rezig kadda/.test(x)) ? 'bz' : or && (ec || /lot 119/.test(x)) || ec && /\boran\b/.test(x) && !bz ? 'oran' : ec || bz || or ? '' : 'hors'; };
 const LO = {w: 0, b: -1, ag: false, mo: '', vieux: false, q: '', cl: false, nb: 5, m: '', tout: {}, av: {}, fini: false, loc: {}, t: {}, file: Promise.resolve()};
 const loX = sid => (LE.t || {})[sid] || {}, loM = s => /mba corporate/i.test(s.client || '');
-const loLire = sid => { const r = {}; for (const p of String((loX(sid).mba ? loX(sid).cases : (lgDoc('LB-' + sid) || {}).statut) || '').split(' ; ')){ const m = /^(.+) : (fait|en cours|à faire|rien à faire)(?:, (avion|route))?(?: \((\d{4}-\d{2}-\d{2})\))?$/.exec(p.trim()), k = m && LO_T.find(x => LO_A[x][1] === m[1]); if (k) r[k] = {e: Object.keys(LO_MOT).find(x => LO_MOT[x] === m[2]), m: m[3] || '', d: m[4] || ''}; } return r; };
-const loEcr = r => LO_T.filter(k => r[k]).map(k => `${LO_A[k][1]} : ${LO_MOT[r[k].e]}${r[k].m ? ', ' + r[k].m : ''}${r[k].d ? ` (${r[k].d})` : ''}`).join(' ; ');
+const loLire = sid => { const r = {}; for (const p of String((loX(sid).mba ? loX(sid).cases : (lgDoc('LB-' + sid) || {}).statut) || '').split(' ; ')){ const m = /^(.+) : (fait|en cours|à faire|rien à faire)(?:, (avion|route|école Oran|école Bab Ezzouar|hors école))?(?: \((\d{4}-\d{2}-\d{2})\))?$/.exec(p.trim()), k = m && LO_T.find(x => LO_A[x][1] === m[1]); if (k) r[k] = {e: Object.keys(LO_MOT).find(x => LO_MOT[x] === m[2]), m: m[3] ? Object.keys(LO_ME).find(x => LO_ME[x] === m[3]) : '', d: m[4] || ''}; } return r; };
+const loEcr = r => LO_T.filter(k => r[k]).map(k => `${LO_A[k][1]} : ${LO_MOT[r[k].e]}${r[k].m ? ', ' + LO_ME[r[k].m] : ''}${r[k].d ? ` (${r[k].d})` : ''}`).join(' ; ');
 // Modules MBA Corporate (vendredi et samedi) : la base n'en donne que le module, les dates, le lieu et l'intervenant
 const loMba = () => Object.entries(LE.t || {}).filter(([, x]) => x.mba).map(([id, x]) => ({...x.mba, id, client: 'MBA Corporate', titre: String(x.mba.titre || '').replace(/\(\s*(?:mme|mr|m\.|dr|pr)[^)]*\)\s*/i, '')})).filter(s => !['Annulée', 'Reportée', 'Clôturée'].includes(s.statut));
 const loS = sid => loMba().find(x => x.id === sid) || S.find(x => x.id === sid);
@@ -362,7 +365,14 @@ function loEtat(s, k, by, M){
   if (k === 'hotel'){ besoin = besoin || n.hotel !== 'Non'; det = D.map(o => o.hotel).filter(Boolean).join(', '); deja = D.length > 0 && D.every(o => LG_OKH.includes(o.statut)); cours = D.some(o => ['Réservation demandée', 'En attente de confirmation'].includes(o.statut)); }
   if (k === 'vol'){ besoin = besoin || n.vol !== 'Non'; deja = D.length > 0 && lgTripsOf(s).every(lgTripOk); cours = D.some(o => o.statut === 'Option identifiée'); if (!mode){ const a = D.map(o => String(o.modeA || o.modeR || '')).find(Boolean) || ''; mode = /^avion/.test(a) ? 'avion' : /^perso/.test(a) || (deja && /^orga/.test(a)) ? 'route' : ''; } }
   if (k === 'four'){ besoin = besoin || (n.four !== 'Non' && n.mode === 'Expédition'); deja = D.length > 0 && D.every(o => ['Expédié', 'En transit', 'Livré'].includes(o.statut)); cours = D.some(o => o.statut === 'Prêt à expédier'); }
-  if (r && r.e === 'na') return {e: 'na'};
+  if (k === 'four' && !fini){
+    const l = loLieu(s), h = l === 'hors' ? l : '';
+    if (r) return r.e === 'na' ? {e: 'na', m: r.m || (h ? '' : l)} : r.e === 'todo' ? aF('', h) : {e: r.e, m: 'hors', ...(r.e === 'cours' ? {tard} : {})};
+    if (deja) return {e: 'fait', m: 'hors'};
+    if (cours) return {e: 'cours', m: 'hors', tard};
+    return l && !h ? {e: 'na', m: l} : ['Oui', 'N/A'].includes(s.logist) || (lgDoc('LB-' + s.id) || {}).four === 'Non' ? {e: 'na', v: true} : aF('', h);
+  }
+  if (r && r.e === 'na') return {e: 'na', ...(r.m ? {m: r.m} : {})};
   if (fini) return besoin && (k !== 'four' || deja || (r && r.e === 'fait')) || (r && r.e === 'fait') ? {e: 'fait', d: det, m: mode} : {e: 'na'}; // la formation a eu lieu : plus rien à réserver
   if (r && r.e === 'todo') return aF(det, mode === 'route' ? '' : mode);
   if (mode === 'route') return {e: 'fait', d: det, m: mode}; // il vient seul, par la route : rien à faire pour l'école
@@ -375,7 +385,7 @@ function loEtat(s, k, by, M){
 function loRangs(){
   const by = lgByF(), R = {av: [], ap: [], fini: []};
   for (const s of loSess()){ const M = loLire(s.id), fini = loFinie(s), c = {}, r = {s, c, fini}; let att = LO.m.startsWith(s.id + '|');
-    for (const k of LO_T){ const l = LO.loc[s.id + '|' + k]; c[k] = l ? {...l, tard: loTard(s, k)} : loEtat(s, k, by, M); if (l) att = true; }
+    for (const k of LO_T){ const l = LO.loc[s.id + '|' + k]; c[k] = l ? {...l, m: l.m || (k === 'four' && l.e === 'todo' && loLieu(s) === 'hors' ? 'hors' : ''), tard: loTard(s, k)} : loEtat(s, k, by, M); if (l) att = true; }
     const L = fini ? LO_T : LO_AV; r.tard = L.some(k => !loOk(c[k].e) && c[k].tard); r.ok = !att && L.every(k => loOk(c[k].e)); (r.ok ? R.fini : fini ? R.ap : R.av).push(r); }
   R.av.sort((a, b) => a.s.debut.localeCompare(b.s.debut) || a.s.id.localeCompare(b.s.id)); const f = (a, b) => (a.s.fin || a.s.debut).localeCompare(b.s.fin || b.s.debut) || a.s.id.localeCompare(b.s.id); R.ap.sort(f); R.fini.sort((a, b) => f(b, a)); return R;
 }
@@ -385,7 +395,7 @@ function loNoter(c){ const T = lgT(), m = Object.fromEntries(Object.entries(loMe
 function loInstances(R){
   const m = loMem(), T = lgT(), L = []; R = R || loRangs();
   for (const r of [...R.av, ...R.ap]){ if (m[r.s.id] === T || r.s.debut < loDim(-1)) continue; const k = (r.fini ? LO_AP : LO_AV).find(k => !loOk(r.c[k].e)); if (!k) continue; const x = r.c[k];
-    if (x.tard) L.push({c: r.s.id + '|' + k, k, titre: (x.t === 'À vérifier' ? 'Vérifier les attestations' : LO_A[k][2]) + ' · ' + r.s.client, sous: (r.fini ? 'Formation terminée le ' : 'Formation le ') + lgDc(r.fini ? r.s.fin || r.s.debut : r.s.debut) + (x.t ? ' · ' + x.t.toLowerCase() : x.e === 'cours' ? ' · en cours' : '')}); }
+    if (x.tard) L.push({c: r.s.id + '|' + k, k, titre: (x.t === 'À vérifier' ? 'Vérifier les attestations' : k === 'four' && !x.m ? 'Fournitures : à cocher' : LO_A[k][2]) + ' · ' + r.s.client, sous: (r.fini ? 'Formation terminée le ' : 'Formation le ') + lgDc(r.fini ? r.s.fin || r.s.debut : r.s.debut) + (x.t ? ' · ' + x.t.toLowerCase() : x.e === 'cours' ? ' · en cours' : '')}); }
   return L;
 }
 const loTitre = s => String(s.titre || '').replace(/\s*\(\s*interv[^)]*\)?/i, '').replace(/^.*?\|\s*/, '').replace(/^\s*formation\s*:\s*/i, '').trim() || s.titre || '';
@@ -395,25 +405,32 @@ function loMontre(r, k){
   const c = r.c, x = c[LO_K[k][2][0]], nb = n => ({e: 'todo', t: n, tard: x.tard}), plus = {e: 'plus', t: 'Après'}, RF = {e: 'fait', t: 'Rien à faire'};
   if (k === 'hotel') return x.e === 'na' ? RF : x.e === 'fait' ? {e: 'fait', t: 'Réservé', d: x.d} : x.e === 'cours' ? {e: 'cours', t: x.t || 'En cours', tard: x.tard} : nb('À faire');
   if (k === 'vol'){ const m = x.m ? LO_TR[x.m] : null; return x.e === 'na' ? RF : x.e === 'fait' ? {e: 'fait', t: m ? m[1] : 'Organisé', p: m && m[0]} : x.e === 'cours' ? {e: 'cours', t: x.t || (m ? m[1] : 'En cours'), p: m && m[0], d: x.t ? '' : m ? 'en cours' : '', tard: x.tard} : nb('À faire'); }
+  if (k === 'fourn') return x.e === 'na' ? {e: 'fait', t: LO_FO[x.m] || (r.fini || x.v ? 'Rien à faire' : "Pas d'envoi"), d: LO_FO[x.m] ? "pas d'envoi" : ''} : x.e === 'fait' ? {e: 'fait', t: 'Envoyé'} : x.e === 'cours' ? {e: 'cours', t: 'À envoyer', d: 'hors école', tard: x.tard} : x.m === 'hors' ? {e: 'todo', t: 'À envoyer', d: 'hors école', tard: x.tard} : nb('À cocher');
   if (k !== 'fedex') return x.t && x.e === 'todo' ? {e: 'todo', t: x.t, d: x.d, tard: x.tard} : x.e === 'na' ? RF : x.e === 'fait' ? {e: 'fait', t: k === 'att' ? 'Préparées' : 'Générée'} : x.e === 'cours' ? {e: 'cours', t: 'En cours', tard: x.tard} : r.fini ? nb('À faire') : plus;
   const L = LO_K.fedex[2].filter(a => c[a].e !== 'na' && (r.fini || a === 'four' || c[a].e !== 'todo')), F = L.filter(a => c[a].e === 'fait'), N = L.filter(a => c[a].e !== 'fait'), tard = N.some(a => c[a].tard), noms = A => A.map(a => LO_A[a][3]).join(', ').toLowerCase();
-  if (!L.length) return r.fini ? RF : plus;
+  if (!L.length) return r.fini ? RF : c.four.x ? plus : {...plus, d: 'pas de fournitures'};
   if (!N.length) return r.fini ? {e: 'fait', t: 'Envoyé'} : {e: 'fait', t: 'Envoyé', d: noms(F)};
   return F.length || N.some(a => c[a].e === 'cours') ? {e: 'cours', t: 'En cours', d: 'reste : ' + noms(N), tard} : {e: 'todo', t: 'À faire', d: N.length < 3 ? noms(N) : '', tard};
 }
 // « Attestations préparées » : Ouarda seule la coche, après vérification (règle de la direction) ; le reste est ouvert à tous ceux qui ont la Logistique
 const loMain = k => LOA.peut() && (k !== 'pat' || LOA.prep());
 const loDit = (c, v, l, on, cl) => `<button type="button" class="lo-ch${on ? ' on' : ''}${cl ? ' ' + cl : ''}" data-loch="${esc(c)}" data-v="${v}" aria-pressed="${!!on}">${l}</button>`;
+// Ce que les anciennes fiches savent déjà (hôtel, vol, référence) se lit ici, sans montant
+function loInfos(s, k){
+  const j = d => d ? lgDc(d) : '', T = []; for (const o of (lgByF()[s.id] || []).filter(o => o.rub === k && !DEAD.includes(o.statut) && o.nec !== 'Non')) if (k === 'hotel') T.push([o.hotel, o.ville, o.date && 'du ' + j(o.date) + (o.fin ? ' au ' + j(o.fin) : ''), o.chambre, o.ref && 'réf. ' + o.ref]); else for (const z of ['A_', 'R_']) if (o[z + 'comp'] || o[z + 'heure'] || o[z + 'ref'] || o[z + 'vers']) T.push([z === 'A_' ? 'Aller' : 'Retour', [o[z + 'de'], o[z + 'vers']].filter(Boolean).join(' à '), j(o[z + 'date']), o[z + 'heure'], o[z + 'comp'], o[z + 'ref'] && 'réf. ' + o[z + 'ref']]);
+  return T.map(x => x.filter(Boolean).join(' · ')).filter(Boolean).slice(0, 4).map(x => `<p class="lo-no">${esc(x)}</p>`).join('');
+}
 function loMenu(r, k){
   const id = r.s.id + '|', a = LO_K[k][2][0], x = r.c[a]; let h = '';
   if (k === 'hotel') h = `<div class="lo-chs">${loDit(id + a, 'cours', 'En cours', x.e === 'cours', 'cours')}${loDit(id + a, 'fait', '✓ Réservé', x.e === 'fait', 'fait')}${loDit(id + a, 'na', "Pas d'hébergement", x.e === 'na', 'fait')}</div>`;
   else if (k === 'vol') h = `<div class="lo-chs">${loDit(id + a, 'fait:route', '🚗 Par la route', x.e === 'fait' && x.m === 'route', 'fait')}${loDit(id + a, 'na', 'Pas de transport', x.e === 'na', 'fait')}${loDit(id + a, 'cours:avion', '✈️ Avion, en cours', x.e === 'cours', 'cours')}${loDit(id + a, 'fait:avion', '✈️ Billet pris', x.e === 'fait' && x.m === 'avion', 'fait')}</div>`;
+  else if (k === 'fourn') h = `<div class="lo-chs">${loDit(id + a, 'na:oran', '🏫 École Oran (Bir El Djir)', x.e === 'na' && x.m === 'oran', 'fait')}${loDit(id + a, 'na:bz', '🏫 École Bab Ezzouar', x.e === 'na' && x.m === 'bz', 'fait')}${loDit(id + a, 'cours:hors', '📦 Hors école, à envoyer', x.e === 'cours', 'cours')}${loDit(id + a, 'fait:hors', '✓ Hors école, envoyé', x.e === 'fait', 'fait')}</div><p class="lo-no">Dans nos écoles, il n'y a rien à envoyer. La réponse se reporte dans FedEx.</p>`;
   else if (k === 'att' && !loMain('pat')) h = `<p class="lo-no">${x.e === 'fait' ? '✓ Ouarda les a vérifiées.' : 'Ouarda coche cette case elle-même, après avoir vérifié le lot.'}</p>`;
   else if (k !== 'fedex') h = `<div class="lo-chs">${loDit(id + a, 'todo', 'Pas encore', x.e === 'todo')}${loDit(id + a, 'cours', 'En cours', x.e === 'cours', 'cours')}${loDit(id + a, 'fait', k === 'att' ? '✓ Préparées' : '✓ Générée', x.e === 'fait', 'fait')}</div>`;
-  else h = LO_K.fedex[2].filter(b => !r.c[b].x).map(b => { const f = r.c[b].e === 'fait'; return `<button type="button" class="lo-fx${f ? ' fait' : ''}" role="checkbox" aria-checked="${f}" data-loch="${esc(id + b)}" data-v="${f ? 'todo' : 'fait'}"><i aria-hidden="true">${f ? '✓' : ''}</i>${LO_A[b][0]} ${LO_A[b][3]}<small>${f ? (b === 'four' ? 'envoyées' : b === 'attest' ? 'envoyées' : 'envoyée') : r.c[b].e === 'na' ? 'rien à envoyer' : ''}</small></button>`; }).join('');
-  if (k === 'hotel' || k === 'vol') h += `<button type="button" class="lo-li" data-lee="${esc(r.s.id)}">📎 Joindre ${k === 'vol' ? 'le billet' : 'la réservation'}</button>`;
-  const sans = k === 'fedex' && (r.fini ? LO_K.fedex[2] : ['four']).some(b => !loOk(r.c[b].e)) ? `<button type="button" class="lo-li" data-losans="${esc(r.s.id)}">${r.fini ? 'Remis autrement, sans FedEx' : 'Pas de fournitures à envoyer'}</button>` : '';
-  const eff = (k === 'hotel' || k === 'vol') && x.e !== 'todo' ? `<button type="button" class="lo-li" data-loch="${esc(id + a)}" data-v="todo">Remettre à faire</button>` : '';
+  else h = LO_K.fedex[2].filter(b => !r.c[b].x).map(b => { const no = b === 'four' && r.c[b].e === 'na', f = r.c[b].e === 'fait' || no; return `<button type="button" class="lo-fx${f ? ' fait' : ''}" role="checkbox" aria-checked="${f}" data-loch="${esc(id + b)}" data-v="${f ? 'todo' : 'fait'}"><i aria-hidden="true">${f ? '✓' : ''}</i>${LO_A[b][0]} ${LO_A[b][3]}<small>${no ? "pas d'envoi" + (LO_FO[r.c[b].m] ? ', ' + LO_FO[r.c[b].m] : '') : f ? (b === 'four' ? 'envoyées' : b === 'attest' ? 'envoyées' : 'envoyée') : r.c[b].e === 'na' ? 'rien à envoyer' : ''}</small></button>`; }).join('');
+  if (k === 'hotel' || k === 'vol') h += loInfos(r.s, k) + `<button type="button" class="lo-li" data-lee="${esc(r.s.id)}">📎 Joindre ${k === 'vol' ? 'le billet' : 'la réservation'}</button>`;
+  const sans = (k === 'fedex' || (k === 'fourn' && !r.fini)) && (r.fini ? LO_K.fedex[2] : ['four']).some(b => !loOk(r.c[b].e)) ? `<button type="button" class="lo-li" data-losans="${esc(r.s.id)}">${r.fini ? 'Remis autrement, sans FedEx' : 'Pas de fournitures à envoyer'}</button>` : '';
+  const eff = (k === 'hotel' || k === 'vol' || k === 'fourn') && x.e !== 'todo' ? `<button type="button" class="lo-li" data-loch="${esc(id + a)}" data-v="todo">Remettre à faire</button>` : '';
   return `<div class="lo-me" role="dialog" aria-label="${LO_K[k][1]}, ${esc(r.s.client)}"><div class="lo-mt"><b>${LO_K[k][0]} ${LO_K[k][1]}</b><small>${esc(r.s.client)} · ${loPer(r.s)}</small></div>${h}<div class="lo-mb">${sans || eff || '<span></span>'}<button type="button" class="lo-ok" data-lofer>${k === 'fedex' ? 'OK' : 'Fermer'}</button></div></div>`;
 }
 function loCase(r, k){
@@ -464,7 +481,7 @@ function loVue(){
   ${loCloche(I)}${loBande(sem, !LO.vieux && !q)}
   <div class="lo-br"><span>${LO.vieux && !q ? '<b>' + n + '</b> session' + (n > 1 ? 's' : '') + ' plus ancienne' + (n > 1 ? 's' : '') + ' à terminer' : q ? `<b>${n}</b> résultat${n > 1 ? 's' : ''}` : n ? `<b>${f}</b> sur ${n} ${f === n ? ': bravo, tout est fait !' : 'à jour'}` : ''}</span>${n && !q && !LO.vieux ? `<progress max="${n}" value="${f}" aria-label="Sessions faites"></progress>` : ''}</div><input id="lo-q" type="search" placeholder="Rechercher une session" aria-label="Rechercher une session" value="${esc(LO.q)}">
   ${n ? loBloc(V) : `<p class="lo-v">${q ? 'Aucune session ne correspond.' : LO.vieux ? '✓ Bravo, tout est terminé.' : 'Aucune session cette semaine-là.'}</p>`}
-  <p class="lo-bas">${vieux.length || LO.vieux ? `<button type="button" data-lovx>${LO.vieux ? '← Revenir à cette semaine' : vieux.length + ' plus ancienne' + (vieux.length > 1 ? 's' : '') + ' à terminer'}</button>` : ''}<button type="button" data-lt="ma">Fiches détaillées</button><span class="lo-lgs"><span class="lo-lg fait">Fait</span> <span class="lo-lg cours">En cours</span> <span class="lo-lg tard">En retard</span></span></p>${LO.an ? `<div class="lo-an" role="status"><span>✓ ${esc(LO.an.dit)}</span><button type="button" data-loan>Annuler</button></div>` : ''}</div>`;
+  <p class="lo-bas">${vieux.length || LO.vieux ? `<button type="button" data-lovx>${LO.vieux ? '← Revenir à cette semaine' : vieux.length + ' plus ancienne' + (vieux.length > 1 ? 's' : '') + ' à terminer'}</button>` : ''}<span class="lo-lgs"><span class="lo-lg fait">Fait</span> <span class="lo-lg cours">En cours</span> <span class="lo-lg tard">En retard</span></span></p>${LO.an ? `<div class="lo-an" role="status"><span>✓ ${esc(LO.an.dit)}</span><button type="button" data-loan>Annuler</button></div>` : ''}</div>`;
 }
 // « Annuler » : garde huit secondes ce qu'il y avait avant le dernier clic (tout un groupe pour « Préparée »)
 function loMemo(c){
@@ -478,11 +495,11 @@ function loPoser(c, v, vite, nul){ if (!loMain(c.split('|')[1])) return; if (!nu
 function loVider(){ for (const c of Object.keys(LO.loc)) if (LO.t[c]){ clearTimeout(LO.t[c]); LO.t[c + '>'](); } }
 document.addEventListener('visibilitychange', () => { if (document.hidden) loVider(); });
 async function loGarder(c){
-  const l = LO.loc[c], [sid, k] = c.split('|'), s = loS(sid); if (!l || !s) return; const v = l.e;
+  const l = LO.loc[c], [sid, k] = c.split('|'), s = loS(sid); if (!l || !s) return; const v = l.e; let rate = false;
   try {
     const M = loLire(sid), by = lgByF(), avant = {}, N = {...M}, env = k === 'attest' || k === 'factenv' || k === 'pat', av = LO_AV.includes(k), val = ['Oui', 'N/A'].includes(s.logist); for (const x of LO_T) avant[x] = loEtat(s, x, by, M);
     const apres = {...avant, [k]: {e: v}}, tout = LO_AV.every(x => loOk(apres[x].e)), dt = x => x === 'four' ? '' : s.debut;
-    if (env){ if (v === 'cours') N[k] = {e: 'cours', m: '', d: ''}; else delete N[k]; } else N[k] = {e: v, m: k === 'vol' && v !== 'na' ? l.m || avant.vol.m || '' : '', d: av && v === 'fait' ? dt(k) : ''};
+    if (env){ if (v === 'cours') N[k] = {e: 'cours', m: '', d: ''}; else delete N[k]; } else N[k] = {e: v, m: k === 'vol' && v !== 'na' ? l.m || avant.vol.m || '' : k === 'four' ? v === 'na' ? (LO_FO[l.m] ? l.m : '') : v === 'todo' ? '' : 'hors' : '', d: av && v === 'fait' ? dt(k) : ''};
     if (av && !loFinie(s) && val && !tout) for (const x of LO_AV) if (x !== k && !N[x] && avant[x].e === 'fait') N[x] = {e: 'fait', m: avant[x].m || '', d: dt(x)}; // la validation d'ensemble est levée : les autres cases restent cochées
     if (k === 'pat'){ if ((v === 'fait') !== loPrep(sid)) await LOA.et(s, 'prep', v === 'fait'); }
     else if (k === 'attest'){ if (v === 'fait'){ if (!loParti(s)) await LOA.et(s, 'envcli', true); } else for (const x of ['recu', 'fedex', 'envcli']) if (loEt(sid, x) || (x === 'envcli' && s.attest === 'Oui')) await LOA.et(s, x, false); }
@@ -490,8 +507,8 @@ async function loGarder(c){
     if (loEcr(N) !== loEcr(M)){ if (loM(s)){ await LOA.srv('cases', {sess: sid, t: loEcr(N)}); LE.t = {...LE.t, [sid]: {...loX(sid), cases: loEcr(N)}}; } else await LOA.besoins(s, loEcr(N)); }
     if (av && !loM(s) && !loFinie(s) && tout !== val) await LOA.logist(S.find(x => x.id === sid) || s, tout ? 'Oui' : '');
     const L = loFinie(s) ? LO_T : LO_AV; if (loOk(v) && !loOk(avant[k].e) && L.every(x => loOk(apres[x].e))) toast('🎉 Bravo ! ' + s.client + ', ' + loPer(s) + (loFinie(s) ? ' : session bouclée.' : ' : tout est prêt.'));
-  } catch (e) { toast('Pas enregistré : ' + e.message + '. Cochez à nouveau.'); }
-  if (LO.loc[c] === l && !LO.t[c]) delete LO.loc[c]; LOA.fini();
+  } catch (e) { rate = true; toast('Pas enregistré : ' + e.message + '. Cochez à nouveau.'); }
+  setTimeout(() => { if (LO.loc[c] === l && !LO.t[c]){ delete LO.loc[c]; LOA.fini(); if (LO.m) loFocus(y => y.closest('.lo-me')); } }, rate ? 0 : 2500); LOA.fini(); // la réponse reste affichée le temps que les données se rechargent
 }
 function loRepondre(c, v){ loNoter(c); loPoser(c, v, true); }
 const loFocus = f => { const n = [...loRac().querySelectorAll('.lo button')].find(f); if (n) n.focus({preventScroll: true}); };
@@ -500,12 +517,13 @@ function loLier(m){
   const z = m.querySelector('.lo'); if (!z) return false;
   z.addEventListener('click', e => { const b = e.target.closest('button'); if (!b){ if (LO.m && !e.target.closest('.lo-me')) loFermer(); return; } const d = b.dataset;
     if (d.lob){ LO.m = LO.m === d.lob ? '' : d.lob; render(); const p = loRac().querySelector('.lo-me'); if (p) p.scrollIntoView({block: 'nearest'}); return loFocus(LO.m ? y => y.closest('.lo-me') : y => y.dataset.lob === d.lob); }
-    if (d.loch){ const id = d.loch, a = id.split('|')[1]; const v = d.v, reste = a === 'four' || a === 'attest' || a === 'factenv'; if (!reste) LO.m = ''; loPoser(id, v); return loFocus(reste ? y => y.dataset.loch === id && (y.dataset.v === d.v || y.classList.contains('lo-fx')) : y => y.dataset.lob === id.split('|')[0] + '|' + LO_COL.find(k => LO_K[k][2].includes(a))); }
+    if (d.loch){ const id = d.loch, a = id.split('|')[1]; const v = d.v, reste = LO.m.endsWith('|fedex'); if (!reste) LO.m = ''; loPoser(id, v); return loFocus(reste ? y => y.dataset.loch === id && (y.dataset.v === d.v || y.classList.contains('lo-fx')) : y => y.dataset.lob === id.split('|')[0] + '|' + LO_COL.find(k => LO_K[k][2].includes(a))); }
     if (d.losans){ const r = loRangs(), x = [...r.av, ...r.ap, ...r.fini].find(y => y.s.id === d.losans); LO.m = ''; for (const a of x ? (x.fini ? LO_K.fedex[2] : ['four']) : []) if (!loOk(x.c[a].e)) loPoser(d.losans + '|' + a, a === 'four' ? 'na' : 'fait'); return render(); }
     if ('lofer' in d) return loFermer();
     if (d.lopr){ const R = loRangs(), x = [...R.av, ...R.fini].find(y => y.s.id === d.lopr); LO.m = ''; if (!x) return render(); const ok = LO_AV.every(k => loOk(x.c[k].e)); const A = LO.av[d.lopr]; // décocher une case cochée par erreur rend les réponses d'avant
       if (ok && A) for (const k of Object.keys(A)) loPoser(d.lopr + '|' + k, A[k]);
-      else { let n = 0; if (!ok) LO.av[d.lopr] = {}; for (const k of LO_AV) if (ok ? x.c[k].e === 'fait' && x.c[k].m !== 'route' : !loOk(x.c[k].e)){ n++; const m = x.c[k].m ? ':' + x.c[k].m : ''; if (!ok) LO.av[d.lopr][k] = x.c[k].e + m; loPoser(d.lopr + '|' + k, (ok ? 'todo' : 'fait') + m); } if (!n) toast('Rien à décocher : il n\'y avait rien à préparer. Pour changer, cliquez sur la case concernée.'); }
+      else { let n = 0; if (!ok) LO.av[d.lopr] = {}; for (const k of LO_AV) if (ok ? x.c[k].e === 'fait' && x.c[k].m !== 'route' : !loOk(x.c[k].e) && !(k === 'four' && !x.c[k].m)){ n++; const m = x.c[k].m ? ':' + x.c[k].m : ''; if (!ok) LO.av[d.lopr][k] = x.c[k].e + m; loPoser(d.lopr + '|' + k, (ok ? 'todo' : 'fait') + m); } if (!n) toast('Rien à décocher : il n\'y avait rien à préparer. Pour changer, cliquez sur la case concernée.'); }
+      if (!ok && !loOk(x.c.four.e) && !x.c.four.m){ LO.m = d.lopr + '|fourn'; render(); toast('Reste une question : la formation a-t-elle lieu dans une de nos écoles ?'); return loFocus(y => y.closest('.lo-me')); } // le lieu n'est pas connu : Ouarda le dit elle-même
       if (ok) delete LO.av[d.lopr]; return loFocus(y => y.dataset.lopr === d.lopr); }
     LO.m = '';
     if (d.lee || d.lem){ render(); return leOuvrir(d.lee || d.lem, !!d.lem); }
@@ -654,7 +672,7 @@ const loRac = () => racine, LOA = {peut: () => peutLogi(), prep: () => !!E.profi
   logist: (s, v) => envoyerRetour('champ', s.id, JSON.stringify({m: {logist: v}})).then(lire),
   besoins: (s, t) => envoyerRetour('logi', 'LB-' + s.id, JSON.stringify({m: lgDoc('LB-' + s.id) ? {statut: t} : {rub: 'besoins', sess: s.id, statut: t}})).then(lire),
   fini: () => { if (VUES[E.vue] === 'logist' && hote.isConnected){ lire(); render(); } lateral(); }};
-function vLog(){ return lTab === 'simple' ? loVue() : `<button type="button" class="lo-ret" data-lt="simple">← Revenir à la liste simple</button>` + vLogD(); }
+function vLog(){ lTab = 'simple'; return loVue(); } // les anciennes fiches détaillées ne s'ouvrent plus (demande du 28/12) ; leurs données restent en base
 function vLogD(){
   const N = lAll(), F = lFacts();
   const fs = lf.client ? S.filter(s => s.client===lf.client).sort((a,b) => (b.debut||'').localeCompare(a.debut||'')) : [];
@@ -2461,6 +2479,8 @@ const pastilles = (() => {
   // la cloche d'Ouarda : les mêmes points en instance que dans sa checklist
   const instances = () => { lire(); return loInstances(); }, repondre = (c, v) => { loNoter(c); LO.loc[c] = loVal(v); return LO.file = LO.file.then(() => loGarder(c)); };
   // l'e-mail du matin (fc_matin/logistique72.mjs) : formations qui commencent dans les j jours et ce qui n'est pas coché
-  const bientot = (j, t) => { if (t) LE.t = t; lire(); const T = lgT(); return loRangs().av.filter(r => r.s.debut >= T && r.s.debut <= lgAddD(T, j)).map(r => ({ sess: r.s.id, client: r.s.client, titre: loTitre(r.s), debut: r.s.debut, per: loPer(r.s), reste: LO_AV.filter(k => !loOk(r.c[k].e)).map(k => LO_A[k][2] + (r.c[k].e === 'cours' ? ' (en cours)' : '')) })).filter(x => x.reste.length); };
-  return { bientot, instances, repondre, icone: k => LO_A[k][0], vue, etat: etatEc, remettre, saisie, refocus, racine };
+  // Compteurs du point du matin d'Ouarda : les mêmes sessions, les mêmes délais et les mêmes couleurs que son écran, de la semaine dernière à la semaine d'après
+  const bilan = t => { if (t) LE.t = t; lire(); const R = loRangs(), a = loDim(-1), z = loDim(3); return [...R.av, ...R.ap, ...R.fini].filter(r => r.s.debut < z && (r.s.fin || r.s.debut) >= a).sort((x, y) => x.s.debut.localeCompare(y.s.debut) || x.s.id.localeCompare(y.s.id)).map(r => ({ sess: r.s.id, client: r.s.client, titre: loTitre(r.s), debut: r.s.debut, per: loPer(r.s), fini: r.fini, etat: loCoul(r), reste: (r.fini ? LO_T : LO_AV).filter(k => !loOk(r.c[k].e)).map(k => (r.c[k].t === 'À vérifier' ? 'Vérifier les attestations' : k === 'four' && !r.c[k].m && !r.fini ? 'Fournitures : à cocher' : LO_A[k][2]) + (r.c[k].e === 'cours' ? ' (en cours)' : '')) })); };
+  const bientot = (j, t) => { if (t) LE.t = t; lire(); const T = lgT(); return loRangs().av.filter(r => r.s.debut >= T && r.s.debut <= lgAddD(T, j)).map(r => ({ sess: r.s.id, client: r.s.client, titre: loTitre(r.s), debut: r.s.debut, per: loPer(r.s), reste: LO_AV.filter(k => !loOk(r.c[k].e)).map(k => (k === 'four' && !r.c[k].m ? 'Fournitures : à cocher' : LO_A[k][2]) + (r.c[k].e === 'cours' ? ' (en cours)' : '')), tard: r.tard, cours: LO_AV.some(k => r.c[k].e === 'cours') })).filter(x => x.reste.length); };
+  return { bientot, bilan, instances, repondre, icone: k => LO_A[k][0], vue, etat: etatEc, remettre, saisie, refocus, racine };
 };

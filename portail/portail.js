@@ -480,7 +480,7 @@
       if (/^&(app|vid)=1$/.test(lien[2] || '') && k.startsWith('p:') && window.EVA) EVA.proposer(k.slice(2), lien[2] === '&vid=1');
       if (lien[2] === '&voc=1') setTimeout(() => { const b = document.querySelector('.wa-outils button[aria-label="Enregistrer un message vocal"]'); if (b) { b.classList.add('voc-appel'); b.focus(); toast('🎤 Cliquez sur le micro pour enregistrer votre message vocal.'); } }, 400);
       history.replaceState(null, '', location.pathname + location.search); return; } }
-    aller(visible(voulu) || (deux() && MENU.some(m => m[0] === voulu && (m[3] === '*' || a(m[3])))) ? voulu : deux() ? 'choix' : MENU.map(m => m[0]).find(visible) || 'journee', true);
+    aller(visible(voulu) || (deux() && MENU.some(m => m[0] === voulu && (m[3] === '*' || a(m[3])))) ? voulu : E.profil.cle === 'ouarda' && visible('logistique') ? 'logistique' : deux() ? 'choix' : MENU.map(m => m[0]).find(visible) || 'journee', true);
     if (sid) lienSession(sid);
   }
   // ---------- v35 : ce que vous avez raté, toujours visible en bas de l'écran ----------
@@ -860,8 +860,17 @@
 
   // --- Fichiers déposés par l'équipe : support complété par l'intervenant, scan de la feuille signée
   const GENRE = { sp: 'support', fp: 'feuille' }, F_MAX = 8 * 1024 * 1024;
-  async function chargerFichiers() { try { E.fich = await api('p_fichiers?select=id,sess,genre,nom,type,taille,cle,cree,traite,resultat&order=id.desc&limit=2000'); } catch (e) { E.fich = null; } }
-  const fichiersDe = (s, k) => (E.fich || []).filter(f => f.sess === s.id && f.genre === GENRE[k]);
+  async function chargerFichiers() { try { E.fich = await api('p_fichiers?select=id,sess,genre,nom,type,taille,cle,cree,traite,resultat,retire,retire_par&order=id.desc&limit=2000'); } catch (e) { E.fich = null; } }
+  const fichiersDe = (s, k) => (E.fich || []).filter(f => f.sess === s.id && f.genre === GENRE[k] && !f.retire);
+  // Supprimer un dépôt : confirmation, corbeille, rétablissement (28/12/2026)
+  const pjConf = (nom, note) => new Promise(res => {
+    const av = document.activeElement, fin = v => { document.removeEventListener('keydown', kd, true); ov.remove(); if (av && av.isConnected) av.focus(); res(v); }, kd = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fin(false); } };
+    const non = h('button', { type: 'button', class: 'btn btn-petit', onclick: () => fin(false) }, 'Annuler'), ov = h('div', { class: 'pjc-f', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': 'Supprimer cette pièce jointe ?', onclick: e => { if (e.target === ov) fin(false); } }, h('div', { class: 'pjc' }, h('b', {}, 'Supprimer cette pièce jointe ?'), h('p', {}, '« ' + nom + ' »'), h('p', { class: 'pjc-n' }, 'Elle ira à la corbeille : vous pourrez la rétablir.' + (note ? ' ' + note : '')), h('div', { class: 'pjc-b' }, non, h('button', { type: 'button', class: 'pj-s pj-oui', onclick: () => fin(true) }, 'Oui, supprimer'))));
+    document.addEventListener('keydown', kd, true); document.body.append(ov); non.focus();
+  });
+  const corbeilleFic = async (s, f, retablir) => { try { await api('rpc/p_fichier_corbeille', { method: 'POST', body: JSON.stringify({ p_id: f.id, p_retablir: !!retablir }) }); await chargerFichiers(); toast(retablir ? '« ' + f.nom + ' » est rétabli.' : '« ' + f.nom + ' » est à la corbeille : vous pouvez le rétablir.'); rafraichir(s); } catch (e) { toast((retablir ? 'Pas rétabli : ' : 'Pas supprimé : ') + e.message); } };
+  const btSup = (s, f) => !dansPerim(s) ? null : h('button', { type: 'button', class: 'pj-s', 'aria-label': 'Supprimer ' + f.nom, onclick: async e => { e.preventDefault(); e.stopPropagation(); if (await pjConf(f.nom, f.traite && !/^refus/.test(f.resultat || '') ? 'Elle quittera aussi la fiche dans l\'application de la direction.' : '')) corbeilleFic(s, f); } }, 'Supprimer');
+  const corbDe = (s, k) => { const L = !dansPerim(s) ? [] : (E.fich || []).filter(f => f.sess === s.id && f.genre === GENRE[k] && f.retire).slice(0, 5); return L.length ? [h('details', { class: 'pj-co', onclick: e => e.stopPropagation() }, h('summary', {}, '🗑 Corbeille (' + L.length + ')'), ...L.map(f => h('div', {}, h('span', {}, f.nom), h('button', { type: 'button', class: 'btn btn-petit', onclick: () => corbeilleFic(s, f, true) }, 'Rétablir'))))] : []; };
   const lire64 = f => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => ko(new Error('lecture du fichier impossible')); r.readAsDataURL(f); });
   // Le scan est réduit comme dans l'application de la direction (photo 1 600 px, PDF 700 Ko au plus)
   async function preparerFichier(genre, f) {
@@ -894,10 +903,10 @@
     });
     return [b, i];
   }
-  const listeFichiers = (s, k) => fichiersDe(s, k).slice(0, 5).map(f => h('small', { class: 'fic vgn-l' }, VGN.noeud(VGN.html('fic:' + f.id, f.nom, f.type, async () => (await api('p_fichiers?select=data&id=eq.' + f.id))[0].data)), h('span', {}, h('a', { href: '#', onclick: async e => { e.preventDefault(); e.stopPropagation();
+  const listeFichiers = (s, k) => [...fichiersDe(s, k).slice(0, 5).map(f => h('small', { class: 'fic vgn-l' }, VGN.noeud(VGN.html('fic:' + f.id, f.nom, f.type, async () => (await api('p_fichiers?select=data&id=eq.' + f.id))[0].data)), h('span', {}, h('a', { href: '#', onclick: async e => { e.preventDefault(); e.stopPropagation();
     try { const [x] = await api('p_fichiers?select=data&id=eq.' + f.id), d = x.data, bin = atob(d.slice(d.indexOf(',') + 1)), u8 = new Uint8Array(bin.length); for (let j = 0; j < bin.length; j++) u8[j] = bin.charCodeAt(j);
       const url = URL.createObjectURL(new Blob([u8], { type: f.type })), a = h('a', { href: url, download: f.nom }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); }
-    catch (er) { toast('Téléchargement impossible : ' + er.message); } } }, f.nom), ' · déposé le ' + dateFr(f.cree, true) + ' par ' + nomDe(f.cle) + (f.traite ? /^refus/.test(f.resultat || '') ? ' · ⚠ ' + f.resultat : ' · rangé dans l\'application' : ' · sera rangé dans l\'application dès qu\'elle est ouverte'))));
+    catch (er) { toast('Téléchargement impossible : ' + er.message); } } }, f.nom), ' · déposé le ' + dateFr(f.cree, true) + ' par ' + nomDe(f.cle) + (f.traite ? /^refus/.test(f.resultat || '') ? ' · ⚠ ' + f.resultat : ' · rangé dans l\'application' : ' · sera rangé dans l\'application dès qu\'elle est ouverte')), btSup(s, f))), ...corbDe(s, k)];
 
   // --- Modifier la fiche de la session (hors client, portefeuille et facturation)
   const OUI = ['', 'Oui', 'Non', 'N/A'];
@@ -2098,11 +2107,11 @@
     const lier = h('details', { class: 'wa-lier' }, h('summary', {}, '📎 Lier à une session ou une tâche'), h('div', { class: 'outils' }, sSel, tSel));
     const rep = E.wa.rep && E.msgs.find(x => x.id === E.wa.rep && cleConv(x) === k);
     const fichiers = ((E.wa.fich || (E.wa.fich = {}))[k] || (E.wa.fich[k] = [])), zPj = h('div', { class: 'pj-choix' }); // v29 : gardés si l'écran est redessiné
-    const majPj = () => { vider(zPj); fichiers.forEach((f, i) => { const x = h('button', { type: 'button', title: 'Retirer', onclick: () => { fichiers.splice(i, 1); majPj(); } }, '✕');
+    const majPj = () => { vider(zPj); fichiers.forEach((f, i) => { const x = h('button', { type: 'button', class: 'pj-s', title: 'Supprimer', onclick: () => { fichiers.splice(i, 1); majPj(); } }, 'Supprimer');
       if (f.__duree != null) { const ch = h('span', { class: 'pj-chip voc-chip' }, '🎤 Vocal ' + dureeTxt(f.__duree) + ' · réécoutez avant d\'envoyer'); lirePj(f).then(d => ch.insertBefore(lecteurVocal({ nom: f.name, type: f.type }, d), ch.firstChild)); ch.append(x); zPj.append(ch); }
-      else if (estDoc(f) && !f.__ko) { x.className = 'pv-x'; x.setAttribute('aria-label', 'Retirer « ' + f.name + ' »'); const im = h('img', { alt: 'Aperçu de ' + f.name, title: 'Voir le contenu' }), pv = h('span', { class: 'pj-prev pv-doc' }, im, h('small', { title: f.name }, iconePj(f.type, f.name) + ' ' + f.name), x);
+      else if (estDoc(f) && !f.__ko) {  x.setAttribute('aria-label', 'Supprimer « ' + f.name + ' »'); const im = h('img', { alt: 'Aperçu de ' + f.name, title: 'Voir le contenu' }), pv = h('span', { class: 'pj-prev pv-doc' }, im, h('small', { title: f.name }, iconePj(f.type, f.name) + ' ' + f.name), x);
         im.addEventListener('click', () => APD.voir(f.__ap, f.type, f.name)); (f.__ap ? Promise.resolve(f.__ap) : lirePj(f)).then(d => { f.__ap = d; return APD.mini(f, d, f.type, f.name); }).then(s => { im.src = s; }).catch(() => { f.__ko = true; majPj(); }); zPj.append(pv); }
-      else if (/^image\//.test(f.type) && !f.__ko) { x.className = 'pv-x'; x.title = 'Retirer'; x.setAttribute('aria-label', 'Retirer « ' + f.name + ' »'); const im = h('img', { alt: f.name, title: 'Agrandir' }), pv = h('span', { class: 'pj-prev' }, im, x);
+      else if (/^image\//.test(f.type) && !f.__ko) {  x.setAttribute('aria-label', 'Supprimer « ' + f.name + ' »'); const im = h('img', { alt: f.name, title: 'Agrandir' }), pv = h('span', { class: 'pj-prev' }, im, x);
         im.addEventListener('error', () => { f.__ko = true; majPj(); }); im.addEventListener('click', () => { const fond = h('div', { class: 'pj-zoom', title: 'Fermer' }, h('img', { src: im.src, alt: f.name })); fond.addEventListener('click', () => fond.remove()); document.body.append(fond); });
         (f.__ap ? Promise.resolve(f.__ap) : lirePj(f)).then(d => { f.__ap = d; im.src = d; }).catch(() => { f.__ko = true; majPj(); }); zPj.append(pv); }
       else zPj.append(h('span', { class: 'pj-chip' }, iconePj(f.type, f.name) + ' ' + f.name + ' · ' + taillePj(f.size), x)); }); };
@@ -3684,7 +3693,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 99;
+  const VERSION_PORTAIL = 100;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.LX && LX.occupe()) || document.documentElement.dataset.loOuvert || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé
