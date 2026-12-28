@@ -1,7 +1,7 @@
 // EVIDENCIA · v57 : écrans repris TELS QUELS de l'application de la direction. Fichier produit par construire_v57.mjs : ne pas le modifier ici.
 // Chaque écran s'affiche dans une zone isolée (shadow DOM) avec les styles de l'application : rien ne déborde sur le reste du site, et inversement.
 window.EVIDENCIA_ECRANS = P0 => {
-  const { E, h, libre, ajout, vider, api, toast, aller, empiler, boutonRetour, fermerPanneau, ouvrirPanneau, ficheSession, nouvelleSession, creationsEnAttente, valEtape, envoyerRetour, sessionDe, deux, SC, lateral, JM, renvoyer, peutRenvoyer, boutonMarquer, fichePresence, pdfPresence, pdfEval, LOGO_EXT, logoCle, exclue, valMarq, complements, ficheAttest, genAttest, pdfAttest, envoyerAttest, attEnAttente, attModifiable, rangAttest, cibleAt, attRaison, telecharger, imprimer, chargerLogi, ficheLogi, nouvelleLogi, peutLogi, alea, carteTache, formTache, photoDe, INITIALES, initiales, nomComplet, marquerLu, ouvrirNotifications, cloche, dansPerim } = P0;
+  const { E, h, libre, ajout, vider, api, toast, aller, empiler, boutonRetour, fermerPanneau, ouvrirPanneau, ficheSession, nouvelleSession, creationsEnAttente, valEtape, envoyerRetour, sessionDe, deux, SC, lateral, JM, renvoyer, peutRenvoyer, boutonMarquer, fichePresence, pdfPresence, pdfEval, LOGO_EXT, logoCle, exclue, valMarq, complements, ficheAttest, genAttest, pdfAttest, envoyerAttest, attEnAttente, attModifiable, rangAttest, cibleAt, attRaison, telecharger, imprimer, chargerLogi, ficheLogi, nouvelleLogi, peutLogi, alea, carteTache, formTache, photoDe, INITIALES, initiales, nomComplet, marquerLu, ouvrirNotifications, cloche, dansPerim, estOuarda, prepAilleurs } = P0;
   const hote = document.createElement('div'); hote.className = 'jm2'; const racine = hote.attachShadow({ mode: 'open' });
   const corps = document.createElement('div'); corps.className = 'corps prem'; const zoneMain = document.createElement('main'); zoneMain.id = 'main'; corps.append(zoneMain);
   const feuille = document.createElement('link'); feuille.rel = 'stylesheet'; feuille.href = 'ecrans.css?v=' + P0.version;
@@ -1883,7 +1883,7 @@ function bindAttn(m){
   on('[data-atx]', 'click', e => { const id = e.currentTarget.dataset.atx; AT.open.has(id) ? AT.open.delete(id) : AT.open.add(id); rr(); });
   on('[data-atsel]', 'change', e => { const id = e.currentTarget.dataset.atsel; e.currentTarget.checked ? AT.sel.add(id) : AT.sel.delete(id); rr(); });
   const all = m.querySelector('#at-all'); if (all) all.addEventListener('click', e => e.stopPropagation()); if (all) all.onchange = () => { m.querySelectorAll('[data-atsel]').forEach(c => all.checked ? AT.sel.add(c.dataset.atsel) : AT.sel.delete(c.dataset.atsel)); rr(); };
-  on('[data-atk]', 'change', async e => { const c = e.currentTarget; c.disabled = true; await atSetStep(c.dataset.atid, c.dataset.atk, c.checked); render(); });
+  on('[data-atk]', 'change', async e => { const c = e.currentTarget; if (c.dataset.atk === 'prep' && !estOuarda()){ const on = !c.checked, id = c.dataset.atid; render(); return prepAilleurs({ id }, on); } c.disabled = true; await atSetStep(c.dataset.atid, c.dataset.atk, c.checked); render(); });
   on('[data-atak]', 'change', async e => { const c = e.currentTarget; c.disabled = true; await atSetStep(c.dataset.atid, c.dataset.atak, c.checked, [c.dataset.ata]); render(); });
   on('[data-atf]', 'change', e => { const c = e.currentTarget; atSetField(c.dataset.atid, c.dataset.atf, c.value.trim().slice(0, c.dataset.atf === 'obs' ? 400 : 40)); });
   on('[data-atf]', 'keydown', e => { if (e.key === 'Enter') e.currentTarget.blur(); });
@@ -1899,7 +1899,7 @@ function bindAttn(m){
   on('[data-atpv]', 'click', e => { const [id, k] = e.currentTarget.dataset.atpv.split('|'); atPreview(id, k); });
   on('[data-at1]', 'click', async e => { const b = e.currentTarget, [id, k] = b.dataset.at1.split('|'); b.disabled = true; await atGenPdf(id, [k], 'un'); b.disabled = false; });
   const more = m.querySelector('#at-more'); if (more) more.onclick = () => { AT.lim += 60; rr(); };
-  const bk = v => async () => { const k = m.querySelector('#at-bk').value; if (!k){ toast('Choisissez une étape'); return; } const ids = [...AT.sel].filter(id => m.querySelector(`[data-atsel="${CSS.escape(id)}"]`) || ATD[id] || atSess(id));
+  const bk = v => async () => { const k = m.querySelector('#at-bk').value; if (!k){ toast('Choisissez une étape'); return; } if (k === 'prep' && !estOuarda()){ toast('C\'est Ouarda qui coche « Préparées », après vérification.'); return; } const ids = [...AT.sel].filter(id => m.querySelector(`[data-atsel="${CSS.escape(id)}"]`) || ATD[id] || atSess(id));
     if (!confirm(`${v ? 'Cocher' : 'Décocher'} « ${AT_ET.find(x => x[0] === k)[1]} » pour ${ids.length} formation(s) ?`)) return;
     let n = 0; for (const id of ids){ if (await atSetStep(id, k, v)) n++; } AT.sel.clear(); toast(`${n} formation(s) mise(s) à jour`); render(); };
   const b1 = m.querySelector('#at-bk1'); if (b1) b1.onclick = bk(true); const b0 = m.querySelector('#at-bk0'); if (b0) b0.onclick = bk(false);

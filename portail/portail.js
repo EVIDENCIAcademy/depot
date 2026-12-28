@@ -1097,7 +1097,7 @@
   // ---------- v85 : modèles d'attestations et de certificats (attestations.js, chargé à la demande) ----------
   let modLib = null, MODELES = null;
   const modeles = async () => { if (!window.EVIDENCIA_MODELES) await (modLib = modLib || new Promise((ok, ko) => { const x = h('script', { src: 'attestations.js?v=' + VERSION_PORTAIL }); x.onload = () => ok(); x.onerror = () => { modLib = null; x.remove(); ko(new Error('réessayez dans un instant')); }; document.head.append(x); }));
-    return MODELES = MODELES || window.EVIDENCIA_MODELES({ E, h, ajout, vider, toast, api, ouvrirPanneau, logoCle, LOGO_EXT, rangAttest, cibleAt, attModifiable, attRaison, envoyerAttest, ficheAttest, boutonNumeros, telechargerBlob: cloA.telecharger, auj }); };
+    return MODELES = MODELES || window.EVIDENCIA_MODELES({ E, h, ajout, vider, toast, api, ouvrirPanneau, logoCle, LOGO_EXT, rangAttest, cibleAt, attModifiable, attRaison, envoyerAttest, ficheAttest, boutonNumeros, telechargerBlob: cloA.telecharger, auj, estOuarda }); };
   const genAttest = async (sid, propose) => { try { (await modeles()).ouvrir(sid, propose); } catch (e) { toast('Modèles indisponibles : ' + e.message); } };
   const pdfAttest = async (sid, cles) => { try { return await (await modeles()).generer(sid, cles); } catch (e) { toast('Génération impossible : ' + e.message); return false; } };
 
@@ -2805,7 +2805,9 @@ function bilanCalc(ev, rets, a, b, jourDe){
     return out;
   }
   const canonAp = (n, p) => (nrm(n) + ' ' + nrm(p)).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').sort().join(' ');
-  async function envoyerAttest(sid, o, dit) { try { await envoyerRetour('champ', sid, JSON.stringify({ at: o })); toast(dit || 'C\'est noté.'); lateral(); return true; } catch (e) { toast('Échec : ' + e.message); return false; } }
+  const estOuarda = () => !!E.profil && E.profil.cle === 'ouarda'; // elle seule coche « Préparées », après vérification
+  function prepAilleurs(r, on) { if (on) return toast('Ouarda a vérifié ces attestations. Elle seule peut décocher « Préparées ».'); toast('Seule Ouarda coche « Préparées », après vérification. Pour lui envoyer le lot : « Préparer les attestations ».'); genAttest(r.id); }
+  async function envoyerAttest(sid, o, dit) { if (o.op === 'et' && o.k === 'prep' && !estOuarda()) { prepAilleurs({ id: sid }, !o.v); return false; } try { await envoyerRetour('champ', sid, JSON.stringify({ at: o })); toast(dit || 'C\'est noté.'); lateral(); return true; } catch (e) { toast('Échec : ' + e.message); return false; } }
   // v88 : le prochain numéro vient du registre commun ; la base le donne aussitôt, à la suite, et jamais deux fois
   async function suiteNumeros(r, n) { await registreAtt().charger(); const an = String(r.fin || r.debut).slice(0, 4), d = registreAtt().dernier(an) + 1; return refTxt(an, d) + (n > 1 ? ' à ' + refTxt(an, d + n - 1) : ''); }
   function boutonNumeros(r, n, apres) {
@@ -2845,7 +2847,7 @@ function bilanCalc(ev, rets, a, b, jourDe){
     // 3) Étapes, FedEx, observations
     if (peut) {
       ajout(c, h('h3', { style: { marginTop: '16px' } }, '✅ Étapes'), h('div', { class: 'puces' }, AT_ET.map(([k, l]) => { const att = attente.find(x => x.op === 'et' && x.k === k), on = att ? !!att.v : r.et[k]; let ok = false;
-        return h('button', { class: 'chip' + (on ? ' actif' : ''), onclick: async e => { if (on && !ok) { ok = true; e.currentTarget.textContent = 'Décocher « ' + l + ' » ?'; return; } e.currentTarget.disabled = true; await envoyerAttest(cible, { op: 'et', k, v: !on }, l + (on ? ' : décoché.' : ' : noté.')); rouvrir(); } }, (on ? '✓ ' : '○ ') + l + (att ? ' ⟳' : '')); })));
+        return h('button', { class: 'chip' + (on ? ' actif' : ''), onclick: async e => { if (k === 'prep' && !estOuarda()) return prepAilleurs(r, on); if (on && !ok) { ok = true; e.currentTarget.textContent = 'Décocher « ' + l + ' » ?'; return; } e.currentTarget.disabled = true; await envoyerAttest(cible, { op: 'et', k, v: !on }, l + (on ? ' : décoché.' : ' : noté.')); rouvrir(); } }, (on ? '✓ ' : '○ ') + l + (att ? ' ⟳' : '')); })));
       for (const [f, l, m] of [['fedex', 'N° de suivi FedEx', 40], ['obs', 'Observations', 400]]) { const att = attente.find(x => x.op === 'champ' && x.f === f), i = h('input', { type: 'text', maxlength: String(m), value: att ? att.v : r.d[f] || '' });
         ajout(c, h('label', {}, l, i), h('button', { class: 'btn btn-petit', onclick: async e => { const v = i.value.trim(); if (v === (r.d[f] || '')) return toast('Aucun changement.'); e.target.disabled = true; if (await envoyerAttest(cible, { op: 'champ', f, v, a: r.d[f] || '' })) rouvrir(); else e.target.disabled = false; } }, 'Enregistrer')); }
     }
@@ -2859,7 +2861,7 @@ function bilanCalc(ev, rets, a, b, jourDe){
   // v87 : registre des attestations, repris du fichier Drive ; toute l'équipe le remplit, la base refuse un numéro déjà pris
   let RGM = null;
   function registreAtt() { if (RGM) return RGM; const rpc = (f, x) => api('rpc/' + f, { method: 'POST', body: JSON.stringify(x) });
-    RGM = window.EVIDENCIA_REGISTRE({ direct: false, lire: async () => { const x = await rpc('p_registre_lire', {}); E.rgDer = x.dernier; return x; }, ecrire: p => rpc('p_registre_ecrire', { p }), confirmer: async t => confirm(t), toast });
+    RGM = window.EVIDENCIA_REGISTRE({ direct: false, lire: async () => { const x = await rpc('p_registre_lire', {}); E.rgDer = x.dernier; return x; }, ecrire: p => rpc('p_registre_ecrire', { p }), confirmer: async t => confirm(t), toast, prep: estOuarda });
     setInterval(() => { if (RGM.el.isConnected && !document.hidden) RGM.charger(); }, 30000); return RGM; }
   function poserRegistre(z) { const M = registreAtt(); M.theme(document.documentElement.classList.contains('sombre') ? 'dark' : 'light'); M.attacher(z); M.charger(); }
   function vAttestations(c) {
@@ -2877,7 +2879,7 @@ function bilanCalc(ev, rets, a, b, jourDe){
     const refaire = k => { const y = window.scrollY, z = c.querySelector('.at-zone'), x = z ? z.scrollLeft : 0; aller('attestations', !E.pile.length); window.scrollTo(0, y); const z2 = document.querySelector('.at-zone'); if (z2) z2.scrollLeft = x; const b = [...document.querySelectorAll('.at-b')].find(q => q.dataset.k === k); if (b) b.focus({ preventScroll: true }); };
     const caseAt = (r, k, l) => { const on = r.et[k], qui = r.titre || r.id;
       if (!attModifiable(r)) return h('span', { class: 'ic ' + (on ? 'ok' : 'wait'), title: attRaison(r), onclick: () => toast(attRaison(r)) }, on ? '✓' : '○');
-      return h('button', { type: 'button', class: 'ic at-b ' + (on ? 'ok' : 'wait'), 'data-k': r.id + ':' + k, 'aria-pressed': String(!!on), 'aria-label': l + ' : ' + qui, title: on ? l + ' : cliquez deux fois pour décocher' : 'Cocher « ' + l + ' »', onclick: async e => { const b = e.currentTarget; e.stopPropagation();
+      return h('button', { type: 'button', class: 'ic at-b ' + (on ? 'ok' : 'wait'), 'data-k': r.id + ':' + k, 'aria-pressed': String(!!on), 'aria-label': l + ' : ' + qui, title: on ? l + ' : cliquez deux fois pour décocher' : 'Cocher « ' + l + ' »', onclick: async e => { const b = e.currentTarget; e.stopPropagation(); if (k === 'prep' && !estOuarda()) return prepAilleurs(r, on);
         if (on && !b.dataset.ok) { b.dataset.ok = '1'; b.textContent = '✕'; b.classList.add('at-sur'); toast('Cliquez encore une fois pour décocher « ' + l + ' ».'); setTimeout(() => { if (b.isConnected && !b.disabled) { delete b.dataset.ok; b.textContent = '✓'; b.classList.remove('at-sur'); } }, 5000); return; }
         b.disabled = true; b.textContent = '…';
         if (await envoyerAttest(cibleAt(r), { op: 'et', k, v: !on }, l + (on ? ' : décoché.' : ' : noté.'))) { if (E.vue === 'attestations') refaire(r.id + ':' + k); } else { b.disabled = false; b.textContent = on ? '✓' : '○'; } } }, on ? '✓' : '○'); };
@@ -3498,7 +3500,7 @@ function bindRi2(m){
   })();
 
   // ---------- v57 : Sessions, Planning, Suivi des documents, Dossiers et Envois, repris tels quels de l'application (ecrans.js) ----------
-  let EC0 = null; const EC = () => EC0 = EC0 || window.EVIDENCIA_ECRANS({ poserRegistre, registreAtt, fichePartenaire, version: VERSION_PORTAIL, libre, E, h, ajout, vider, api, toast, aller, empiler, boutonRetour, fermerPanneau, ouvrirPanneau, ficheSession, nouvelleSession, creationsEnAttente, valEtape, envoyerRetour, sessionDe, deux, SC, lateral, JM, renvoyer, peutRenvoyer, boutonMarquer, fichePresence, pdfPresence, pdfEval, LOGO_EXT, logoCle, exclue, valMarq, complements, ficheAttest, genAttest, pdfAttest, envoyerAttest, attEnAttente, attModifiable, rangAttest, cibleAt, attRaison, telecharger, imprimer, chargerLogi, ficheLogi, nouvelleLogi, peutLogi, alea, carteTache, formTache, photoDe, INITIALES, initiales, nomComplet, marquerLu, ouvrirNotifications, cloche, dansPerim });
+  let EC0 = null; const EC = () => EC0 = EC0 || window.EVIDENCIA_ECRANS({ poserRegistre, registreAtt, fichePartenaire, version: VERSION_PORTAIL, libre, E, h, ajout, vider, api, toast, aller, empiler, boutonRetour, fermerPanneau, ouvrirPanneau, ficheSession, nouvelleSession, creationsEnAttente, valEtape, envoyerRetour, sessionDe, deux, SC, lateral, JM, renvoyer, peutRenvoyer, boutonMarquer, fichePresence, pdfPresence, pdfEval, LOGO_EXT, logoCle, exclue, valMarq, complements, ficheAttest, genAttest, pdfAttest, envoyerAttest, attEnAttente, attModifiable, rangAttest, cibleAt, attRaison, telecharger, imprimer, chargerLogi, ficheLogi, nouvelleLogi, peutLogi, alea, carteTache, formTache, photoDe, INITIALES, initiales, nomComplet, marquerLu, ouvrirNotifications, cloche, dansPerim, estOuarda, prepAilleurs });
 
   // ---------- Événements ----------
   // v55 : dans la fenêtre aussi, chaque fiche ouverte depuis une autre garde la précédente ; « ← Retour » la rouvre (à jour, sauf si un texte y était en cours).
@@ -3653,7 +3655,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 89;
+  const VERSION_PORTAIL = 90;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé

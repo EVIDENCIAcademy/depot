@@ -1,7 +1,7 @@
 // EVIDENCIA · v85 : les 5 modèles d'attestations et de certificats, tirés de l'application de la direction. Fichier produit par gen85.py : ne pas le modifier ici.
 // Aucun cachet ni aucune signature dans ce fichier : les emplacements restent vides, on signe à la main.
 window.EVIDENCIA_MODELES = P0 => {
-const { E, h, ajout, vider, toast, api, ouvrirPanneau, logoCle, LOGO_EXT, rangAttest, cibleAt, attModifiable, attRaison, envoyerAttest, ficheAttest, boutonNumeros, telechargerBlob, auj } = P0;
+const { E, h, ajout, vider, toast, api, ouvrirPanneau, logoCle, LOGO_EXT, rangAttest, cibleAt, attModifiable, attRaison, envoyerAttest, ficheAttest, boutonNumeros, telechargerBlob, auj, estOuarda } = P0;
 const pd = x => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(x || ''); return m ? new Date(+m[1], m[2] - 1, +m[3]) : null; };
 const esc = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const atToday = auj, LOGOS = {}, SAL_INTV = {};
@@ -210,17 +210,37 @@ async function prepare(client) {
 }
 // La ligne du site, mise au format de l'application de la direction
 function rang(sid) { const r = rangAttest(sid); if (!r) return null; const s = r.s ? { ...r.s.data, id: r.s.id, debut: r.s.debut, fin: r.s.fin } : null; return { id: r.id, s, d: { ...r.d, ap: (r.tousAp || []).filter(Boolean) }, client: r.client || '', titre: r.titre || r.id, debut: r.debut, fin: r.fin, src: r }; }
+// ----- Circuit vers Ouarda : le lot part par e-mail (la base choisit les destinataires), elle vérifie puis coche « Préparées »
+const attQuand = d => new Date(d).toLocaleString('fr-FR', {timeZone: 'Africa/Algiers', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'});
+const attQuestion = (v, r) => `Ce lot a déjà été transmis à Ouarda le ${attQuand(v.deja.le)} par ${v.deja.par}. Voulez-vous l'envoyer à nouveau ?\n\n${r.client || ''}, ${v.n} attestation${v.n > 1 ? 's' : ''}, numéros ${v.refs[0]}${v.n > 1 ? ' à ' + v.refs[v.n - 1].split('|')[1] : ''}`;
+const attBilan = x => 'Transmis à Ouarda. Elle cochera « Préparées » après vérification.' + ((x.ecarts || []).length ? ' ' + (x.ecarts.length > 1 ? x.ecarts.length + ' écarts' : '1 écart') + ' avec la feuille de présence, signalé' + (x.ecarts.length > 1 ? 's' : '') + ' dans l\'e-mail.' : '');
+async function attTransmettre(rpc, imgs, v, o){ // imgs : une image par attestation, dans l'ordre des numéros
+  const ref = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12)), lots = [[]]; let t = 0;
+  for (const b of imgs){ if (t && t + b.length > 9e6){ lots.push([]); t = 0; } lots[lots.length - 1].push(b); t += b.length; }
+  const tailles = []; for (let p = 0; p < lots.length; p++){ const u = new Uint8Array(await ATM.pdf(lots[p], o.titre).arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 32766) s += btoa(String.fromCharCode.apply(null, u.subarray(i, i + 32766)));
+    tailles.push(s.length); for (let i = 0, k = 0; i < s.length; i += o.pas, k++){ o.dire(`Transmission à Ouarda… ${Math.round(100 * (p + i / s.length) / lots.length)} %`); await rpc({action: 'morceau', ref, part: p + 1, i: k, data: s.slice(i, i + o.pas)}); } }
+  return rpc({action: 'envoyer', ref, sid: o.sid, refs: v.refs, parts: lots.length, tailles, nom: o.nom, modele: o.modele, renvoi: !!v.deja}); }
+const rpcAtt = p => api('rpc/p_att_transmettre', { method: 'POST', body: JSON.stringify({ p }) });
 let occupe = false;
-async function generer(sid, cles) {
+// Le lot complet part tout seul à Ouarda, une seule fois ; renvoi : après confirmation
+async function generer(sid, cles, renvoi) {
   const r = rang(sid), M = atMod(r), T = M[3] === 'cert' ? 'Certificat' : 'Attestation', act = r.d.ap.filter(a => !a.ann && a.ref && (!cles || cles.includes(a.k)));
   if (!act.length) { toast('Aucune attestation numérotée à générer.'); return false; }
   const man = atManques(r); if (man.length) { toast('Il manque ' + man.join(', ') + '.'); return false; }
   if (occupe) { toast('Un PDF est déjà en préparation.'); return false; }
+  let v = null; if (!cles && attModifiable(r.src) && !estOuarda() && !r.d.ap.some(a => !a.ann && !a.ref)) { if (!r.d.modele) { toast('Choisissez d\'abord le modèle : le lot partira ensuite tout seul à Ouarda.'); return false; } act.sort((a, b) => +a.ref.split('|')[1] - +b.ref.split('|')[1]);
+    try { v = await rpcAtt({ action: 'voir', sid: cibleAt(r.src), ref: 'voir-0000' }); } catch (e) { toast('Transmission à Ouarda impossible : ' + e.message); return false; }
+    if (JSON.stringify(v.refs) !== JSON.stringify(act.map(a => a.ref))) { toast('Les numéros viennent de changer : rouvrez la fiche dans un instant.'); return false; }
+    if (v.deja && !renvoi) v = null; else if (v.deja && !confirm(attQuestion(v, r))) return false; }
   occupe = true; const L = [], soucis = [];
   try { await prepare(r.client); let i = 0; for (const a of act) { toast('Préparation HD ' + (++i) + ' / ' + act.length + '…'); const x = await ATM.image(await atFicheMod(r, a)); if (x.pb.length) soucis.push(a.nom + ' ' + (a.pre || '') + ' : ' + x.pb.join(', ')); L.push(x.b); } }
   catch (e) { console.warn('attestations', e); toast('Génération interrompue : réessayez.'); return false; } finally { occupe = false; }
-  if (soucis.length && !confirm('À vérifier avant l\'impression :\n' + soucis.slice(0, 8).join('\n') + '\n\nTélécharger quand même ?')) return false;
+  if (soucis.length && !confirm('À vérifier avant l\'impression :\n' + soucis.slice(0, 8).join('\n') + '\n\n' + (v ? 'Transmettre à Ouarda' : 'Télécharger') + ' quand même ?')) return false;
   const nom = act.length === 1 ? pdfName(T, act[0].ref.replace('|', '-'), act[0].nom, act[0].pre) : pdfName(T + 's', r.client, atTitreDef(r).slice(0, 40));
+  if (v) { occupe = true; let x; try { x = await attTransmettre(rpcAtt, L, v, { sid: cibleAt(r.src), titre: T + 's EVIDENCIA', nom, modele: M[0], pas: 900000, dire: toast }); if (!x || !x.ok) throw new Error('un collègue vient de transmettre ce lot'); }
+      catch (e) { toast('Non transmis à Ouarda : ' + e.message + '. Recommencez.'); return false; } finally { occupe = false; }
+    if (!renvoi) await telechargerBlob(ATM.pdf(L, T + 's EVIDENCIA'), nom + '.pdf');
+    await envoyerAttest(cibleAt(r.src), { op: 'gen', ks: act.map(a => a.k), modele: M[0] }, attBilan(x)); return true; }
   await telechargerBlob(ATM.pdf(L, T + 's EVIDENCIA'), nom + '.pdf');
   if (attModifiable(r.src)) await envoyerAttest(cibleAt(r.src), { op: 'gen', ks: act.map(a => a.k), modele: M[0] }, act.length + ' ' + T.toLowerCase() + '(s) téléchargé(s).');
   return true;
@@ -231,7 +251,12 @@ function ouvrir(sid, propose) {
   const champ = (k, lib, val, o) => { const i = h('input', Object.assign({ id: 'am-' + k, type: 'text', value: val, disabled: !peut || !!(o && o.fixe) }, o && o.att)); i.addEventListener('change', () => { const v = i.value.trim(); if (k === 'modules' && v && !(+v >= 1 && +v <= 60)) return toast('Indiquez un nombre entre 1 et 60.'); maj(k, v, lib + ' : noté.'); }); return h('label', {}, lib, i); };
   const pv = h('div', { id: 'at-pvs', class: 'am-pvs' }), pb = h('p', { class: 'msg', id: 'g-pb' }), lg = h('p', { class: 'chapo' });
   const coul = h('input', { id: 'am-couleur', type: 'color', value: /^#[0-9a-f]{6}$/i.test(r.d.couleur || '') ? r.d.couleur : '#2f8fd8', disabled: !peut }); coul.addEventListener('change', () => maj('couleur', coul.value, 'Couleur : notée.'));
-  const bt = h('button', { class: 'btn btn-plein', id: 'am-pdf', disabled: !avec.length || !!man.length, onclick: async e => { const b = e.currentTarget; b.disabled = true; await generer(sid); b.disabled = false; } }, '⇩ PDF HD (' + avec.length + ')');
+  const ou = estOuarda(), complet = peut && !ou && !!avec.length && !sans.length && !man.length, suivi = h('p', { class: 'chapo', id: 'am-suivi' });
+  const tr = h('button', { class: 'btn', id: 'am-tr', hidden: true, onclick: async e => { const b = e.currentTarget; b.disabled = true; if (await generer(sid, null, true)) ouvrir(sid); else b.disabled = false; } }, '✉ Renvoyer à Ouarda');
+  if (avec.length && peut) api('p_att_lots?select=cree,par,refs&did=eq.' + encodeURIComponent(r.id) + '&order=id.desc&limit=1').then(L => { if (!suivi.isConnected) return; const l = L && L[0], x = l && JSON.stringify([...l.refs].sort()) === JSON.stringify(avec.map(a => a.ref).sort()) ? l : null, ok = r.src.et && r.src.et.prep;
+    suivi.textContent = x ? 'Transmis à Ouarda le ' + attQuand(x.cree) + ' par ' + x.par + (ok ? '. Vérifié : « Préparées » est coché.' : ou ? '. À vous de vérifier, puis de cocher « Préparées ».' : '. En attente de sa vérification.') : ou || ok ? '' : 'Dès que le lot est prêt, il part tout seul par e-mail à Ouarda, qui vérifie et coche « Préparées ».';
+    if (complet && x) { tr.hidden = false; bt.textContent = '⇩ PDF HD (' + avec.length + ')'; } }).catch(() => {});
+  const bt = h('button', { class: 'btn btn-plein', id: 'am-pdf', disabled: !avec.length || !!man.length, onclick: async e => { const b = e.currentTarget; b.disabled = true; if (await generer(sid) && complet) ouvrir(sid); else b.disabled = false; } }, complet ? 'Préparer les attestations (' + avec.length + ')' : '⇩ PDF HD (' + avec.length + ')');
   ajout(c, h('h2', {}, 'Attestations et certificats'), h('p', { class: 'chapo' }, [r.client, r.titre, act.length + ' apprenant(s)'].filter(Boolean).join(' · ')),
     peut ? null : h('div', { class: 'alerte bleu' }, h('span', { class: 'pic' }, '👁'), h('div', { class: 'txt' }, h('b', {}, 'Consultation'), h('small', {}, attRaison(r.src)))),
     prop ? h('div', { class: 'alerte bleu' }, h('span', { class: 'pic' }, '🎓'), h('div', { class: 'txt' }, h('b', {}, prop[2] + ', modèle n° ' + prop[1]), h('small', {}, 'Vérifiez l\'aperçu, puis confirmez votre choix pour cette session.')), h('button', { class: 'btn btn-plein', id: 'am-choix', disabled: !peut, onclick: () => maj('modele', prop[0], 'Modèle n° ' + prop[1] + ' choisi pour cette session.') }, '✓ Choisir ce modèle'))
@@ -244,7 +269,7 @@ function ouvrir(sid, propose) {
     man.length ? h('p', { class: 'msg' }, 'Il manque ' + man.join(', ') + '. Complétez avant de générer.') : null,
     !act.length ? h('p', { class: 'chapo' }, 'Ajoutez les apprenants pour générer. Vous pouvez déjà choisir le modèle.') : sans.length ? h('p', { class: 'chapo' }, sans.length + ' apprenant(s) sans numéro.') : null,
     peut && sans.length && r.debut && r.debut <= atToday() ? boutonNumeros(r.src, sans.length, () => ouvrir(sid)) : null,
-    h('div', { class: 'puces' }, bt, h('button', { class: 'btn', onclick: () => ficheAttest(sid) }, 'Apprenants et numéros')),
+    suivi, h('div', { class: 'puces' }, bt, tr, h('button', { class: 'btn', onclick: () => ficheAttest(sid) }, 'Apprenants et numéros')),
     h('p', { class: 'chapo' }, 'Imprimez en A4 paysage, à la taille réelle. Un document corrigé puis régénéré garde toujours son numéro d\'origine.'));
   ouvrirPanneau();
   prepare(r.client).then(async () => { if (!pv.isConnected) return; const i2 = atIntv(r); await atMontre(c, r, act[0] || null); lg.textContent = await atLogoNote(r); if (!r.d.couleur) coul.value = (await atLogoInfo(r.client)).coul; if (!r.d.roleAtt && c.querySelector('#am-roleAtt')) c.querySelector('#am-roleAtt').value = i2.role; });
