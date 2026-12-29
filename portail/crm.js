@@ -505,7 +505,7 @@ async function devisPdf(d){
     const mi = y + h / 2 + 1; T(crmMtP(l.pu), 122, mi, {a: 'center'}); T(String(l.q), 153, mi, {a: 'center'}); T(crmMtP(l.q * l.pu), D - 3, mi, {a: 'right'}); for (let i = 0; i < 4; i++) x.rect(C[i], y, C[i + 1] - C[i], h); y += h; }
   page(60); for (const [l, v] of [['Total HT', t.ht], [`Total TVA (${d.tva} %)`, t.tva], ['Total TTC', t.ttc]]){ x.rect(G, y, 168 - G, 8.5); x.rect(168, y, 32, 8.5); T(l, 165, y + 5.6, {g: 1, a: 'right'}); T(crmMtP(v), D - 3, y + 5.6, {a: 'right'}); y += 8.5; }
   y += 7; T('ARRÊTÉ LE PRESENT DEVIS A LA SOMME DE (EN TTC)', G, y, {t: 9.5, c: 102}); y += 5; for (const l of coupe(crmLettres(t.ttc), D - G, 10.5)){ T(l, G, y, {t: 10.5}); y += 5; } if (S1.mentions) for (const l of coupe(S1.mentions, D - G, 8.5)){ y += 4; T(l, G, y, {t: 8.5, c: 102}); }
-  y += 14; T('Signature', 158, y, {t: 10.5}); const sw = x.getTextWidth('Signature'); x.setLineWidth(.2); x.line(158, y + .8, 158 + sw, y + .8); return x.output('blob');
+  y += 14; T('Signature', 158, y, {t: 10.5}); const sw = x.getTextWidth('Signature'); x.setLineWidth(.2); x.line(158, y + .8, 158 + sw, y + .8); const np = x.internal.getNumberOfPages(); for (let i = 1; i <= np; i++){ x.setPage(i); T('Page ' + i + ' sur ' + np, 105, 291, {t: 8.5, a: 'center', c: 68}); } return x.output('blob');
 }
 
 // ----- Écrans propres à l'équipe
