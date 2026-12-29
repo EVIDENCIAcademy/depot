@@ -3556,7 +3556,7 @@ function bindRi2(m){
   });
   // ---------- Envoi rapide (envoi.js) : la barre de visages, en haut de chaque écran ----------
   const EV_RANG = ['direction', 'fethi', 'sabrina', 'rahim', 'ouarda', 'loudmila', 'mohamed', 'akila', 'imene', 'radia', 'amine', 'lynda'], evRang = k => (EV_RANG.indexOf(k) + 1) || 99;
-  let EV_VID = null; function evBarre() { try { if (window.EVR && E.profil) EVR.barre($('evr-barre'), { mince: E.vue === 'messages' }); } catch (e) {} }
+  let EV_VID = null; function evBarre() { try { document.documentElement.classList.toggle('en-logi', E.vue === 'logistique'); if (window.EVR && E.profil) EVR.barre($('evr-barre'), { mince: E.vue === 'messages' }); } catch (e) {} }
   if (window.EVR) EVR.init({
     moi: () => E.profil ? E.profil.cle : '', nom: nomDe, photo: photoDe, toast, aideMicro, dest: () => E.profil ? DEST().sort((x, y) => evRang(x) - evRang(y)) : [],
     creerTache: f => lxTacheNeuve(f), deposer: deposerPj, deja: e => api('rpc/p_fichier_deja', { method: 'POST', body: JSON.stringify({ p_sha: e }) }), place: () => E.profil && ['direction', 'fethi'].includes(E.profil.cle) ? api('rpc/p_fichiers_place', { method: 'POST', body: '{}' }) : Promise.resolve(null), maj: () => { lateral(); lxRedessiner(); },
@@ -3729,7 +3729,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 103;
+  const VERSION_PORTAIL = 104;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.LX && LX.occupe()) || (window.EVR && EVR.occupe()) || document.documentElement.dataset.loOuvert || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé

@@ -860,6 +860,19 @@ table.dpt tbody tr{cursor:default}table.dpt td[data-open]{cursor:pointer}tr.at-r
 @media(max-width:900px){.lo-tb .lo-l{gap:14px 12px;padding:16px;margin:0 0 16px}.lo-tb .lo-td{grid-column:span 3}.lo-tb .lo-td[data-lib=Observations],.lo-tb .lo-td:last-child{grid-column:1/-1}.lo-td::before{font-size:14px;margin:0 0 4px}.lo-b{font-size:14.5px;min-height:48px}.lo-tb .lo-s{padding-bottom:12px;border-bottom:1px solid var(--line)}.lo-o small{white-space:normal}.lo-i small{font-size:13px}}
 
 @media(min-width:901px) and (max-width:1240px){.lo-tb.n8 thead{display:none}.lo-tb.n8 tr{grid-template-columns:repeat(4,minmax(0,1fr))}.lo-tb.n8 .lo-td{justify-content:flex-start}.lo-tb.n8 .lo-td::before{content:attr(data-lib);flex:none;font-size:14px;font-weight:800;color:var(--ln);margin:0 0 5px 2px}}
+/* Cartes moins hautes (29/12/2026, demande de Hafida : 5 ou 6 sessions à l'écran) : la formation sur une ligne, ses cases juste dessous ; rien n'est coupé */
+@media(min-width:901px){
+.lo-ou{margin-bottom:12px;gap:14px}.lo-ph{width:56px;height:56px;font-size:20px}.lo-ou h1{font-size:26px;line-height:1.15;margin:0}.lo-ou>div{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:18px}.lo-ou>div>:last-child:not(.lo-mot){flex:1 0 100%}.lo-nx{min-height:30px;padding:2px 0}.lo-tete{align-items:center}
+.lo-bd{margin-bottom:12px}.lo-sem button{min-height:52px;padding:5px 8px;display:flex;flex-wrap:wrap;justify-content:center;align-content:center;align-items:baseline;column-gap:8px;line-height:1.25}.lo-sem small{flex:1 0 100%}.lo-sem b{font-size:16px}
+.lo-br{margin-bottom:12px;display:flex;align-items:center;gap:14px;min-height:42px}.lo-br span{flex:none}.lo-br progress{flex:1;margin:0}.lo-br+#lo-q{height:42px;min-height:0;padding-top:0;padding-bottom:0;margin-bottom:12px}
+.lo-tb th.lo-h{padding-top:7px;padding-bottom:7px;font-size:14.5px}
+.lo-tb tbody tr{margin-top:10px;padding-top:8px;padding-bottom:10px;row-gap:7px;border-radius:14px}.lo-tb .lo-s{border-bottom:0;padding-bottom:0}
+.lo-sd{gap:12px;min-height:30px}.lo-pr{min-height:30px;padding:1px 12px 1px 4px;gap:7px;font-size:13.5px;border-radius:10px}.lo-pr i{width:22px;height:22px;font-size:14px}
+.lo-o b{font-size:17px}.lo-o em{font-size:15px;margin-left:10px}.lo-o small{font-size:14px;line-height:1.35}.lo-o small b{font-size:14.5px}.lo-o em::after{content:none}.lo-o em+small{margin-left:12px}
+.lo-c,.lo-ii,.lo-b,.lo-ii .lo-i,.lo-ii:has(>:nth-child(3)) .lo-i{min-height:42px}.lo-c,.lo-ii,.lo-b{border-radius:11px}.lo-b{font-size:13.5px;line-height:1.18;padding:3px 6px 3px 7px;gap:7px}.lo-b i{width:22px;height:22px;font-size:14px;border-radius:7px}.lo-b small{font-size:12px;margin-top:0}
+.lo-ii .lo-i,.lo-ii:has(>:nth-child(3)) .lo-i{padding:1px 0;font-size:17px;line-height:1.15}.lo-i span{font-size:20px;line-height:1.05}.lo-ii small,.lo-ii:has(>:nth-child(3)) small{font-size:11.5px;line-height:1.1}}
+@media(min-width:901px){.lo{display:flex;flex-wrap:wrap;align-items:center;column-gap:20px}.lo>*{flex:1 0 100%;min-width:0;box-sizing:border-box}.lo:has(.lo-br)>.lt-on{order:1;flex:none;margin:0 0 12px}.lo .lt-on button{min-height:42px;padding:4px 16px;font-size:15px}.lo>.lo-br{order:1;float:none;flex:1 1 0;width:auto}.lo>.lo-br+#lo-q{order:1;float:none;flex:0 1 300px;width:auto}.lo>.lo-br~*:not(#lo-q){order:2}.lo>.lo-an{flex:none}}
+@media(min-width:1320px){.lo-tb.n8 tr{grid-template-columns:minmax(0,1.05fr) minmax(0,1.05fr) minmax(0,1.05fr) minmax(0,1.05fr) minmax(0,1.02fr) minmax(0,.88fr) minmax(0,.92fr) minmax(0,1.4fr);column-gap:9px}.lo-tb.n8 .lo-b{padding-right:3px}.lo-tb.n8 .lo-td[data-lib=Observations] .lo-ii{padding:0 2px}}
 
 /* Tableau de bord administratif */
 .tb-m{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0 12px}
