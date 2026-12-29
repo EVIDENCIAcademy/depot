@@ -406,6 +406,7 @@
       for (const [k, L] of Object.entries(parS)) N.push({ nid: 'ev:' + k, le: L[0].created_at, pic: '★', titre: L.length + ' évaluation(s) à chaud reçue(s)', sous: [L[0].client, L[0].formation].filter(Boolean).join(' · '), go: () => ficheEval(L[0].session) }); }
     for (const f of rfFinaux()) N.push({ nid: 'rapf:' + f.sid + ':' + f.version, le: f.mail_le || f.maj, pic: '✎', titre: rfJuge() && rfEtat(f) === 'val' ? 'Rapport final à confirmer' : 'Rapport final disponible', sous: [f.meta.client, f.meta.titre, f.version > 1 ? 'version ' + f.version : ''].filter(Boolean).join(' · '), go: () => ficheFinal(f.sid) });
     for (const r of E.rapports || []) N.push({ nid: 'rap:' + r.id, le: r.created_at, pic: '✎', titre: 'Nouveau rapport d\'intervenant', sous: [r.client, r.formation || r.session, r.formateur].filter(Boolean).join(' · '), go: () => ficheRapport(r) });
+    for (const x of E.crmCloche || []) N.push({ ...x, go: () => { E.crmFiche = x.id; aller('crm'); } });
     const L = N.filter(n => n.le).sort((x, y) => String(y.le).localeCompare(String(x.le)));
     for (const n of L) n.lu = E.lus.has(n.nid) || (!n.val && String(n.le) <= cut);
     return toutes ? L : L.filter(n => !n.lu);
@@ -415,7 +416,7 @@
   const clocheMsg = () => !!E.profil && E.profil.cle === 'direction';
   function cloche(toutes) {
     if (!clocheMsg()) return nouveautes(toutes);
-    const L = nouveautes(true).filter(n => n.nid.startsWith('msg:')).map(n => ({ ...n, lu: n.lu || Date.parse(n.le) <= Date.parse(CLOCHE_DES) }));
+    const L = nouveautes(true).filter(n => /^(msg|crmr|crmia):/.test(n.nid)).map(n => ({ ...n, lu: n.lu || Date.parse(n.le) <= Date.parse(CLOCHE_DES) }));
     return toutes ? L : L.filter(n => !n.lu);
   }
   // v46 : prospects primaires d'un conseiller MBA, d'après le relevé Fenekio du matin
@@ -646,15 +647,16 @@
   // ---------- CRM : l'écran vient de crm.js ; la base ne donne à chacun que ses propres prospects ----------
   function vCrmEcran(c) { if (!window.CRM || !a('crm')) return vJournee(c); const id = E.crmFiche; E.crmFiche = ''; ajout(c, h('div', { class: 'fil' }, boutonRetour(), h('span', {}, 'CRM › ', h('b', {}, { crmacc: 'Accueil et chiffres', crm: VOL_V.crm[0], crmj: 'Rappels', crmdoc: 'Offres et devis', crmcamp: 'Campagnes', crmoff: 'Offres standard', crm_mba: 'Prospects MBA Corporate', crm_fc: 'Prospects formation continue' }[E.vue] || (prodDe(E.vue) ? PRODS[prodDe(E.vue)][0] + ' › ' + VOL_V[E.vue][0] : 'CRM'))))); CRM.afficher(c, E.vue, id); }
   function crmRappel(L) { // un rappel arrive à l'heure choisie, sur n'importe quel écran
-    let z = $('crm-rappels'); if (!z) { z = h('div', { id: 'crm-rappels', role: 'alert' }); $('contenu').before(z); } if (typeof bip === 'function') bip();
+    let z = $('crm-rappels'); if (!z) { z = h('div', { id: 'crm-rappels', role: 'alert' }); $('contenu').before(z); } bip(); setTimeout(bip, 650);
+    try { if (document.visibilityState !== 'visible' && sonActif() && 'Notification' in window && Notification.permission === 'granted') { const n = new Notification((L[0].ia ? '🤖 Appel de l\'assistant : ' : '⏰ Rappel : ') + L[0].nom + (L.length > 1 ? ' (+' + (L.length - 1) + ')' : ''), { body: L[0].sous || '', tag: 'ev-crm' }); n.onclick = () => { focus(); E.crmFiche = L[0].id; aller('crm'); n.close(); }; } } catch (e) {}
     const liste = L.length > 2; if (liste) z.replaceChildren(); // beaucoup à la fois : une seule carte
-    for (const x of liste ? [{ nom: L.length + ' rappels à faire', sous: L.slice(0, 3).map(y => y.nom).join(', ') + '…' }] : L) { const n = h('div', { class: 'crm-rp' }, h('b', {}, '⏰ ' + x.nom), h('small', {}, x.sous), h('div', {}, h('button', { type: 'button', class: 'btn btn-petit btn-plein', onclick: () => { n.remove(); if (liste) return aller('crmj'); E.crmFiche = x.id; aller('crm'); } }, liste ? 'Voir les rappels' : 'Ouvrir la fiche'), h('button', { type: 'button', class: 'btn btn-petit', onclick: () => n.remove() }, 'Fermer'))); z.append(n); }
+    for (const x of liste ? [{ nom: L.length + (L[0].ia ? ' appels de l\'assistant IA' : ' rappels à faire'), sous: L.slice(0, 3).map(y => y.nom).join(', ') + '…', ia: L[0].ia }] : L) { const n = h('div', { class: 'crm-rp' }, h('b', {}, (x.ia ? '🤖 Appel de l\'assistant : ' : '⏰ ') + x.nom), h('small', {}, x.sous), h('div', {}, h('button', { type: 'button', class: 'btn btn-petit btn-plein', onclick: () => { n.remove(); if (liste) return aller(x.ia ? 'crm' : 'crmj'); E.crmFiche = x.id; aller('crm'); } }, liste ? (x.ia ? 'Voir les prospects' : 'Voir les rappels') : 'Ouvrir la fiche'), h('button', { type: 'button', class: 'btn btn-petit', onclick: () => n.remove() }, 'Fermer'))); z.append(n); }
   }
   // ---------- v68 : Facturation EVIDENCIA (facturation.js). La base décide des droits : devis et bons de commande à créer, factures à consulter ----------
   function vFacturation(c) { if (!window.FACT || !E.fac) return vJournee(c); FACT.afficher(c, E.vue); } // v70 : le volet a son propre cadre, comme Fatoura
   const outilsFac = () => ({ api, h, toast, nomDe, cle: E.profil.cle, logo: n => logo(n), lib: cloPdf, sessions: () => E.brut || [], fermer: fermerPanneau, aller: v => aller(v), panneau: (...x) => { ajout(vider($('p-corps')), ...x); ouvrirPanneau(); } });
   const ouvrirFac = voulu => { E.fac = false; if (!window.FACT) return; const moi = E.profil.cle; FACT.demarrer(outilsFac()).then(ok => { if (!E.profil || E.profil.cle !== moi) return; E.fac = ok; if (!ok) return; if (dirU() && E.vue === 'choix') aller('choix', true); if (VOL_FAC.includes(voulu) && !E.pile.length) aller(voulu, true); else lateral(); }); };
-  const outilsCrm = () => ({ api, toast, libre, nomDe, couleur: k => (EQUIPE[k] || [0, '#7281A4'])[1], photoDe, cle: E.profil.cle, courriel: o => ecrireMail(null, o), montrer: v => aller(v), rappel: crmRappel, dir: dirU(), complet: v => { E.crmTout = v || dirU(); VOL_V.crm[0] = E.crmTout ? 'Tous les prospects' : 'Mes prospects'; if (!E.profil) return; const x = E.crmVoulu; E.crmVoulu = ''; if (v && x && !E.pile.length && visible(x)) aller(x, true); else lateral(); } });
+  const outilsCrm = () => ({ api, toast, libre, nomDe, couleur: k => (EQUIPE[k] || [0, '#7281A4'])[1], photoDe, cle: E.profil.cle, courriel: o => ecrireMail(null, o), montrer: v => aller(v), rappel: crmRappel, clocheCrm: J => { const av = (E.crmCloche || []).map(x => x.nid).join(); E.crmCloche = J; if (E.profil && av !== J.map(x => x.nid).join()) lateral(); }, dir: dirU(), complet: v => { E.crmTout = v || dirU(); VOL_V.crm[0] = E.crmTout ? 'Tous les prospects' : 'Mes prospects'; if (!E.profil) return; const x = E.crmVoulu; E.crmVoulu = ''; if (v && x && !E.pile.length && visible(x)) aller(x, true); else lateral(); } });
   // La photo de la personne en tête de son volet (photo d'origine de l'annuaire, jamais retouchée) ; ses initiales tant qu'elle n'est pas là
   function maPhoto() { const k = E.profil.cle, ph = photoDe(k); return h('span', { class: 'vph-i', 'data-moi': k }, ph ? h('img', { src: ph, alt: nomDe(k) }) : initiales(nomComplet(k))); }
   const salut = () => (new Date().getHours() < 18 ? 'Bonjour ' : 'Bonsoir ') + nomDe(E.profil.cle);
@@ -1579,7 +1581,7 @@
       n.lx ? lxEl(n.lx.pic) : h('span', { class: 'pic' }, n.pic),
       h('div', { class: 'nt', onclick: async () => { if (!n.val) try { await marquerLu([n.nid]); } catch (e) {} fermerPanneau(); lateral(); n.go(); } }, h('b', {}, n.titre), h('small', {}, n.sous), h('small', {}, dateFr(n.le, true)), n.lx && n.lx.rep ? lxEl(n.lx.rep) : null),
       n.reagir && !n.lu ? h('button', { class: 'btn btn-petit', onclick: async e => { e.stopPropagation(); try { await marquerLu([n.nid]); await n.reagir[1](); if (E.vue !== 'messages') { toast(n.val ? '✓ Session validée.' : 'C\'est noté.'); rafr(); if (n.val) aller(E.vue, !E.pile.length); } } catch (er) { toast('Échec : ' + er.message); } } }, n.reagir[0]) : null);
-    ajout(c, h('h2', {}, '🔔 Notifications'), h('p', { class: 'chapo' }, seul ? 'Vos messages, les réponses, les mentions et les appels manqués. Le suivi de l\'équipe se trouve dans « À faire » et « Tâches ».' : 'Cochez une notification quand vous l\'avez traitée ; elle reste non lue tant qu\'elle n\'est pas cochée, sur tous vos appareils. Les alertes en cours, elles, disparaissent quand le problème est réglé.'));
+    ajout(c, h('h2', {}, '🔔 Notifications'), h('p', { class: 'chapo' }, seul ? 'Vos messages, les réponses, les mentions, les appels manqués et les rappels du CRM. Le suivi de l\'équipe se trouve dans « À faire » et « Tâches ».' : 'Cochez une notification quand vous l\'avez traitée ; elle reste non lue tant qu\'elle n\'est pas cochée, sur tous vos appareils. Les alertes en cours, elles, disparaissent quand le problème est réglé.'));
     ajout(c, blocInstances(rafr));
     ajout(c, h('div', { class: 'bloc-titre' }, h('h3', {}, 'Non lues', h('span', { class: 'nb' + (N.length ? ' rouge' : '') }, N.length)),
       N.length ? h('button', { class: 'btn btn-petit', onclick: async () => { try { if (seul) await marquerLu(N.map(n => n.nid)); else await toutLu(); rafr(); } catch (e) { toast('Échec : ' + e.message); } } }, '✓ Tout marquer comme lu') : null),
@@ -3731,7 +3733,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 113;
+  const VERSION_PORTAIL = 114;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.LX && LX.occupe()) || (window.EVR && EVR.occupe()) || document.documentElement.dataset.loOuvert || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé
