@@ -18,12 +18,12 @@ window.LX = (() => {
   const ecrire = o => '📌 ' + (o.tache ? 'Tâche' : 'Message') + (o.client ? ' · ' + o.client : '') + (o.tache && o.ech ? ' · pour le ' + fr(o.ech) : '') + '\n' + o.texte;
   const parId = id => A.msgs().find(x => x.id === id);
   const origine = m => { const o = m && m.repond && parId(m.repond); return o && lire(o) ? o : null; };
-  const pourMoi = m => (m.a === A.moi() || m.a === 'tous') && m.de !== A.moi(), typ = x => x.tache ? 'Tâche' : x.info ? 'Notification' : 'Message';
+  const pourMoi = m => (m.a === A.moi() || m.a === 'tous' || (m.a === 'groupe' && (!A.voit || A.voit(m)))) && m.de !== A.moi(), typ = x => x.tache ? 'Tâche' : x.info ? 'Notification' : 'Message';
   // État d'un envoi : dernière réponse en un clic du destinataire, sinon « Vu », sinon « Envoyé » ; rouge seulement si le délai est dépassé
   function etat(m) {
     const x = lire(m); if (!x) return null;
-    if (m.a === 'tous' && m.de === A.moi()) { const N = new Set(A.msgs().filter(r => r.repond === m.id && !r.supprime && repDe(r.texte)).map(r => r.de)).size, V = A.vu(m.id).filter(v => v.cle !== m.de).length; return { k: 'parti', cls: N ? 'cours' : '', t: N ? '👍 ' + N + ' réponse' + (N > 1 ? 's' : '') : V ? '👀 Vu par ' + V : '✓ Envoyé', le: m.cree }; }
-    const lui = m.a === 'tous' ? A.moi() : m.a;
+    if (['tous', 'groupe'].includes(m.a) && m.de === A.moi()) { const N = new Set(A.msgs().filter(r => r.repond === m.id && !r.supprime && repDe(r.texte)).map(r => r.de)).size, V = A.vu(m.id).filter(v => v.cle !== m.de).length; return { k: 'parti', cls: N ? 'cours' : '', t: N ? '👍 ' + N + ' réponse' + (N > 1 ? 's' : '') : V ? '👀 Vu par ' + V : '✓ Envoyé', le: m.cree }; }
+    const lui = ['tous', 'groupe'].includes(m.a) ? A.moi() : m.a;
     const R = A.msgs().filter(r => r.repond === m.id && r.de === lui && !r.supprime && repDe(r.texte)).sort((a, b) => String(a.cree).localeCompare(String(b.cree))).pop(), q = R && repDe(R.texte);
     if (q && q[0] === 'fait') return { k: 'fait', cls: 'fait', t: repTexte(q), le: R.cree };
     const tard = x.tache && x.ech && x.ech < auj();

@@ -1674,7 +1674,7 @@
   async function presTic() {
     if (!E.profil) return; EVP.dernier = Date.now(); EVP.etat = presMonEtat();
     try { await api('rpc/p_je_suis_la', { method: 'POST', body: JSON.stringify({ p_etat: EVP.etat }) }); } catch (e) {}
-    try { const t0 = Date.now(), L = await api('p_presence?select=cle,vu,etat,depuis'); EVP.m = new Map((L || []).map(r => [r.cle, r])); const moi = EVP.m.get(E.profil.cle); if (moi) EVP.dec = Date.parse(moi.vu) - t0; } catch (e) {}
+    try { const t0 = Date.now(), L = await api('p_presence?select=cle,vu,etat,depuis,actif_le'); EVP.m = new Map((L || []).map(r => [r.cle, r])); const moi = EVP.m.get(E.profil.cle); if (moi) EVP.dec = Date.parse(moi.vu) - t0; } catch (e) {}
     presMaj();
   }
   function presMaj() {
@@ -1710,7 +1710,8 @@
   document.addEventListener('visibilitychange', () => { if (E.profil && Date.now() - EVP.dernier > 3000) presTic(); });
   const presCb = []; let presSig = '';
   addEventListener('pagehide', () => { try { if (E.profil && auth && auth.access_token) fetch(C.url + '/rest/v1/rpc/p_je_suis_la', { method: 'POST', keepalive: true, headers: enTetes(auth.access_token), body: JSON.stringify({ p_etat: 'hors' }) }); } catch (e) {} }); // fermeture : hors ligne aussitôt
-  window.EVpres = { etat: presEtat, texte: presTexte, vu: presVu, maj: () => presTic(), surChange: fn => { if (typeof fn === 'function') presCb.push(fn); } }; // pour les appels : savoir si la personne peut décrocher
+  const presActif = c => { let v = 0; for (const k of presCles(c)) { const r = EVP.m.get(k); if (r) v = Math.max(v, Date.parse(r.actif_le || r.vu)); } return v ? v - EVP.dec : 0; };
+  window.EVpres = { etat: presEtat, actif: presActif, texte: presTexte, vu: presVu, maj: () => presTic(), surChange: fn => { if (typeof fn === 'function') presCb.push(fn); } }; // pour les appels : savoir si la personne peut décrocher
   function avatarConv(k, inf) { return inf.perso ? avatar(inf.perso) : h('span', { class: 'avatar groupe' }, inf.ico); }
   function vMessages(c) {
     const o = E.wa || (E.wa = { k: 'equipe', q: '', mode: '' }); if (!o.k) o.k = 'equipe';
@@ -3560,7 +3561,8 @@ function bindRi2(m){
   if (window.EVR) EVR.init({
     moi: () => E.profil ? E.profil.cle : '', nom: nomDe, photo: photoDe, toast, aideMicro, dest: () => E.profil ? DEST().sort((x, y) => evRang(x) - evRang(y)) : [],
     creerTache: f => lxTacheNeuve(f), deposer: deposerPj, deja: e => api('rpc/p_fichier_deja', { method: 'POST', body: JSON.stringify({ p_sha: e }) }), place: () => E.profil && ['direction', 'fethi'].includes(E.profil.cle) ? api('rpc/p_fichiers_place', { method: 'POST', body: '{}' }) : Promise.resolve(null), maj: () => { lateral(); lxRedessiner(); },
-    envoyer: async m => { const c = await api('p_messages', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ de: E.profil.cle, a: m.a, sess: null, tache: m.tache || null, texte: m.texte, tags: [] }) }), id = c && c[0] && c[0].id; if (!id) throw new Error('message sans numéro');
+    actif: k => window.EVpres ? EVpres.actif(k) : 0, groupes: () => E.profil ? E.groupes || [] : [],
+    envoyer: async m => { const c = await api('p_messages', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ de: E.profil.cle, a: m.a, conv: m.conv || null, sess: null, tache: m.tache || null, texte: m.texte, tags: [] }) }), id = c && c[0] && c[0].id; if (!id) throw new Error('message sans numéro');
       const rates = []; for (const d of m.fichiers || []) { let e = 1; for (;;) try { await poserPj(id, d); break; } catch (x) { if (e++ >= 3) { rates.push(d.nom); break; } await new Promise(ok => setTimeout(ok, 900 * e)); } } if (rates.length) toast('⚠ Non joint : ' + rates.join(', ') + '. Renvoyez ce fichier depuis la Messagerie.');
       await chargerPj().catch(() => {}); await chargerEchanges().catch(() => {}); },
     fichiersTache: id => { const V = new Set(); return (E.msgs || []).filter(m => m.tache === id && !m.supprime).flatMap(pjDe).filter(p => !V.has(p.nom + p.taille) && V.add(p.nom + p.taille)); },
@@ -3729,7 +3731,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 108;
+  const VERSION_PORTAIL = 109;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.LX && LX.occupe()) || (window.EVR && EVR.occupe()) || document.documentElement.dataset.loOuvert || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé
