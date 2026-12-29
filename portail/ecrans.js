@@ -484,7 +484,7 @@ function loVue(){
   return `<div class="lo"><div class="lo-tete">${LO.bons ? trDebut() + trMot() : loMot(R, sem)}<div class="lo-hd">${window.LX && LX.peut() ? `<button type="button" class="lo-ec" data-lxo="">💬 ${esc(LX.libelle())}</button>` : ''}<button type="button" class="lo-cb" data-locl aria-expanded="${LO.cl}" aria-label="${I.length} point(s) en instance">🔔${I.length ? `<b>${I.length > 9 ? '9+' : I.length}</b>` : ''}</button></div></div>
   ${trOnglets()}${LO.bons ? trSemaines() : loCloche(I) + loBande(sem, !LO.vieux && !q)}
   ${LO.bons ? trVue() + '</div>' : `  <div class="lo-br"><span>${LO.vieux && !q ? '<b>' + n + '</b> session' + (n > 1 ? 's' : '') + ' plus ancienne' + (n > 1 ? 's' : '') + ' à terminer' : q ? `<b>${n}</b> résultat${n > 1 ? 's' : ''}` : n ? `<b>${f}</b> sur ${n} ${f === n ? ': bravo, tout est fait !' : 'à jour'}` : ''}</span>${n && !q && !LO.vieux ? `<progress max="${n}" value="${f}" aria-label="Sessions faites"></progress>` : ''}</div><input id="lo-q" type="search" placeholder="Rechercher une session" aria-label="Rechercher une session" value="${esc(LO.q)}">
-  ${q || LO.vieux ? '' : trBande(LO.w)}${n ? loBloc(V) : `<p class="lo-v">${q ? 'Aucune session ne correspond.' : LO.vieux ? '✓ Bravo, tout est terminé.' : 'Aucune session cette semaine-là.'}</p>`}
+  ${n ? loBloc(V) : `<p class="lo-v">${q ? 'Aucune session ne correspond.' : LO.vieux ? '✓ Bravo, tout est terminé.' : 'Aucune session cette semaine-là.'}</p>`}
   <p class="lo-bas">${vieux.length || LO.vieux ? `<button type="button" data-lovx>${LO.vieux ? '← Revenir à cette semaine' : vieux.length + ' plus ancienne' + (vieux.length > 1 ? 's' : '') + ' à terminer'}</button>` : ''}<span class="lo-lgs"><span class="lo-lg fait">Fait</span> <span class="lo-lg cours">En cours</span> <span class="lo-lg tard">En retard</span></span></p>${LO.an ? `<div class="lo-an" role="status"><span>✓ ${esc(LO.an.dit)}</span><button type="button" data-loan>Annuler</button></div>` : ''}</div>`}`;
 }
 // « Annuler » : garde huit secondes ce qu'il y avait avant le dernier clic (tout un groupe pour « Préparée »)
@@ -676,7 +676,7 @@ async function leOuvrir(sid, direct, aSup){
    Ouarda dit s'il y a un traiteur et combien d'apprenants. La base ajoute l'intervenant de chaque formation, fait le total du jour (2, 8 et 15 apprenants : 3 + 9 + 16 = 28 box) et tient la vérité des bons partis.
    Un seul bon par jour et par traiteur, avec un numéro du volet Facturation. Rien ne part sans deux confirmations : le bon, puis l'e-mail. Un changement après l'envoi donne un bon qui « annule et remplace », jamais une commande de plus. */
 const TR = {mn: {}, t: null, vu: 0, d: null, file: Promise.resolve(), h: {}, nb: {}, corb: {}, occ: '', me: '', op: '', gx: '', v: null, fa: 0}, TR_DEB = '2027-01-01';
-const trX = sid => ((TR.t || {}).sess || {})[sid] || {}, trP = id => ((TR.t || {}).prestas || []).find(x => x.id === id), trS = n => n > 1 ? 's' : '';
+const trSansC = c => { c = String(c || '').trim().toLowerCase(); return ((TR.t || {}).sans || []).some(x => { x = x.trim().toLowerCase(); return c === x || c.startsWith(x + ' '); }); }, trX = sid => ((TR.t || {}).sess || {})[sid] || (trSansC((S.find(x => x.id === sid) || {}).client) ? {rep: 'non'} : {}), trP = id => ((TR.t || {}).prestas || []).find(x => x.id === id), trS = n => n > 1 ? 's' : '';
 function trCharger(force){ if (!LOA.trait || (!force && Date.now() - TR.vu < 60000)) return Promise.resolve(); TR.vu = Date.now(); const v = TR.no = (TR.no || 0) + 1; return LOA.trait('tout', {}).then(t => { if (v !== TR.no || !t || !t.sess) return; const a = JSON.stringify(TR.t); TR.t = t; if (JSON.stringify(t) !== a) trRendre(); }).catch(() => {}); }
 // Un nouvel affichage ne fait pas perdre le nombre en cours de saisie
 function trRendre(){ const a = loRac().activeElement, id = a && a.id === 'lo-nb', k = a && a.dataset && a.dataset.ltk, t = k && /^(INPUT|TEXTAREA)$/.test(a.tagName), v = t ? a.value : null, p = t && a.type !== 'date' ? a.selectionStart : null; LOA.fini(); if (k){ const n = [...loRac().querySelectorAll('[data-ltk]')].find(y => y.dataset.ltk === k); if (n && !n.disabled){ if (v !== null) n.value = v; n.focus({preventScroll: true}); if (p !== null) n.setSelectionRange(p, p); } } if (id){ const n = loRac().querySelector('#lo-nb'); if (n) n.focus({preventScroll: true}); } }
@@ -735,12 +735,6 @@ async function trJoindre(sid, f){
     await LOA.trait('joindre', {sess: sid, id, nb: n, nom: f.name, type: ty}); VGN.local('trait:' + id, f.type ? f : new File([f], f.name, {type: ty}), f.name); toast('« ' + f.name + ' » est joint.'); }
   catch (e) { toast('« ' + f.name + ' » n\'a pas été joint : ' + e.message); }
   TR.occ = ''; await trCharger(true); LOA.fini();
-}
-// Au-dessus du tableau : les bons de la semaine affichée, un par jour et par traiteur
-const TR_ST = {ok: ['fait', '✓ commandé'], nouveau: ['cours', 'à commander'], change: ['tard', 'à refaire'], annuler: ['tard', 'à annuler'], err: ['tard', 'non parti']};
-function trBande(w){
-  const a = loDim(w), z = lgAddD(a, 6), J = ((TR.t || {}).jours || []).filter(x => x.jour >= a && x.jour <= z && (x.total || x.st === 'annuler')), plus = new Set(((TR.t || {}).jours || []).map(x => x.presta)).size > 1; if (!J.length) return '';
-  return `<section class="lt-b" aria-label="Bons de commande traiteur"><b>🍽️ Bon de commande traiteur</b>${J.map(x => { const [c, l0] = TR_ST[x.err ? 'err' : x.st], l = x.err || !/nouveau|change/.test(x.st) ? l0 : x.gen && x.pret ? 'prêt, à envoyer' : l0, k = c === 'cours' && x.jour <= lgAddD(lgT(), 3) ? 'tard' : c; return `<button type="button" class="${k}" data-ltb="${x.jour}|${esc(x.presta)}"><span>${esc(trCourt(x.jour))}${plus ? ' · ' + esc((trP(x.presta) || {}).nom || '') : ''}</span><b>${x.total} box</b><small>${l}</small></button>`; }).join('')}</section>`;
 }
 function trClic(d, m){
   const sid = LO.m.split('|')[0], x = trX(sid);
