@@ -70,7 +70,7 @@ const crmLast = p => { const x = crmX(p), d = x.n ? x.der || '' : p.fk?.der || '
 const crmLastN = p => Math.max(0, ...(x => x.map(y => crmMs(y[0])))(crmX(p).no || []), ...(Array.isArray(p.hist) ? p.hist : []).filter(h => h && h.k === 'note').map(h => crmMs(h.le)));
 const crmEch = p => Math.max(crmLast(p), crmLastN(p)); // dernier échange noté : « ne décroche pas » écrit sans contact compte aussi
 const crmInsc = p => crmMs(crmX(p).insc || crmX(p).cre || p.fk?.cre || p.cree);
-let RAP_P = ''; // la fiche dont on vient d'enregistrer une note : le rappel est proposé aussitôt
+let CRM_SUITE = [], RAP_P = ''; // la fiche dont on vient d'enregistrer une note : le rappel est proposé aussitôt
 const RAP_J = [['Demain', 1], ['Dans 3 jours', 3], ['Dans 1 semaine', 7], ['Dans 2 semaines', 14]];
 const crmRapQ = () => `<div class="w crm-lk crm-rq" role="group" aria-label="Date du rappel">${RAP_J.map(([l, n]) => `<button type="button" class="btn alt sm" data-rq="${n}">${l}</button>`).join('')}</div>`;
 const crmRapNx = p => RAP_P && RAP_P === p.id && !['perdu', 'client'].includes(crmSt(p));
@@ -213,6 +213,8 @@ function crmNotesH(p){
   return `<form id="cf-nn" class="f crm-box"><label class="w">Nouvelle note<textarea id="cf-nt" rows="3" maxlength="1200" placeholder="Votre note…"></textarea></label><div class="w crm-lk"><button class="btn" type="submit">Ajouter la note</button></div></form>
   ${N.length ? `<ul class="crm-h crm-nl">${N.map((x, i) => `<li data-ni="${i}"><i aria-hidden="true">${crmIA(x) ? '🤖' : '📝'}</i><div>${crmIA(x) ? '<span data-st="display:inline-block;margin-bottom:4px;padding:2px 10px;border-radius:999px;background:#072F61;color:#fff;font-size:12px;font-weight:700">Assistant IA</span>' : ''}<p>${crmTx(x.t)}</p><small>${esc([crmIA(x) ? 'Écrite par l\'assistant IA' : x.nom ? crmPren(x.nom) : x.par ? crmQui(x.par) : '', x.le ? crmIlya(crmMs(x.le)) + ' (' + crmDT(String(x.le).replace(' ', 'T')) + ')' : '', x.o].filter(Boolean).join(' · '))}</small></div></li>`).join('')}</ul>` : '<p class="note">Aucune note pour ce prospect.</p>'}
   `; }
+// patch274 : la fiche suivante, dans l'ordre de la liste au moment où l'on a ouvert la première (une note ne change pas cet ordre)
+const crmSuiv = id => { const i = CRM_SUITE.indexOf(id); if (!id || i < 0) return null; for (const x of CRM_SUITE.slice(i + 1)){ const p = CRMP.find(y => y.id === x); if (p && crmSt(p) !== 'perdu') return p; } return null; };
 function crmOpen(id, tab, b){
   FICHE = id || ''; FICHE_T = tab || ''; if (RAP_P !== FICHE) RAP_P = ''; const P2 = document.getElementById('panel'), neuf = !id, p = neuf ? {id: '', etape: 'nouveau', offres: [b || (CRM_BL[ESP] ? ESP : 'mba')], cons: ME_M ? ME_M.id : ''} : CRMP.find(x => x.id === id);
   if (!p){ toast('Fiche introuvable'); return; } tab = neuf ? 'fic' : tab || 'act';
@@ -262,8 +264,10 @@ function crmOpen(id, tab, b){
     const C = [...CRM_C].sort((a, x) => String(x.date).localeCompare(String(a.date)));
     h += C.length ? `<p class="note">Cochez les campagnes dans lesquelles ce prospect a été inclus.</p>${C.map(c => `<label class="crm-ck crm-box"><input type="checkbox" data-camp="${esc(c.id)}" ${(c.pids || []).includes(p.id) ? 'checked' : ''}><span><b>${esc(c.nom)}</b><br><small>${esc(CRM_CCAN[c.canal] || '')} · ${esc(fd(c.date))}</small></span></label>`).join('')}` : '<p class="note">Aucune campagne avec vos prospects. Créez-en une dans l\'écran « Campagnes ».</p>';
   }
-  P2.innerHTML = h + `<div class="acts">${!neuf && !['perdu', 'client'].includes(st) ? '<button class="btn alt" type="button" data-crm="perdu" data-st="color:var(--red)">Marquer comme perdu</button>' : ''}<button class="btn alt" type="button" id="b-close" data-st="margin-left:auto">Fermer</button></div></div>`;
+  P2.innerHTML = h + `<div class="acts">${!neuf && !['perdu', 'client'].includes(st) ? '<button class="btn alt" type="button" data-crm="perdu" data-st="color:var(--red)">Marquer comme perdu</button>' : ''}<button class="btn alt" type="button" id="b-close" data-st="margin-left:auto">Fermer</button>${crmSuiv(p.id) ? '<button class="btn" type="button" id="cf-suiv">Suivant&nbsp;→</button>' : ''}</div></div>`;
   P2.querySelector('#b-close').onclick = closeD; P2.scrollTop = 0; document.getElementById('drawer').classList.add('on');
+  { const e = P2.querySelector('#cf-suiv'); if (e) e.onclick = ev => { ev.stopPropagation(); const x = crmSuiv(p.id), tx = ['#cf-txt', '#cf-nt'].some(s => P2.querySelector(s)?.value.trim()); if (!x){ closeD(); return; }
+    if ((tx || crmRapNx(p)) && !e.dataset.ok){ e.dataset.ok = '1'; toast(tx ? 'Votre note n\'est pas enregistrée. Enregistrez-la, ou cliquez encore sur « Suivant ».' : 'Aucun rappel choisi. Programmez-le, ou cliquez encore sur « Suivant ».'); return; } crmOpen(x.id); }; }
   const $ = s => P2.querySelector(s), re = t => { crmOpen(p.id, t || tab); render(); };
   P2.querySelectorAll('[data-crm]').forEach(e => { e.dataset.pid = p.id; });
   P2.querySelectorAll('[data-crm=tab]').forEach(e => e.onclick = ev => { ev.stopPropagation(); crmOpen(p.id, e.dataset.k); });
@@ -432,7 +436,7 @@ function crmCamp(id, et){
     pdfDl(new Blob(['\ufeff' + ['EMAIL;NOM;SMS;WHATSAPP', ...L.map(p => { const t = pmIntl(p.tel).replace(/\D/g, ''); return [cpJoint(p, 'email') ? p.email.trim() : '', p.nom, t, t].map(q).join(';'); })].join('\r\n')], {type: 'text/csv;charset=utf-8'}), 'Brevo_' + c.nom.replace(/[^\p{L}\d]+/gu, '_').slice(0, 60) + '.csv', `Liste de ${L.length} prospect(s) téléchargée`); };
 }
 document.addEventListener('click', e => { const t = e.target && e.target.closest && e.target.closest('#main [data-crm]'); if (!t) return; const k = t.dataset.crm, id = t.dataset.id, b = t.dataset.b || '';
-  if (k === 'open') crmOpen(id); if (k === 'new') crmOpen('', '', b); if (k === 'doc') crmDocOpen(id); if (k === 'camp') crmCamp(id);
+  if (k === 'open'){ CRM_SUITE = [...new Set([...t.closest('#main').querySelectorAll('[data-crm=open][data-id]')].map(e => e.dataset.id))]; crmOpen(id); } if (k === 'new') crmOpen('', '', b); if (k === 'doc') crmDocOpen(id); if (k === 'camp') crmCamp(id);
   if (k === 'vip'){ CRMF.vip = !CRMF.vip; CRMF.bloc = CRMF.tag = ''; CRMF.n = 50; render(); }
   if (k === 'fam'){ CRMF.bloc = t.dataset.k; CRMF.tag = ''; CRMF.vip = false; CRMF.n = 50; render(); } if (k === 'tag'){ CRMF.tag = CRMF.tag === t.dataset.k ? '' : t.dataset.k; CRMF.vip = false; CRMF.n = 50; render(); }
   if (k === 'st'){ CRMF.st = CRMF.st === t.dataset.k ? '' : t.dataset.k; CRMF.n = 50; render(); } if (k === 'mode'){ CRMF.mode = CRMF.mode === 'liste' ? 'col' : 'liste'; render(); } if (k === 'old'){ CRMF.old = !CRMF.old; render(); } if (k === 'plus'){ CRMF.n += 50; render(); }
