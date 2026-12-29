@@ -26,7 +26,9 @@ const memb = id => EQ.membres.find(m => m.id === id), mPre = m => m?.nom || '', 
 const isDirU = () => false, canDelS = () => false;
 const tav = (id, s = 24) => { const k = id === 'hafida' ? 'direction' : id, ph = O.photoDe(k), n = mName(id); return `<span class="tav" data-st="--c:${esc(O.couleur(k))};width:${s}px;height:${s}px;font-size:${Math.round(s * .4)}px" title="${esc(n)}">${ph ? `<img src="${esc(ph)}" alt="">` : esc(n.slice(0, 2).toUpperCase())}</span>`; };
 const fkPromo = t => { const m = /mba\s*-?\s*(\d+)\s*([a-zàâçéèêëîïôûùüÿ]+)?/i.exec(t || '') || /promo\s*-?\s*(\d+)/i.exec(t || ''); return m ? 'Promo ' + (+m[1]) + (m[2] ? ' ' + m[2].charAt(0).toUpperCase() + m[2].slice(1).toLowerCase() : '') : ''; };
-const promoOk = n => { const k = parseInt(String(n || '').replace(/\D/g, '')) || 0; return !k || k >= PROMO_MIN; }, prPromoOk = p => promoOk(p.promo);
+const promoOk = n => { const k = parseInt(String(n || '').replace(/\D/g, '')) || 0; return !k || k >= PROMO_MIN; }, prPromoOk = p => promoOk(p.promo) || crmDonne(p);
+// prospect confié à la main par la direction : visible même si sa promotion est ancienne
+const crmDonne = p => Array.isArray(p.hist) && p.hist.some(h => h && h.k === 'attrib' && String(h.le) >= '2026-12-29' && !/automatique/i.test(h.t || ''));
 const promoList = () => [...new Set(CRMP.map(p => p.promo).filter(Boolean))].filter(promoOk).sort().map(nom => ({nom}));
 const pdfName = (...p) => p.filter(Boolean).map(x => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '')).filter(Boolean).join('_').slice(0, 110);
 function pdfDl(b, nom, msg){ const a = window.document.createElement('a'), u = URL.createObjectURL(b); a.href = u; a.download = nom; window.document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 6e4); if (msg) toast(msg); }
