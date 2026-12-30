@@ -406,6 +406,7 @@
       for (const r of E.evals || []) { const k = r.session + ':' + String(r.created_at || '').slice(0, 10); (parS[k] = parS[k] || []).push(r); }
       for (const [k, L] of Object.entries(parS)) N.push({ nid: 'ev:' + k, le: L[0].created_at, pic: '★', titre: L.length + ' évaluation(s) à chaud reçue(s)', sous: [L[0].client, L[0].formation].filter(Boolean).join(' · '), go: () => ficheEval(L[0].session) }); }
     for (const e of rxPrets()) if (!estMoi('loudmila')) N.push({ nid: 'rapfin:' + e.sid + ':' + e.final_le, le: e.final_le, pic: '✓', titre: 'Rapport corrigé et final : prêt pour le client', sous: [(sessionDe(e.sid).data.client || ''), sessionDe(e.sid).data.titre, 'coché par ' + e.final_par].filter(Boolean).join(' · '), go: () => JM.ri2Go(e.sid, 'def') });
+    if (RX.aCocher && estMoi('loudmila')) for (const z of RX.aCocher()) if (z.par !== 'Loudmila' && sessionDe(z.sid)) N.push({ nid: 'rapdep:' + z.id, le: z.cree, pic: '⇧', titre: 'Rapport final importé par ' + z.par + ' : à relire et à cocher', sous: [sessionDe(z.sid).data.client || '', sessionDe(z.sid).data.titre].filter(Boolean).join(' · '), go: () => JM.ri2Go(z.sid, 'def') });
     for (const f of rfFinaux()) if (!RX.etat(f.sid)) N.push({ nid: 'rapf:' + f.sid + ':' + f.version, le: f.mail_le || f.maj, pic: '✎', titre: rfJuge() && rfEtat(f) === 'val' ? 'Rapport post-formation IA à relire' : 'Rapport post-formation IA préparé, en relecture chez Loudmila', sous: [f.meta.client, f.meta.titre, f.version > 1 ? 'version ' + f.version : ''].filter(Boolean).join(' · '), go: () => ficheFinal(f.sid) });
     for (const r of E.rapports || []) N.push({ nid: 'rap:' + r.id, le: r.created_at, pic: '✎', titre: 'Nouveau rapport d\'intervenant', sous: [r.client, r.formation || r.session, r.formateur].filter(Boolean).join(' · '), go: () => ficheRapport(r) });
     for (const x of E.crmCloche || []) N.push({ ...x, go: () => { E.crmFiche = x.id; aller('crm'); } });
@@ -2560,7 +2561,7 @@ function bilanCalc(ev, rets, a, b, jourDe){
   const rxLien = async (f, dl) => { const j = await api('rpc/rapfin_lien', { method: 'POST', body: JSON.stringify({ p_id: f.id }) }); if (!j) throw new Error('fichier non accessible'); return C.url + '/functions/v1/fichiers?j=' + encodeURIComponent(j) + (dl ? '&dl=1' : ''); };
   const rxData = async f => { const q = await fetch(await rxLien(f)); if (!q.ok) throw new Error('fichier non lu'); return lirePj(new Blob([await q.blob()], { type: 'application/pdf' })); };
   const RX = window.EVIDENCIA_RAPFIN({ p: 'jf', btn: 'jbtn', vide: 'jvide', dlg: 'jm', max: 200e6, esc: s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), toast: t => toast(t),
-    juge: () => ['loudmila', 'direction', 'fethi'].includes(E.profil.cle), ia: sid => { const f = rfDe(sid); return f ? { ...f.meta, version: f.version, avis: f.avis || '' } : null; },
+    juge: () => ['loudmila', 'direction', 'fethi'].includes(E.profil.cle), importe: () => ['rahim', 'sabrina', 'ouarda'].includes(E.profil.cle), ia: sid => { const f = rfDe(sid); return f ? { ...f.meta, version: f.version, avis: f.avis || '' } : null; },
     nom: sid => { const s = sessionDe(sid), f = rfDe(sid); return [s ? s.data.client : f && f.meta.client, s ? s.data.titre : f && f.meta.titre].filter(Boolean).join(' · ') || sid; },
     rendre: () => JM.rafraichir(), ouvrir: sid => JM.ri2Go(sid, 'def'), lireIA: sid => JM.lire(sid), dlIA: sid => { const f = rfDe(sid); if (f) { toast('Préparation du téléchargement…'); return rfPdf(f); } },
     lireFichier: (sid, f) => JM.lire(sid, f), dlFichier: async (sid, f) => { try { const l = h('a', { href: await rxLien(f, true), download: f.nom, rel: 'noopener' }); document.body.append(l); l.click(); l.remove(); toast('📥 « ' + f.nom + ' » arrive dans vos Téléchargements.'); } catch (e) { toast('Téléchargement impossible : ' + e.message); } },
@@ -3762,7 +3763,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 135;
+  const VERSION_PORTAIL = 136;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.LX && LX.occupe()) || (window.EVR && EVR.occupe()) || document.documentElement.dataset.loOuvert || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé

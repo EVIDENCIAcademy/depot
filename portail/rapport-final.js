@@ -2,12 +2,14 @@
    Même fichier dans l'application de la direction et dans celle de l'équipe. Trois rubriques par session :
    1. le rapport en ligne de l'intervenant ; 2. « Rapport post-formation IA », la version préparée automatiquement ;
    3. « Rapport final » : Loudmila importe sa version corrigée (PDF) ou garde la version préparée, puis coche « Rapport corrigé et final ».
+   L'import est ouvert aussi à Rahim, Sabrina et Ouarda (A.importe) ; garder, retirer et cocher restent à Loudmila et à la direction (A.juge).
    La coche prévient la personne chargée de compte. Rien ne part au client d'ici. Rien ne s'efface : un fichier retiré reste dans la corbeille. */
 window.EVIDENCIA_RAPFIN = A => {
   let ETAT = {}, FICH = {}, prets = false; const PCT = {};
   const esc = A.esc, B = A.btn, P = A.p, MO = 1048576, MAX = A.max;
   const poids = n => n >= MO ? (n / MO).toFixed(1).replace('.', ',') + ' Mo' : Math.max(1, Math.round(n / 1024)) + ' Ko';
   const le = x => { const d = new Date(x); return isNaN(d) ? '' : 'le ' + d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Africa/Algiers' }) + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Algiers' }).replace(':', ' h '); };
+  const importe = () => !!(A.juge() || A.importe && A.importe());
   // ---------- État d'une session ----------
   function poser(etats, fichiers) { ETAT = {}; FICH = {}; for (const e of etats || []) ETAT[e.sid] = e; for (const f of fichiers || []) (FICH[f.sid] = FICH[f.sid] || []).push(f); prets = true; }
   function maj(r) { if (!r || !r.sid) return; if (r.etat) ETAT[r.sid] = r.etat; const av = FICH[r.sid] || []; FICH[r.sid] = (r.fichiers || []).map(f => ({ ...av.find(x => x.id === f.id), ...f })); }
@@ -31,22 +33,22 @@ window.EVIDENCIA_RAPFIN = A => {
   }
   // ---------- Carte de la liste ----------
   function carte(x) {
-    const sid = x.sid, s = source(sid), e = fini(sid), j = A.juge();
+    const sid = x.sid, s = source(sid), e = fini(sid), j = A.juge(), im = importe();
     const tete = `<div class="${P}-dh"><i>3</i><b>Rapport final</b>${pastille(sid)}</div>`;
-    if (!s) return `<section class="${P}-doc def ${A.vide}">${tete}<div class="${P}-db"><p>${!prets ? 'Lecture en cours…' : x.trans ? 'Dossier déjà marqué « transmis au client ».' : j ? 'Importez votre version corrigée, ou gardez la version préparée si elle convient.' : attente}</p></div>${j ? `<div class="${P}-da">${b('ouvrir', sid, x.trans ? 'Ouvrir' : 'Déposer le rapport final', 'sm' + (x.trans ? ' alt' : ''))}</div>` : ''}</section>`;
+    if (!s) return `<section class="${P}-doc def ${A.vide}">${tete}<div class="${P}-db"><p>${!prets ? 'Lecture en cours…' : x.trans ? 'Dossier déjà marqué « transmis au client ».' : j ? 'Importez votre version corrigée, ou gardez la version préparée si elle convient.' : im ? 'Vous pouvez importer la version corrigée. Loudmila la relit, puis coche « Rapport corrigé et final ».' : attente}</p></div>${im ? `<div class="${P}-da">${b('ouvrir', sid, x.trans ? 'Ouvrir' : j ? 'Déposer le rapport final' : 'Importer le rapport final', 'sm' + (x.trans ? ' alt' : ''))}</div>` : ''}</section>`;
     return `<section class="${P}-doc def">${tete}<div class="${P}-db">${doc(sid)}<p class="rx-ck${e ? ' on' : ''}"><i aria-hidden="true">${e ? '✓' : ''}</i><span>${e ? `Rapport corrigé et final, par ${esc(e.final_par)} ${esc(le(e.final_le))}` : 'Rapport corrigé et final : à cocher'}</span></p></div><div class="${P}-da">${lire(sid)}${j && !e ? b('ouvrir', sid, 'Cocher', 'sm alt') : ''}</div></section>`;
   }
   // ---------- Rubrique complète ----------
   function panneau(x) {
-    const sid = x.sid, s = source(sid), e = fini(sid), j = A.juge(), ia = A.ia(sid), pc = PCT[sid];
+    const sid = x.sid, s = source(sid), e = fini(sid), j = A.juge(), im = importe(), ia = A.ia(sid), pc = PCT[sid];
     const corb = L(sid, 'final').filter(f => f.retire), aide = '<p class="rx-aide">Votre document est dans PowerPoint ou Word ? Choisissez « Enregistrer sous », puis PDF. C\'est le format que le client reçoit.</p>';
     let h = '';
     if (pc != null) h = `<div class="rx-env" role="status"><b>Import en cours : <span data-rxpct="${esc(sid)}">${pc}</span> %</b><progress max="100" value="${pc}" data-rxbar="${esc(sid)}"></progress><small>Gardez cette page ouverte jusqu'à la fin.</small></div>`;
     else if (!s) {
       const peutG = ia && !iaRetiree(sid) && x.avis !== 'corriger';
-      h = j ? `<p>Deux possibilités, selon que le rapport a été corrigé ou non.</p><div class="rx-2"><div class="rx-o"><b>J'ai corrigé le rapport</b><span>Textes revus, photos ajoutées : importez votre PDF depuis l'ordinateur.</span>${b('importer', sid, '⇧ Importer le rapport final')}</div>${peutG ? `<div class="rx-o"><b>Le rapport est bon tel quel</b><span>Pas de photo à ajouter, rien à corriger : gardez la version préparée.</span>${b('garder', sid, '✓ Garder cette version', 'alt')}</div>` : ''}</div>${aide}` : `<p>${attente}</p>`;
+      h = j ? `<p>Deux possibilités, selon que le rapport a été corrigé ou non.</p><div class="rx-2"><div class="rx-o"><b>J'ai corrigé le rapport</b><span>Textes revus, photos ajoutées : importez votre PDF depuis l'ordinateur.</span>${b('importer', sid, '⇧ Importer le rapport final')}</div>${peutG ? `<div class="rx-o"><b>Le rapport est bon tel quel</b><span>Pas de photo à ajouter, rien à corriger : gardez la version préparée.</span>${b('garder', sid, '✓ Garder cette version', 'alt')}</div>` : ''}</div>${aide}` : im ? `<p>La version corrigée est prête ? Importez-la ici. Loudmila la relit, puis coche « Rapport corrigé et final ».</p><div class="rx-2"><div class="rx-o"><b>Le rapport corrigé</b><span>Textes revus, photos ajoutées : importez le PDF depuis l'ordinateur.</span>${b('importer', sid, '⇧ Importer le rapport final')}</div></div>${aide}` : `<p>${attente}</p>`;
     } else {
-      h = doc(sid) + `<div class="ev2-acts">${lire(sid, ' ')}${j && !e ? b('importer', sid, imp(sid) ? '⇧ Remplacer' : '⇧ Importer une autre version', 'sm alt') + b(imp(sid) ? 'retirer_import' : 'ne_pas_garder', sid, imp(sid) ? 'Retirer ce fichier' : 'Ne plus la garder', 'sm alt') : ''}</div>`;
+      h = doc(sid) + `<div class="ev2-acts">${lire(sid, ' ')}${im && !e ? b('importer', sid, imp(sid) ? '⇧ Remplacer' : '⇧ Importer une autre version', 'sm alt') : ''}${j && !e ? b(imp(sid) ? 'retirer_import' : 'ne_pas_garder', sid, imp(sid) ? 'Retirer ce fichier' : 'Ne plus la garder', 'sm alt') : ''}</div>`;
       h += j ? `<button type="button" class="rx-coche${e ? ' on' : ''}" role="checkbox" aria-checked="${!!e}" data-rfx="${e ? 'rouvrir' : 'finaliser'}" data-sid="${esc(sid)}" data-dsrv="1"><i aria-hidden="true">${e ? '✓' : ''}</i><span><b>Oui, rapport corrigé et final</b><small>${e ? `Coché par ${esc(e.final_par)} ${esc(le(e.final_le))}` : 'Cochez pour prévenir la personne chargée de compte : le rapport est prêt pour le client.'}</small></span></button>`
         : e ? `<p class="rx-ck on"><i aria-hidden="true">✓</i><span>Rapport corrigé et final, par ${esc(e.final_par)} ${esc(le(e.final_le))}</span></p>` : `<p class="rx-al">${attente}</p>`;
       if (e) h += x.trans ? '<p class="rx-fin">Déjà transmis au client.</p>' : `<div class="rx-fin"><p><b>Prêt pour le client.</b> Téléchargez le PDF, adressez-le vous-même au client, puis marquez l'étape. L'application n'écrit jamais au client.</p>${A.transmis(x)}</div>`;
@@ -58,7 +60,7 @@ window.EVIDENCIA_RAPFIN = A => {
   function sousIA(x) {
     const sid = x.sid, m = modif(sid), j = A.juge(), e = ETAT[sid] || {}; if (!A.ia(sid)) return '';
     if (iaRetiree(sid)) return `<div class="rx-ret"><p>Version retirée par ${esc(e.ia_retire_par)} ${esc(le(e.ia_retire_le))}. Elle est gardée dans la corbeille.</p>${j && !fini(sid) ? b('retablir_ia', sid, '↺ Rétablir cette version', 'sm alt') : ''}</div>`;
-    const bm = m && j ? b('modif', sid, '✎ Version modifiable (PowerPoint)', 'sm alt') : '', br = j && !fini(sid) ? b('retirer_ia', sid, 'Retirer cette version', 'sm alt') : '';
+    const bm = m && importe() ? b('modif', sid, '✎ Version modifiable (PowerPoint)', 'sm alt') : '', br = j && !fini(sid) ? b('retirer_ia', sid, 'Retirer cette version', 'sm alt') : '';
     return bm || br ? `<div class="rx-ia">${bm}${br}</div>` : '';
   }
   // ---------- Confirmation ----------
@@ -91,7 +93,7 @@ window.EVIDENCIA_RAPFIN = A => {
     if (!await confirmer(imp(sid) ? 'Remplacer le rapport final ?' : 'Importer ce rapport final ?', '« ' + f.name + ' » (' + poids(f.size) + ') pour ' + nomDe(sid) + '.' + (imp(sid) ? ' Le fichier actuel ira dans la corbeille.' : ''), imp(sid) ? 'Oui, remplacer' : 'Oui, importer')) return;
     PCT[sid] = 0; A.rendre();
     const dire = t => { PCT[sid] = Math.min(99, Math.round(t * 100)); document.querySelectorAll(`[data-rxpct="${CSS.escape(sid)}"]`).forEach(e => e.textContent = PCT[sid]); document.querySelectorAll(`[data-rxbar="${CSS.escape(sid)}"]`).forEach(e => e.value = PCT[sid]); };
-    try { const d = await A.deposer(f, dire); maj(await A.agir(sid, 'importer', { nom: f.name, type: 'application/pdf', poids: f.size, chemin: d.chemin, parts: d.parts, morceau: d.morceau })); A.toast('Rapport final importé. Relisez-le, puis cochez « Oui, rapport corrigé et final ».'); }
+    try { const d = await A.deposer(f, dire); maj(await A.agir(sid, 'importer', { nom: f.name, type: 'application/pdf', poids: f.size, chemin: d.chemin, parts: d.parts, morceau: d.morceau })); A.toast(A.juge() ? 'Rapport final importé. Relisez-le, puis cochez « Oui, rapport corrigé et final ».' : 'Rapport final importé. Loudmila est prévenue : il lui reste à le relire et à le cocher.'); }
     catch (e) { A.toast('Import impossible : ' + (e && e.message || 'réessayez dans un instant')); }
     delete PCT[sid]; A.rendre();
   }
@@ -111,11 +113,12 @@ window.EVIDENCIA_RAPFIN = A => {
     if (act === 'ouvrir') return A.ouvrir(sid);
     if (act === 'lire' || act === 'pdf') { const f = imp(sid); return f ? A[act === 'lire' ? 'lireFichier' : 'dlFichier'](sid, f) : A[act === 'lire' ? 'lireIA' : 'dlIA'](sid); }
     if (act === 'modif') { const m = modif(sid); return m && A.dlFichier(sid, m); }
-    if (!A.juge()) return; if (act === 'importer') return choisir(sid);
+    if (act === 'importer') return importe() && choisir(sid); if (!A.juge()) return;
     const q = Q[act]; if (!q || occupe || !await confirmer(q[0], q[1](sid), q[2])) return;
     return agir(sid, act, act === 'garder' ? { version: +A.ia(sid).version } : t.dataset.id ? { id: +t.dataset.id } : {}, q[3]);
   }
   document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('[data-rfx]'); if (!t) return; e.preventDefault(); e.stopPropagation(); clic(t); }, true);
   const lireFinal = sid => clic({ dataset: { rfx: 'lire', sid } }), dlFinal = sid => clic({ dataset: { rfx: 'pdf', sid } });
-  return { poser, maj, etat, fini, source, imp, iaRetiree, carte, panneau, sousIA, lireFinal, dlFinal, le, tous: () => Object.values(ETAT).filter(e => fini(e.sid)), prets: () => prets, empreinte: () => prets + JSON.stringify([ETAT, Object.values(FICH).flat().map(f => ({ ...f, lien: 0 }))]) };
+  const aCocher = () => Object.keys(FICH).filter(s => imp(s) && !fini(s)).map(imp); // importés, pas encore cochés
+  return { aCocher, poser, maj, etat, fini, source, imp, iaRetiree, carte, panneau, sousIA, lireFinal, dlFinal, le, tous: () => Object.values(ETAT).filter(e => fini(e.sid)), prets: () => prets, empreinte: () => prets + JSON.stringify([ETAT, Object.values(FICH).flat().map(f => ({ ...f, lien: 0 }))]) };
 };
