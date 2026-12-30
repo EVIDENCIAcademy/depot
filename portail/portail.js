@@ -739,7 +739,7 @@
     const remplir = () => { const t = nrm(q.value); vider(piste).append(...liste.filter(p => !t || nrm(p.nom).includes(t)).map(p => h('button', { class: 'tuile-p', onclick: () => choisir(p.nom) },
       h('div', { class: 'tp-logo' }, logo(p.nom)), h('b', {}, p.nom), h('small', {}, p.L.length + ' session' + (p.L.length > 1 ? 's' : '') + (p.proch ? ' · Prochaine le ' + dateFr(p.proch, true).replace(/^\S+ /, '') : ''))))); };
     q.addEventListener('input', () => { remplir(); E.filtres.q = q.value; if (E.majListe) E.majListe(q.value); });
-    const fl = n => h('button', { class: 'fleche', onclick: () => piste.scrollBy({ left: n * 520, behavior: 'smooth' }) }, n < 0 ? '‹' : '›');
+    const fl = n => h('button', { class: 'fleche', 'aria-label': n < 0 ? 'Défiler vers la gauche' : 'Défiler vers la droite', onclick: () => piste.scrollBy({ left: n * 520, behavior: 'smooth' }) }, n < 0 ? '‹' : '›');
     ajout(c, h('div', { class: 'bandeau-p' }, h('div', { class: 'bp-haut' }, h('h3', {}, '🔎 Rechercher par partenaire'), q, fl(-1), fl(1)), piste,
       h('p', {}, liste.length + (liste.length > 1 ? ' partenaires' : ' partenaire') + ' · ceux qui ont une session à venir passent en premier · touchez un logo pour voir toutes ses sessions, y compris les précédentes.')));
     remplir();
@@ -3734,7 +3734,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 133;
+  const VERSION_PORTAIL = 134;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.LX && LX.occupe()) || (window.EVR && EVR.occupe()) || document.documentElement.dataset.loOuvert || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé
@@ -3763,4 +3763,41 @@ function bindRi2(m){
   setInterval(verifierVersion, 20000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { verifierVersion(); if (E.vue === 'messages' && E.wa) marquerVu(E.wa.k); } });
   demarrer();
+})();
+/* Étiquettes des icônes : le nom de l'action apparaît au survol (souris), à l'appui (téléphone) et au clavier. Même code dans l'application et dans les portails. */
+(() => {
+  if (window.__etiq) return; window.__etiq = 1;
+  const SEL = 'button,a[href],[role=button],summary,label,[data-etiq]', bulle = document.createElement('div');
+  bulle.className = 'etiq'; bulle.setAttribute('aria-hidden', 'true'); if ('popover' in bulle) bulle.popover = 'manual';
+  let cible = null, minut = 0;
+  const nom = e => {
+    const t = (e.textContent || '').trim(), dessin = e.querySelector('svg,img');
+    if ((t.match(/\p{L}/gu) || []).length > 2 || (/\d/.test(t) && !dessin) || (!t && !dessin && !e.matches('button,[role=button]')) || e.querySelector('input:not([type=file]),select,textarea')) return '';
+    return (e.title || e.dataset.etiqT || e.getAttribute('aria-label') || dessin?.querySelector?.('title')?.textContent || dessin?.alt || '').trim();
+  };
+  const cache = () => {
+    clearTimeout(minut); minut = 0; if (!cible) return;
+    if (cible.dataset.etiqT) { if (!cible.title) cible.title = cible.dataset.etiqT; delete cible.dataset.etiqT; }
+    cible = null; try { bulle.hidePopover?.(); } catch {} bulle.classList.remove('vu');
+  };
+  const montre = (e, duree) => {
+    if (e === cible) { if (duree) { clearTimeout(minut); minut = setTimeout(cache, duree); } return; }
+    const n = nom(e); cache(); if (!n) return;
+    cible = e; if (e.title) { e.dataset.etiqT = e.title; if (!e.getAttribute('aria-label')) e.setAttribute('aria-label', e.title); e.removeAttribute('title'); }
+    bulle.textContent = n; if (!bulle.isConnected) document.body.append(bulle);
+    try { bulle.showPopover?.(); } catch {} bulle.classList.add('vu'); bulle.style.left = bulle.style.top = '0px';
+    const r = e.getBoundingClientRect(), b = bulle.getBoundingClientRect(), L = document.documentElement.clientWidth;
+    bulle.style.left = Math.round(Math.max(6, Math.min(L - b.width - 6, r.left + r.width / 2 - b.width / 2))) + 'px';
+    bulle.style.top = Math.round(r.top - b.height - 6 > 4 ? r.top - b.height - 6 : r.bottom + 6) + 'px';
+    if (duree) minut = setTimeout(cache, duree);
+  };
+  const de = ev => ev.target instanceof Element ? ev.target.closest(SEL) : null, O = { capture: true, passive: true };
+  addEventListener('pointerover', ev => { if (ev.pointerType === 'touch') return; const e = de(ev); if (e) montre(e); else cache(); }, O);
+  addEventListener('pointerdown', ev => { const e = de(ev); if (ev.pointerType === 'touch') { if (e) montre(e, 1400); else cache(); } }, O);
+  addEventListener('click', () => setTimeout(() => { if (cible && !minut && !cible.isConnected) cache(); }, 60), O);
+  document.documentElement.addEventListener('pointerleave', ev => { if (ev.pointerType !== 'touch') cache(); });
+  addEventListener('focusin', ev => { const e = de(ev); if (e && e.matches(':focus-visible') && !minut) montre(e); }, O);
+  addEventListener('focusout', ev => { if (cible === de(ev) && !minut) cache(); }, O);
+  addEventListener('keydown', ev => { if (ev.key === 'Escape') cache(); }, O);
+  addEventListener('scroll', () => { if (cible) cache(); }, O); addEventListener('blur', cache);
 })();
