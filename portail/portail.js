@@ -3734,7 +3734,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 124;
+  const VERSION_PORTAIL = 130;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.LX && LX.occupe()) || (window.EVR && EVR.occupe()) || document.documentElement.dataset.loOuvert || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé
@@ -3749,7 +3749,8 @@ function bindRi2(m){
     try {
       const [v] = await api('p_portail?select=version');
       if (v && ((v.version >= 24 && !E.total) || (v.version >= 26 && !E.direct) || (v.version >= 41 && !E.arch) || (v.version >= 44 && !E.lt)) && !occupe()) { location.reload(); return; }
-      if (v && v.version > VERSION_PORTAIL && !occupe()) { toast('Nouvelle version de l\'application EVIDENCIA : mise à jour…'); setTimeout(() => location.replace(location.pathname + '?v=' + v.version + (MOI ? '&moi=' + MOI : '')), 800); return; }
+      let djv = ''; try { djv = sessionStorage.getItem('ev-maj'); } catch (e) {}
+      if (v && v.version > VERSION_PORTAIL && djv !== String(v.version) && !occupe()) { try { sessionStorage.setItem('ev-maj', v.version); } catch (e) { return; } /* une seule recharge par version : jamais de boucle */ toast('Nouvelle version de l\'application EVIDENCIA : mise à jour…'); setTimeout(() => location.replace(location.pathname + '?v=' + v.version + (MOI ? '&moi=' + MOI : '')), 800); return; }
       const [sy] = await api('p_sync?select=dernier,details');
       const ref = x => x && x.details && x.details.reflet || 0, neuf = sy && E.sync && ref(sy) > ref(E.sync); // v26 : un collègue vient d'enregistrer
       if (sy && E.sync && (neuf || sy.dernier !== E.sync.dernier) && $('voile').hidden && !occupe()) {

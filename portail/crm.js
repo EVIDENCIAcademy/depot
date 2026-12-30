@@ -4,7 +4,7 @@ window.CRM = (() => {
 
 let O = null; // outils prêtés par portail.js : {api, toast, nomDe, couleur, photoDe, cle, equipe, courriel, montrer}
 const hote = window.document.createElement('div'), rac = hote.attachShadow({mode: 'open'});
-hote.id = 'crm-hote'; rac.innerHTML = '<link rel="stylesheet" href="crm.css?v=128"><link rel="stylesheet" href="volets-ecrans.css?v=1"><div id="main"></div><div id="drawer" class="drawer"><div id="panel" class="panel" role="dialog" aria-modal="true"></div></div>';
+hote.id = 'crm-hote'; rac.innerHTML = '<link rel="stylesheet" href="crm.css?v=130"><link rel="stylesheet" href="volets-ecrans.css?v=1"><div id="main"></div><div id="drawer" class="drawer"><div id="panel" class="panel" role="dialog" aria-modal="true"></div></div>';
 // Le CRM croit parler à une page entière : on lui donne la sienne, isolée du reste de l'application.
 const document = {getElementById: id => rac.getElementById(id), querySelector: s => rac.querySelector(s), querySelectorAll: s => rac.querySelectorAll(s), createElement: t => window.document.createElement(t), addEventListener: (t, f, o) => rac.addEventListener(t, f, o), get activeElement(){ return rac.activeElement; }, body: rac};
 // La sécurité du site refuse les styles écrits dans le HTML : ils sont posés un par un, avant l'affichage.
