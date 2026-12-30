@@ -57,7 +57,7 @@ footer{flex-wrap:wrap}#etat{flex:1 1 0;min-width:0}footer .go,footer .r{flex:non
 <div id="vi" hidden></div><header><img src="logo_blanc.png" alt="EVIDENCIA"><span id="titre">Assessment MBA Corporate</span></header>
 <div class="barre" id="barre" hidden><i><b></b></i><i><b></b></i></div>
 <main id="m" aria-live="polite"><div class="seul"><p>Chargement…</p></div></main><footer id="f" hidden></footer>
-<script src="commun.js?v=7"></script><script src="langues.js?v=7"></script>
+<script src="commun.js?v=8"></script><script src="langues.js?v=8"></script>
 <script>
 (function(){
 var esc0=window.esc,esc=function(s){return esc0(s).replace(/ ([:;?!»])/g,'\u00a0$1')};
@@ -74,7 +74,7 @@ function cerv(k,c){var z=Z[k]||'50% 50%',i='<img src="v/cerveau_zone.webp" alt="
 function reste(){var t=0;for(var i=pos;i<E.length;i++)t+=E[i].sec||0;return Math.max(1,Math.round(t/60))}
 function visite(){var v=document.getElementById('vi');v.hidden=!VIS;if(!VIS)return;v.innerHTML='<span>'+T.vis+'</span><button data-g="0">'+T.deb+'</button><button data-g="1">'+T.pa1+'</button><button data-g="i2">'+T.pa2+'</button>'+(EXR?'<a href="rapport.html#'+EXR+'" target="_blank" rel="noopener">'+T.vr+'</a>':'');v.querySelectorAll('button').forEach(function(b){b.onclick=function(){var g=b.dataset.g;aller(g=='i2'?E.findIndex(function(e){return e.t=='intro2'}):+g)}})}
 function mel(a,g){var s=0,i;for(i=0;i<g.length;i++)s=(s*31+g.charCodeAt(i))>>>0;a=a.slice();for(i=a.length-1;i>0;i--){s=(s*1664525+1013904223)>>>0;var k=Math.floor(s/4294967296*(i+1)),x=a[i];a[i]=a[k];a[k]=x}return a}
-function civ(){return T[D.civilite=='Madame'?'Me':'Mr']+' '+D.nom}
+function civ(){return VIS?'Madame, Monsieur [Nom du manager]':T[D.civilite=='Madame'?'Me':'Mr']+' '+D.nom}
 if(!/^[0-9a-f]{32}$/.test(J)){msg('<h1>Votre lien est incomplet</h1><p>Ouvrez à nouveau le lien reçu par e-mail, en entier. S\'il ne fonctionne toujours pas, répondez simplement à cet e-mail : l\'équipe EVIDENCIA vous en enverra un autre.</p>');return}
 rpc('assess_ouvrir',{p_jeton:J}).then(function(d){
  if(d.erreur){msg('<h1>Ce lien n\'est pas reconnu</h1><p>Répondez à l\'e-mail qui le contenait : l\'équipe EVIDENCIA vous en enverra un autre.</p>');return}
