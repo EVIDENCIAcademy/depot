@@ -155,7 +155,7 @@ document.addEventListener('submit', e => { if (e.target && e.target.id === 'crm-
 const maPh = () => { const ph = O.photoDe(O.cle), n = mName(O.cle); return `<span class="vph-i" data-moi="${esc(O.cle)}">${ph ? `<img src="${esc(ph)}" alt="${esc(n)}">` : esc(n.slice(0, 2).toUpperCase())}</span>`; };
 function vCrmAcc(){
   const L = CRMP.filter(crmVis), n = (k, b) => (b && b !== 'mba' ? CRMP : L).filter(p => crmSt(p) === k && (!b || crmBl(p).includes(b))).length, D = crmDue(), dv = CRM_D.filter(d => d.type === 'devis' && d.statut === 'envoye'), sans = L.filter(p => crmOuvert(p) && !p.cons).length;
-  const N0 = CRMP.filter(p => !crmBl(p).length).length, V0 = CRMP.filter(crmVip).length, AF = [['vip0', '★', 'VIP à appeler', V0], ['', '⏰', 'Rappels à faire', D.length, 'data-vgo="crmj" data-ve="crm"'], ['sans', '👤', 'À attribuer', sans], ['ataguer', '🏷', 'À taguer', N0], ['', '📄', 'Devis sans réponse', dv.length, 'data-vgo="crmdoc" data-ve="crm"']].filter(x => x[3]);
+  const N0 = CRMP.filter(p => !crmBl(p).length).length, V0 = CRMP.filter(crmVip).length, AF = [['vip0', '★', 'VIP à appeler', V0], ['', '⏰', 'Rappels à faire', D.length, 'data-vgo="crmj" data-ve="crm"'], ['', '🎯', 'Intéressés sans rappel', CRMP.filter(p => CZ_SR.includes(crmSt(p)) && !crmRap(p)).length, 'data-cz="srv"'], ['sans', '👤', 'À attribuer', sans], ['ataguer', '🏷', 'À taguer', N0], ['', '📄', 'Devis sans réponse', dv.length, 'data-vgo="crmdoc" data-ve="crm"']].filter(x => x[3]);
   return `<div class="crm-top"><div class="vph">${maPh()}<div><h1>Relation client</h1><p class="sub"><b>${new Date().getHours() < 18 ? 'Bonjour' : 'Bonsoir'} ${esc(mName(O.cle))}</b> · Du premier contact à l'inscription : où en est chaque prospect, et qui rappeler aujourd'hui.</p></div></div><button type="button" class="btn" data-crm="new" data-b="">+ Nouveau prospect</button></div>
   ${crmCherche()}
   <h2 class="vh2">${CZA.tout() ? 'La journée de l\'équipe' : 'Votre journée'}</h2><div class="cz-acc">${vCrmRap(1)}</div>
@@ -212,6 +212,10 @@ function crmNotesH(p){
   `; }
 // patch274 : la fiche suivante, dans l'ordre de la liste au moment où l'on a ouvert la première (une note ne change pas cet ordre)
 const crmSuiv = id => { const i = CRM_SUITE.indexOf(id); if (!id || i < 0) return null; for (const x of CRM_SUITE.slice(i + 1)){ const p = CRMP.find(y => y.id === x); if (p && crmSt(p) !== 'perdu') return p; } return null; };
+// patch279 : créer une fiche, l'essentiel d'abord ; les autres champs restent, sous « Plus d'informations »
+function czCourt(P2){ const f = P2.querySelector('#cf-form'), L = k => f.querySelector('#cf-' + k)?.closest('label'); if (!f || !L('nom')) return; const d = document.createElement('details'); d.className = 'w cf-plus'; d.innerHTML = '<summary>Plus d\'informations (facultatif)</summary><div class="f"></div>'; const z = d.querySelector('div');
+  for (const e of [L('ville'), L('source'), L('promo'), L('effectif'), L('type'), f.querySelector('#cf-ent')]) if (e) z.append(e);
+  f.prepend(...['nom', 'tel', 'email', 'fonction', 'entreprise', 'cons'].map(L).filter(Boolean)); f.querySelector('[type=submit]').closest('.w').before(d); f.querySelector('#cf-nom').focus(); }
 function crmOpen(id, tab, b){
   FICHE = id || ''; FICHE_T = tab || ''; if (RAP_P !== FICHE) RAP_P = ''; const P2 = document.getElementById('panel'), neuf = !id, p = neuf ? {id: '', etape: 'nouveau', offres: [b || (CRM_BL[ESP] ? ESP : 'mba')], cons: ME_M ? ME_M.id : ''} : CRMP.find(x => x.id === id);
   if (!p){ toast('Fiche introuvable'); return; } tab = neuf ? 'fic' : tab || 'act';
@@ -294,7 +298,7 @@ function crmOpen(id, tab, b){
   P2.querySelectorAll('[data-rq]').forEach(e => e.onclick = ev => { ev.stopPropagation(); const d = today(); d.setDate(d.getDate() + +e.dataset.rq); if (d.getDay() === 5) d.setDate(d.getDate() + 1); $('#cf-rd').value = ymd(d); P2.querySelectorAll('[data-rq]').forEach(x => x.setAttribute('aria-pressed', String(x === e))); $('#cf-rh').focus(); });
   { const e = $('#cf-rx'); if (e) e.onclick = ev => { ev.stopPropagation(); RAP_P = ''; re(); }; }
   { const e = $('[data-crm=rapfait]'); if (e) e.onclick = async ev => { ev.stopPropagation(); if (await agir('crm_rappel_fait', {p_id: p.id})){ toast('Rappel terminé'); re(); } }; }
-  const ff = $('#cf-form'); if (ff){ $('#cf-type').onchange = e => { $('#cf-ent').hidden = e.target.value !== 'b2b'; }; $('#cf-memec').onclick = () => { for (const k of ['nom', 'tel', 'email']) $('#cf-pa-' + k).value = $('#cf-' + k).value; }; }
+  const ff = $('#cf-form'); if (ff && neuf) czCourt(P2); if (ff){ $('#cf-type').onchange = e => { $('#cf-ent').hidden = e.target.value !== 'b2b'; }; $('#cf-memec').onclick = () => { for (const k of ['nom', 'tel', 'email']) $('#cf-pa-' + k).value = $('#cf-' + k).value; }; }
   if (ff) ff.onsubmit = async e => { e.preventDefault(); const d = {}; for (const k of ['nom', 'fonction', 'entreprise', 'tel', 'email', 'ville', 'promo']) d[k] = $('#cf-' + k).value.trim(); d.type = $('#cf-type').value; if (d.type === 'b2b'){ d.fisc = {}; d.pay = {}; for (const k of [...CRM_FI.map(x => x[0]), 'activite']) d.fisc[k] = $('#cf-fi-' + k).value.trim(); for (const [k] of CRM_PA) d.pay[k] = $('#cf-pa-' + k).value.trim(); if (d.pay.email && !crmMailOk(d.pay.email)){ toast('E-mail du contact de paiement non valide'); return; } } { const s = $('#cf-source').value; if (s !== crmSrc(p)) d.source = s; }
     d.offres = [...ff.querySelectorAll('[data-of]:checked')].map(x => x.dataset.of);
     d.tags = crmTagSync(p, d);
@@ -782,6 +786,7 @@ document.addEventListener('click', e => {
   if (a === 'rf'){ CZ.f = CZ.f === k && !t.closest('.cz-acc') ? '' : k; if (view !== 'crmrap') volGo('crmrap', 'crm'); render(); setTimeout(() => document.getElementById('cz-qui')?.scrollIntoView({block: 'start', behavior: 'smooth'}), 60); }
   if (a === 'filv'){ Object.assign(CRMF, CZ_0, {ct: '', fil: true, mode: 'liste', n: 50}); volGo('crm', 'crm'); render(); }
   if (a === 'fco'){ CRMF.cons = CRMF.cons === k ? '' : k; CRMF.n = 50; render(); foc(); }
+  if (a === 'srv'){ Object.assign(CRMF, CZ_0, {ct: '', sr: '1', mode: 'liste', n: 50}); volGo('crm', 'crm'); render(); }
   if (a === 'fsr'){ CRMF.sr = CRMF.sr ? '' : '1'; if (CRMF.sr && !CZ_SR.includes(CRMF.st)) CRMF.st = ''; CRMF.n = 50; render(); foc(); }
   if (a === 'fst'){ CRMF.st = CRMF.st === k ? '' : k; if (CRMF.st && !CZ_SR.includes(CRMF.st)) CRMF.sr = ''; CRMF.n = 50; render(); foc(); } if (a === 'fct'){ CRMF.ct = CRMF.ct === k ? '' : k; CRMF.n = 50; render(); foc(); } if (a === 'fdo'){ CRMF.dos = CRMF.dos === k ? '' : k; CRMF.n = 50; render(); foc(); }
   if (a === 'rem'){ const d = CRM_D.find(x => x.id === k), p = d && CRMP.find(x => x.id === d.pid); if (p) crmOffNew(p, d.tarif, true); }

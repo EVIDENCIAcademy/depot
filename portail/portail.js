@@ -20,7 +20,7 @@
     ['accueil', 'Accueil', '🏠', '*'], ['choix', 'Choix du volet', '🏠', '*'], ['journee', 'Ma journée', '🏠', 'journee'], ['monplanning', 'Mon planning', '📅', 'planning'], ['taches', 'Mes tâches', '✅', 'taches'], ['messages', 'Messagerie', '💬', '*'],
     ['sessions', 'Sessions', '📚', 'sessions'], ['prospection', 'Prospection MBA Corporate', '📈', 'prospection'], ['planning', 'Planning', '🗓️', 'planning'], ['documents', 'Suivi des documents', '📨', 'documents'], ['equipe', 'Tâches de l\'équipe', '👥', 'equipe'], ['monrapport', 'Mon rapport', '📊', '*'],
     ['logistique', 'Logistique', '✈️', 'logistique'], ['traiteur', 'Traiteur', '🍽️', 'logistique'], ['rapports', 'Rapport post-formation', '📝', 'rapports'], ['evaluations', 'Évaluations à chaud', '⭐', 'evaluations'], ['dossiers', 'Dossiers post-formation', '🗂️', 'dossiers'], ['envois', 'Envois de la semaine', '📤', 'envois'], ['attestations', 'Attestations', '🎓', 'attestations'], ['repertoire', 'Répertoire', '📇', 'repertoire'],
-    ...['crmacc', 'crm', 'crmj', 'crmrap', 'crmdoc', 'crmcamp', 'crmoff', ...VOL_PR].map(v => [v, 'CRM', '👥', 'crm']), ...['facfac', 'facav', 'facdev', 'facbc', 'faccli', 'facfour'].map(v => [v, 'Facturation EVIDENCIA', '🧾', '*'])]; // v68 : la facturation s'ouvre quand la base répond oui (E.fac) ; CRM : module 'crm', donné personne par personne
+    ...['crmacc', 'crm', 'crmj', 'crmrap', 'crmdoc', 'crmcamp', 'crmoff', ...VOL_PR].map(v => [v, 'CRM', '👥', 'crm']), ...['facfac', 'facav', 'facdev', 'facbc', 'faccli', 'facfour', 'facrap'].map(v => [v, 'Facturation EVIDENCIA', '🧾', '*'])]; // v68 : la facturation s'ouvre quand la base répond oui (E.fac) ; CRM : module 'crm', donné personne par personne
   // Code couleur de l'application (option B) : collaborateurs et portefeuilles
   const EQUIPE = {
     sabrina: ['Sabrina', '#38B6FF', 'Chargée de compte'], rahim: ['Rahim', '#072F61', 'Chargé de compte'],
@@ -335,9 +335,9 @@
   const inter = s => cfNom(s.data.formateur, s.data.titre), memeInt = (a, b) => { const A = cfTok(inter(a)).split(' ').filter(Boolean), B = cfTok(inter(b)).split(' ').filter(Boolean); if (!A.length || !B.length) return false; const [x, y] = A.length <= B.length ? [A, B] : [B, A]; return x.length >= 2 ? x.every(w => y.includes(w)) : A.join(' ') === B.join(' '); };
   const doublon = (a, b) => { const n = s => nrm(s.data.titre).replace(/[^a-z0-9]+/g, ' ').trim(); return n(a) === n(b) && a.debut === b.debut; };
   function conflits() {
-    const L = E.sessions.filter(s => !exclue(s) && (s.fin || s.debut) >= auj() && inter(s)), c = new Map();
-    for (const x of L) for (const y of L) if (x !== y && memeInt(x, y) && x.debut <= (y.fin || y.debut) && y.debut <= (x.fin || x.debut) && !cfOk(x, y)) c.set(x.id, y);
-    return c;
+    const L = E.sessions.filter(s => !exclue(s) && (s.fin || s.debut) >= auj() && inter(s)), c = new Map(); let n = 0;
+    for (const x of L) for (const y of L) if (x !== y && memeInt(x, y) && x.debut <= (y.fin || y.debut) && y.debut <= (x.fin || x.debut) && !cfOk(x, y)) { c.set(x.id, y); n++; }
+    c.paires = n / 2; return c; // un conflit = deux sessions : même nombre que dans l'écran Planning et chez la direction
   }
   function alertes() {
     const A = [], aj = auj(), pf = monPf() ? 'moi' : 'tous';
@@ -536,7 +536,7 @@
     document.title = (nv + rg ? '(' + (nv + rg) + ') ' : '') + 'Application EVIDENCIA';
     const ouv = mesTaches().filter(t => !estFini(t)), retard = ouv.some(t => etatTache(t)[0] === 'retard');
     const docTodo = filtrerPf(E.sessions, monPf() ? 'moi' : 'tous').filter(x => !exclue(x) && x.debut <= ajoutJours(auj(), 14) && (x.fin || x.debut) >= ajoutJours(auj(), -7) && D(x).todo).length;
-    const cpt = { journee: [al.length, rouges ? 'rouge' : ''], taches: [ouv.length, retard ? 'rouge' : ''], documents: [docTodo, docTodo ? 'rouge' : ''], planning: [conflits().size, 'rouge'], monplanning: [mesSessions().filter(s => (s.fin || s.debut) >= auj() && s.debut <= ajoutJours(auj(), 7) && D(s).todo).length, 'rouge'],
+    const cpt = { journee: [al.length, rouges ? 'rouge' : ''], taches: [ouv.length, retard ? 'rouge' : ''], documents: [docTodo, docTodo ? 'rouge' : ''], planning: [conflits().paires, 'rouge'], monplanning: [mesSessions().filter(s => (s.fin || s.debut) >= auj() && s.debut <= ajoutJours(auj(), 7) && D(s).todo).length, 'rouge'],
       rapports: [nvx.filter(n => n.nid.startsWith('rap:')).length, 'orange'], evaluations: [nvx.filter(n => n.nid.startsWith('ev:')).length, 'orange'],
       messages: [nvx.filter(n => n.nid.startsWith('msg:')).length, 'rouge'] };
     const menu = vider($('menu'));
@@ -553,8 +553,8 @@
     crmacc: ['Accueil et chiffres', 'pilotage'], crm: ['Mes prospects', 'prospects'], crmj: ['Rappels', 'evenements'], crmrap: ['Rapport du jour', 'rapports'], crmdoc: ['Offres et devis', 'facturation'], crmcamp: ['Campagnes', 'envois'], crmoff: ['Offres standard', 'dossiers'], crm_mba: ['Prospects (CRM)', 'prospects', 'Les prospects MBA Corporate'], crm_fc: ['Prospects (CRM)', 'prospects', 'Les prospects de la formation continue'],
     accmg: ['Accueil', 'accueil'], mgplan: ['Planning', 'planning'], mgint: ['Intervenants', 'equipe'], mgpart: ['Participants', 'repertoire'], mgcas: ['Mini-cas', 'documents'], mgpfe: ['Projets de fin d\'études', 'promotions'], mgel: ['E-learning', 'sessions'], mgavis: ['Avis', 'evaluations'], mgmsg: ['Messagerie', 'messages'], mgacc: ['Accès', 'dossiers'],
     acccert: ['Accueil', 'accueil'], crm_cert: ['Prospects', 'prospects'], cat_cert: ['Certificats', 'dossiers'], prod_cert: ['Sessions de certificats', 'planning'], accel: ['Accueil', 'accueil'], crm_el: ['Prospects', 'prospects'], cat_el: ['Parcours e-learning', 'dossiers'], prod_el: ['Déploiements clients', 'planning'], accas: ['Accueil', 'accueil'], crm_as: ['Prospects', 'prospects'], cat_as: ['Types d\'assessments', 'dossiers'], prod_as: ['Évaluations', 'planning'],
-    facdev: ['Devis', 'documents'], facbc: ['Bons de commande', 'logistique'], facfac: ['Factures', 'facturation'], facav: ['Factures d\'avoir', 'facturation'], faccli: ['Clients', 'clients'], facfour: ['Fournisseurs', 'logistique'] }; // v68
-  const VOL_CRM = ['crmacc', 'crm', 'crmj', 'crmrap', 'crmdoc', 'crmcamp', 'crmoff'], VOL_FAC = ['facfac', 'facav', 'facdev', 'facbc', 'faccli', 'facfour'];
+    facdev: ['Devis', 'documents'], facbc: ['Bons de commande', 'logistique'], facfac: ['Factures', 'facturation'], facav: ['Factures d\'avoir', 'facturation'], faccli: ['Clients', 'clients'], facfour: ['Fournisseurs', 'logistique'], facrap: ['Rapports', 'facturation'] }; // v68
+  const VOL_CRM = ['crmacc', 'crm', 'crmj', 'crmrap', 'crmdoc', 'crmcamp', 'crmoff'], VOL_FAC = ['facfac', 'facav', 'facdev', 'facbc', 'faccli', 'facfour', 'facrap'];
   const VOLS = { mba: { nom: 'MBA Corporate', ico: 'promotions', eq: ['mohamed', 'akila', 'imene', 'radia', 'amine'], main: ['prospection', 'crm_mba', 'sessions', 'planning', 'repertoire'], plus: ['rapports', 'evaluations', 'attestations', 'envois', 'dossiers', 'logistique'] },
     fc: { nom: 'Formation continue', ico: 'sessions', eq: ['sabrina', 'rahim', 'ouarda', 'loudmila', 'lynda', 'mohamed', 'amine'], main: ['sessions', 'planning', 'rapports', 'evaluations', 'documents', 'crm_fc'], plus: ['logistique', 'traiteur', 'attestations', 'envois', 'dossiers', 'repertoire'] } };
   const VOL_POSTE = { ouarda: ['logistique', 'traiteur', 'attestations'], loudmila: ['dossiers', 'attestations'], sabrina: ['attestations'], rahim: ['attestations'] }; // les écrans du poste restent toujours visibles
@@ -612,7 +612,7 @@
   function vAccueil(c) {
     const e = SC() === 'mba' ? 'mba' : 'fc', V = VOLS[e], L = volListe(e), aj = auj(), A = E.sessions.filter(s => !exclue(s) && s.esp === e && (s.fin || s.debut) >= aj).sort((x, y) => x.debut.localeCompare(y.debut)), sem = A.filter(s => s.debut <= ajoutJours(aj, 7)), N = nouveautes();
     const pl = (n, un, des) => n ? n + ' ' + (n > 1 ? des : un) : '';
-    const nb = { sessions: pl(sem.length, 'dans les 7 jours', 'dans les 7 jours'), planning: pl(conflits().size, 'session en conflit', 'sessions en conflit'), documents: pl(E.volDoc, 'en retard', 'en retard'), rapports: pl(N.filter(n => n.nid.startsWith('rap:')).length, 'nouveau', 'nouveaux'), evaluations: pl(N.filter(n => n.nid.startsWith('ev:')).length, 'nouvelle', 'nouvelles') };
+    const nb = { sessions: pl(sem.length, 'dans les 7 jours', 'dans les 7 jours'), planning: pl(conflits().paires, 'conflit', 'conflits'), documents: pl(E.volDoc, 'en retard', 'en retard'), rapports: pl(N.filter(n => n.nid.startsWith('rap:')).length, 'nouveau', 'nouveaux'), evaluations: pl(N.filter(n => n.nid.startsWith('ev:')).length, 'nouvelle', 'nouvelles') };
     const tu = (ico, lib, sous, n, go, chaud, v) => h('button', { type: 'button', class: 'vtu' + (chaud ? ' chaud' : ''), 'data-tuile': v, onclick: go }, h('span', { class: 'vtu-i' }, volIco(ico, 28)), h('b', {}, lib), h('small', {}, sous || ''), n ? h('em', {}, n) : null);
     enteteMoi(c, V.nom, [h('b', {}, salut()), ' · ' + JOURS_L[new Date().getDay()] + ' ' + dateFr(aj, true).replace(/^\S+ /, '')], 'Accueil');
     ajout(c, blocNouvelles(), blocMission());
@@ -833,7 +833,7 @@
     const d = (Array.isArray(s.data.renvdem) ? s.data.renvdem : []).find(x => x && x.k === k && !x.fait && !x.bloque); return d ? { le: d.le, par: d.par || '' } : null; };
   const renvoiBloque = (s, k) => (Array.isArray(s.data.renvdem) ? s.data.renvdem : []).filter(x => x && x.k === k && x.bloque && !x.fait).pop() || null;
   const dernierRenvoi = (s, k) => (Array.isArray(s.data.renvois) ? s.data.renvois : []).filter(x => x && x.k === k && x.le).sort((x, y) => String(y.le).localeCompare(String(x.le)))[0] || null;
-  const TXT_RENVOI = 'Votre confirmation est transmise à l\'application de la direction : elle part dans la minute si celle-ci est ouverte, sinon en moins de deux heures (du dimanche au jeudi, de 8 h à 19 h). L\'application fait alors le contrôle qualité et envoie l\'e-mail depuis hkeddari@evidencia.dz, avec les copies habituelles, exactement comme un renvoi demandé dans l\'application.';
+  const TXT_RENVOI = 'Votre confirmation est transmise à l\'application de la direction : elle part dans la minute si celle-ci est ouverte, sinon en moins de deux heures (du dimanche au jeudi, de 8 h à 19 h). L\'application fait alors le contrôle qualité et envoie l\'e-mail depuis ia@evidencia.dz, avec les copies habituelles, exactement comme un renvoi demandé dans l\'application.';
   // ---------- Main complète (22/12) : dates corrigibles, tous les renvois, fiche modifiable, support et scan déposés par l'équipe ----------
   const DEJA = { j7: 'j7env', j2: 'j2env', fp: 'fpenv', ev: 'qrenv', rp: 'rpenv', sp: 'spenv' };
   const ENVX_K = { j7: 'j7', j2: 'j2', fp: 'fp', ev: 'qr', rp: 'rp', sp: 'sp' };
@@ -3767,7 +3767,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 139;
+  const VERSION_PORTAIL = 140;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.LX && LX.occupe()) || (window.EVR && EVR.occupe()) || document.documentElement.dataset.loOuvert || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé
