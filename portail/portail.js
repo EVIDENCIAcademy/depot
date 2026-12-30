@@ -554,7 +554,7 @@
   const VOL_CRM = ['crmacc', 'crm', 'crmj', 'crmrap', 'crmdoc', 'crmcamp', 'crmoff'], VOL_FAC = ['facfac', 'facav', 'facdev', 'facbc', 'faccli', 'facfour'];
   const VOLS = { mba: { nom: 'MBA Corporate', ico: 'promotions', eq: ['mohamed', 'akila', 'imene', 'radia', 'amine'], main: ['prospection', 'crm_mba', 'sessions', 'planning', 'repertoire'], plus: ['rapports', 'evaluations', 'attestations', 'envois', 'dossiers', 'logistique'] },
     fc: { nom: 'Formation continue', ico: 'sessions', eq: ['sabrina', 'rahim', 'ouarda', 'loudmila', 'lynda', 'mohamed', 'amine'], main: ['sessions', 'planning', 'rapports', 'evaluations', 'documents', 'crm_fc'], plus: ['logistique', 'traiteur', 'attestations', 'envois', 'dossiers', 'repertoire'] } };
-  const VOL_POSTE = { ouarda: ['logistique', 'traiteur', 'attestations'], loudmila: ['dossiers', 'attestations'], sabrina: ['attestations'], mohamed: ['attestations'] }; // les écrans du poste restent toujours visibles
+  const VOL_POSTE = { ouarda: ['logistique', 'traiteur', 'attestations'], loudmila: ['dossiers', 'attestations'], sabrina: ['attestations'], rahim: ['attestations'] }; // les écrans du poste restent toujours visibles
   const VOL_COMMUN = ['journee', 'monplanning', 'taches', 'messages', 'equipe', 'monrapport'];
   const deux = () => !!E.profil && (E.profil.scope === 'tout' || double());
   const volListe = e => { const V = VOLS[e] || VOLS.fc, pr = (VOL_POSTE[E.profil.cle] || []).filter(v => e === 'fc' || v === 'attestations'); return { main: [...V.main, ...V.plus.filter(v => pr.includes(v))].filter(visible), plus: V.plus.filter(v => !pr.includes(v)).filter(visible) }; };
@@ -593,7 +593,7 @@
     const pb = document.querySelector('.pres-bloc'); if (pb && menu.nextElementSibling !== pb) menu.after(pb); // « Qui est en ligne » : sous les volets
   }
   function ouvrirVolet(e) { if (deux() && SC() !== e) { choisirVolet(e); E.pile = []; } aller('accueil'); }
-  function choisirVolet(e) { E.volet = e; localStorage.setItem('ev-volet-' + E.profil.cle, e); E.tout = (E.brut || []).filter(dansEcole); E.sessions = E.tout; E.filtres.pf = 'tous'; }
+  function choisirVolet(e, passage) { E.volet = e; if (!passage) localStorage.setItem('ev-volet-' + E.profil.cle, e); E.tout = (E.brut || []).filter(dansEcole); E.sessions = E.tout; E.filtres.pf = 'tous'; }
   // À l'ouverture, pour qui travaille dans les deux volets : on choisit, on y va directement
   function vChoix(c) {
     const aj = auj(), n = (E.brut || []).filter(s => s.esp === 'fc' && !exclue(s) && (s.fin || s.debut) >= aj && s.debut <= ajoutJours(aj, 7)).length, nl = E.msgs ? E.msgs.filter(nonLu).length : 0;
@@ -628,7 +628,7 @@
   }
   const boutonRetour = () => E.vue === 'accueil' && !E.pile.length ? null : h('button', { type: 'button', class: 'btn btn-petit', 'data-retour': '1', title: 'Revenir à l\'écran précédent (Alt + ←)', onclick: reculer }, '← Retour');
   function aller(v, racine, empile) {
-    if (v === 'attestations' && double() && SC() === 'mba' && (VOL_POSTE[E.profil.cle] || []).includes(v)) choisirVolet('fc'); // v129 : les attestations se travaillent dans le volet Formation continue
+    if (v === 'attestations' && double() && SC() === 'mba' && (VOL_POSTE[E.profil.cle] || []).includes(v)) choisirVolet('fc', true); // v129 : les attestations se travaillent dans le volet Formation continue
     if (deux() && !visible(v)) { const e = SC() === 'fc' ? 'mba' : 'fc', av = E.volet; choisirVolet(e); if (!visible(v)) choisirVolet(av); } // un lien ouvre aussi son volet
     const meme = E.vue === v, y0 = scrollY; if (!meme && E.perime) { E.rep = null; E.perime = false; if (E.logi) relireLogi(); }
     if (!racine && !empile && E.vue && !meme) empiler();
@@ -2845,9 +2845,9 @@ function bilanCalc(ev, rets, a, b, jourDe){
     return out;
   }
   const canonAp = (n, p) => (nrm(n) + ' ' + nrm(p)).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').sort().join(' ');
-  const estOuarda = () => !!E.profil && E.profil.cle === 'ouarda'; // elle seule coche « Préparées », après vérification
-  function prepAilleurs(r, on) { if (on) return toast('Ouarda a vérifié ces attestations. Elle seule peut décocher « Préparées ».'); toast('Seule Ouarda coche « Préparées », après vérification. Pour lui envoyer le lot : « Préparer les attestations ».'); genAttest(r.id); }
-  async function envoyerAttest(sid, o, dit) { if (o.op === 'et' && o.k === 'prep' && !estOuarda()) { prepAilleurs({ id: sid }, !o.v); return false; } try { await envoyerRetour('champ', sid, JSON.stringify({ at: o })); toast(dit || 'C\'est noté.'); lateral(); return true; } catch (e) { toast('Échec : ' + e.message); return false; } }
+  const estOuarda = () => !!E.profil && E.profil.cle === 'ouarda', peutPrep = () => !!E.profil && ['ouarda', 'sabrina', 'loudmila', 'rahim'].includes(E.profil.cle); // qui coche « Préparées » (direction, 30/12)
+  function prepAilleurs(r, on) { if (on) return toast('La case « Préparées » n\'est pas ouverte à votre compte.'); toast('La case « Préparées » n\'est pas ouverte à votre compte.'); genAttest(r.id); }
+  async function envoyerAttest(sid, o, dit) { if (o.op === 'et' && o.k === 'prep' && !peutPrep()) { prepAilleurs({ id: sid }, !o.v); return false; } try { await envoyerRetour('champ', sid, JSON.stringify({ at: o })); toast(dit || 'C\'est noté.'); lateral(); return true; } catch (e) { toast('Échec : ' + e.message); return false; } }
   // v88 : le prochain numéro vient du registre commun ; la base le donne aussitôt, à la suite, et jamais deux fois
   async function suiteNumeros(r, n) { await registreAtt().charger(); const an = String(r.fin || r.debut).slice(0, 4), d = registreAtt().dernier(an) + 1; return refTxt(an, d) + (n > 1 ? ' à ' + refTxt(an, d + n - 1) : ''); }
   function boutonNumeros(r, n, apres) {
@@ -2887,7 +2887,7 @@ function bilanCalc(ev, rets, a, b, jourDe){
     // 3) Étapes, FedEx, observations
     if (peut) {
       ajout(c, h('h3', { style: { marginTop: '16px' } }, '✅ Étapes'), h('div', { class: 'puces' }, AT_ET.map(([k, l]) => { const att = attente.find(x => x.op === 'et' && x.k === k), on = att ? !!att.v : r.et[k]; let ok = false;
-        return h('button', { class: 'chip' + (on ? ' actif' : ''), onclick: async e => { if (k === 'prep' && !estOuarda()) return prepAilleurs(r, on); if (on && !ok) { ok = true; e.currentTarget.textContent = 'Décocher « ' + l + ' » ?'; return; } e.currentTarget.disabled = true; await envoyerAttest(cible, { op: 'et', k, v: !on }, l + (on ? ' : décoché.' : ' : noté.')); rouvrir(); } }, (on ? '✓ ' : '○ ') + l + (att ? ' ⟳' : '')); })));
+        return h('button', { class: 'chip' + (on ? ' actif' : ''), onclick: async e => { if (k === 'prep' && !peutPrep()) return prepAilleurs(r, on); if (on && !ok) { ok = true; e.currentTarget.textContent = 'Décocher « ' + l + ' » ?'; return; } e.currentTarget.disabled = true; await envoyerAttest(cible, { op: 'et', k, v: !on }, l + (on ? ' : décoché.' : ' : noté.')); rouvrir(); } }, (on ? '✓ ' : '○ ') + l + (att ? ' ⟳' : '')); })));
       for (const [f, l, m] of [['fedex', 'N° de suivi FedEx', 40], ['obs', 'Observations', 400]]) { const att = attente.find(x => x.op === 'champ' && x.f === f), i = h('input', { type: 'text', maxlength: String(m), value: att ? att.v : r.d[f] || '' });
         ajout(c, h('label', {}, l, i), h('button', { class: 'btn btn-petit', onclick: async e => { const v = i.value.trim(); if (v === (r.d[f] || '')) return toast('Aucun changement.'); e.target.disabled = true; if (await envoyerAttest(cible, { op: 'champ', f, v, a: r.d[f] || '' })) rouvrir(); else e.target.disabled = false; } }, 'Enregistrer')); }
     }
@@ -2901,7 +2901,7 @@ function bilanCalc(ev, rets, a, b, jourDe){
   // v87 : registre des attestations, repris du fichier Drive ; toute l'équipe le remplit, la base refuse un numéro déjà pris
   let RGM = null;
   function registreAtt() { if (RGM) return RGM; const rpc = (f, x) => api('rpc/' + f, { method: 'POST', body: JSON.stringify(x) });
-    RGM = window.EVIDENCIA_REGISTRE({ direct: false, lire: async () => { const x = await rpc('p_registre_lire', {}); E.rgDer = x.dernier; return x; }, ecrire: p => rpc('p_registre_ecrire', { p }), confirmer: async t => confirm(t), toast, prep: estOuarda });
+    RGM = window.EVIDENCIA_REGISTRE({ direct: false, lire: async () => { const x = await rpc('p_registre_lire', {}); E.rgDer = x.dernier; return x; }, ecrire: p => rpc('p_registre_ecrire', { p }), confirmer: async t => confirm(t), toast, prep: peutPrep });
     setInterval(() => { if (RGM.el.isConnected && !document.hidden) RGM.charger(); }, 30000); return RGM; }
   function poserRegistre(z) { const M = registreAtt(); M.theme(document.documentElement.classList.contains('sombre') ? 'dark' : 'light'); M.attacher(z); M.charger(); }
   function vAttestations(c) {
@@ -2919,7 +2919,7 @@ function bilanCalc(ev, rets, a, b, jourDe){
     const refaire = k => { const y = window.scrollY, z = c.querySelector('.at-zone'), x = z ? z.scrollLeft : 0; aller('attestations', !E.pile.length); window.scrollTo(0, y); const z2 = document.querySelector('.at-zone'); if (z2) z2.scrollLeft = x; const b = [...document.querySelectorAll('.at-b')].find(q => q.dataset.k === k); if (b) b.focus({ preventScroll: true }); };
     const caseAt = (r, k, l) => { const on = r.et[k], qui = r.titre || r.id;
       if (!attModifiable(r)) return h('span', { class: 'ic ' + (on ? 'ok' : 'wait'), title: attRaison(r), onclick: () => toast(attRaison(r)) }, on ? '✓' : '○');
-      return h('button', { type: 'button', class: 'ic at-b ' + (on ? 'ok' : 'wait'), 'data-k': r.id + ':' + k, 'aria-pressed': String(!!on), 'aria-label': l + ' : ' + qui, title: on ? l + ' : cliquez deux fois pour décocher' : 'Cocher « ' + l + ' »', onclick: async e => { const b = e.currentTarget; e.stopPropagation(); if (k === 'prep' && !estOuarda()) return prepAilleurs(r, on);
+      return h('button', { type: 'button', class: 'ic at-b ' + (on ? 'ok' : 'wait'), 'data-k': r.id + ':' + k, 'aria-pressed': String(!!on), 'aria-label': l + ' : ' + qui, title: on ? l + ' : cliquez deux fois pour décocher' : 'Cocher « ' + l + ' »', onclick: async e => { const b = e.currentTarget; e.stopPropagation(); if (k === 'prep' && !peutPrep()) return prepAilleurs(r, on);
         if (on && !b.dataset.ok) { b.dataset.ok = '1'; b.textContent = '✕'; b.classList.add('at-sur'); toast('Cliquez encore une fois pour décocher « ' + l + ' ».'); setTimeout(() => { if (b.isConnected && !b.disabled) { delete b.dataset.ok; b.textContent = '✓'; b.classList.remove('at-sur'); } }, 5000); return; }
         b.disabled = true; b.textContent = '…';
         if (await envoyerAttest(cibleAt(r), { op: 'et', k, v: !on }, l + (on ? ' : décoché.' : ' : noté.'))) { if (E.vue === 'attestations') refaire(r.id + ':' + k); } else { b.disabled = false; b.textContent = on ? '✓' : '○'; } } }, on ? '✓' : '○'); };
@@ -3540,7 +3540,7 @@ function bindRi2(m){
   })();
 
   // ---------- v57 : Sessions, Planning, Suivi des documents, Dossiers et Envois, repris tels quels de l'application (ecrans.js) ----------
-  let EC0 = null; const EC = () => EC0 = EC0 || window.EVIDENCIA_ECRANS({ poserRegistre, registreAtt, fichePartenaire, version: VERSION_PORTAIL, libre, E, h, ajout, vider, api, toast, aller, empiler, boutonRetour, fermerPanneau, ouvrirPanneau, ficheSession, nouvelleSession, creationsEnAttente, valEtape, envoyerRetour, sessionDe, deux, SC, lateral, JM, renvoyer, peutRenvoyer, boutonMarquer, fichePresence, pdfPresence, pdfEval, LOGO_EXT, logoCle, exclue, valMarq, complements, ficheAttest, genAttest, pdfAttest, envoyerAttest, attEnAttente, attModifiable, rangAttest, cibleAt, attRaison, telecharger, imprimer, chargerLogi, ficheLogi, nouvelleLogi, peutLogi, alea, carteTache, formTache, photoDe, INITIALES, initiales, nomComplet, marquerLu, ouvrirNotifications, cloche, dansPerim, estOuarda, prepAilleurs });
+  let EC0 = null; const EC = () => EC0 = EC0 || window.EVIDENCIA_ECRANS({ poserRegistre, registreAtt, fichePartenaire, version: VERSION_PORTAIL, libre, E, h, ajout, vider, api, toast, aller, empiler, boutonRetour, fermerPanneau, ouvrirPanneau, ficheSession, nouvelleSession, creationsEnAttente, valEtape, envoyerRetour, sessionDe, deux, SC, lateral, JM, renvoyer, peutRenvoyer, boutonMarquer, fichePresence, pdfPresence, pdfEval, LOGO_EXT, logoCle, exclue, valMarq, complements, ficheAttest, genAttest, pdfAttest, envoyerAttest, attEnAttente, attModifiable, rangAttest, cibleAt, attRaison, telecharger, imprimer, chargerLogi, ficheLogi, nouvelleLogi, peutLogi, alea, carteTache, formTache, photoDe, INITIALES, initiales, nomComplet, marquerLu, ouvrirNotifications, cloche, dansPerim, peutPrep, prepAilleurs });
 
   // ---------- v96 : contact direct Ouarda / chargés de compte (contact.js), relié à la Messagerie et aux Tâches ----------
   const lxSess = s => ({ id: s.id, client: s.data.client || '', titre: s.data.titre || '', debut: s.debut || '', fin: s.fin || '', pf: s.pf || s.data.pf || '' });
@@ -3734,7 +3734,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 130;
+  const VERSION_PORTAIL = 131;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.LX && LX.occupe()) || (window.EVR && EVR.occupe()) || document.documentElement.dataset.loOuvert || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé

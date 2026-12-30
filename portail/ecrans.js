@@ -1,7 +1,7 @@
 // EVIDENCIA · v57 : écrans repris TELS QUELS de l'application de la direction. Fichier produit par construire_v57.mjs : ne pas le modifier ici.
 // Chaque écran s'affiche dans une zone isolée (shadow DOM) avec les styles de l'application : rien ne déborde sur le reste du site, et inversement.
 window.EVIDENCIA_ECRANS = P0 => {
-  const { E, h, libre, ajout, vider, api, toast, aller, empiler, boutonRetour, fermerPanneau, ouvrirPanneau, ficheSession, nouvelleSession, creationsEnAttente, valEtape, envoyerRetour, sessionDe, deux, SC, lateral, JM, renvoyer, peutRenvoyer, boutonMarquer, fichePresence, pdfPresence, pdfEval, LOGO_EXT, logoCle, exclue, valMarq, complements, ficheAttest, genAttest, pdfAttest, envoyerAttest, attEnAttente, attModifiable, rangAttest, cibleAt, attRaison, telecharger, imprimer, chargerLogi, ficheLogi, nouvelleLogi, peutLogi, alea, carteTache, formTache, photoDe, INITIALES, initiales, nomComplet, marquerLu, ouvrirNotifications, cloche, dansPerim, estOuarda, prepAilleurs } = P0;
+  const { E, h, libre, ajout, vider, api, toast, aller, empiler, boutonRetour, fermerPanneau, ouvrirPanneau, ficheSession, nouvelleSession, creationsEnAttente, valEtape, envoyerRetour, sessionDe, deux, SC, lateral, JM, renvoyer, peutRenvoyer, boutonMarquer, fichePresence, pdfPresence, pdfEval, LOGO_EXT, logoCle, exclue, valMarq, complements, ficheAttest, genAttest, pdfAttest, envoyerAttest, attEnAttente, attModifiable, rangAttest, cibleAt, attRaison, telecharger, imprimer, chargerLogi, ficheLogi, nouvelleLogi, peutLogi, alea, carteTache, formTache, photoDe, INITIALES, initiales, nomComplet, marquerLu, ouvrirNotifications, cloche, dansPerim, peutPrep, prepAilleurs } = P0;
   const hote = document.createElement('div'); hote.className = 'jm2'; const racine = hote.attachShadow({ mode: 'open' });
   const corps = document.createElement('div'); corps.className = 'corps prem'; const zoneMain = document.createElement('main'); zoneMain.id = 'main'; corps.append(zoneMain);
   const feuille = document.createElement('link'); feuille.rel = 'stylesheet'; feuille.href = 'ecrans.css?v=' + P0.version;
@@ -126,7 +126,7 @@ function prio(s){
     if (!appl.length) return ['Non applicable','x',8,0];
     if (!missing(s).length) return ['Validé','g',7,0];
     if (isOld(s)) return ['À vérifier','v',3,missing(s).length];
-    if (!m) return ['Attestations chez Ouarda','s',6,0];
+    if (!m) return ['Attestations à préparer','s',6,0];
   }
   if (T) return ['En retard','r',0,T];
   if (J) return ['À faire aujourd\'hui','o',1,J];
@@ -415,7 +415,7 @@ function loMontre(r, k){
   if (!N.length) return r.fini ? {e: 'fait', t: 'Envoyé'} : {e: 'fait', t: 'Envoyé', d: noms(F)};
   return F.length || N.some(a => c[a].e === 'cours') ? {e: 'cours', t: 'En cours', d: 'reste : ' + noms(N), tard} : {e: 'todo', t: 'À faire', d: N.length < 3 ? noms(N) : '', tard};
 }
-// « Attestations préparées » : Ouarda seule la coche, après vérification (règle de la direction) ; le reste est ouvert à tous ceux qui ont la Logistique
+// « Attestations préparées » : Ouarda, Sabrina, Loudmila et Rahim la cochent (direction, 30/12) ; le reste est ouvert à tous ceux qui ont la Logistique
 const loMain = k => LOA.peut() && (k !== 'pat' || LOA.prep());
 const loDit = (c, v, l, on, cl) => `<button type="button" class="lo-ch${on ? ' on' : ''}${cl ? ' ' + cl : ''}" data-loch="${esc(c)}" data-v="${v}" aria-pressed="${!!on}">${l}</button>`;
 // Ce que les anciennes fiches savent déjà (hôtel, vol, référence) se lit ici, sans montant
@@ -429,7 +429,7 @@ function loMenu(r, k){
   else if (k === 'vol') h = `<div class="lo-chs">${loDit(id + a, 'fait:route', '🚗 Par la route', x.e === 'fait' && x.m === 'route', 'fait')}${loDit(id + a, 'na', 'Pas de transport', x.e === 'na', 'fait')}${loDit(id + a, 'cours:avion', '✈️ Avion, en cours', x.e === 'cours', 'cours')}${loDit(id + a, 'fait:avion', '✈️ Billet pris', x.e === 'fait' && x.m === 'avion', 'fait')}</div>`;
   else if (k === 'fourn') h = `<div class="lo-chs">${loDit(id + a, 'na:oran', '🏫 École Oran (Bir El Djir)', x.e === 'na' && x.m === 'oran', 'fait')}${loDit(id + a, 'na:bz', '🏫 École Bab Ezzouar', x.e === 'na' && x.m === 'bz', 'fait')}${loDit(id + a, 'cours:hors', '📦 Hors école, à envoyer', x.e === 'cours', 'cours')}${loDit(id + a, 'fait:hors', '✓ Hors école, envoyé', x.e === 'fait', 'fait')}</div><p class="lo-no">Dans nos écoles, il n'y a rien à envoyer. La réponse se reporte dans FedEx.</p>`;
   else if (k === 'trait') h = trMenu(r);
-  else if (k === 'att' && !loMain('pat')) h = `<p class="lo-no">${x.e === 'fait' ? '✓ Ouarda les a vérifiées.' : 'Ouarda coche cette case elle-même, après avoir vérifié le lot.'}</p>`;
+  else if (k === 'att' && !loMain('pat')) h = `<p class="lo-no">${x.e === 'fait' ? '✓ Préparées et vérifiées.' : 'La case « Préparées » n\'est pas ouverte à votre compte.'}</p>`;
   else if (k !== 'fedex') h = `<div class="lo-chs">${loDit(id + a, 'todo', 'Pas encore', x.e === 'todo')}${loDit(id + a, 'cours', 'En cours', x.e === 'cours', 'cours')}${loDit(id + a, 'fait', k === 'att' ? '✓ Préparées' : '✓ Générée', x.e === 'fait', 'fait')}</div>`;
   else h = LO_K.fedex[2].filter(b => !r.c[b].x).map(b => { const no = b === 'four' && r.c[b].e === 'na', f = r.c[b].e === 'fait' || no; return `<button type="button" class="lo-fx${f ? ' fait' : ''}" role="checkbox" aria-checked="${f}" data-loch="${esc(id + b)}" data-v="${f ? 'todo' : 'fait'}"><i aria-hidden="true">${f ? '✓' : ''}</i>${LO_A[b][0]} ${LO_A[b][3]}<small>${no ? "pas d'envoi" + (LO_FO[r.c[b].m] ? ', ' + LO_FO[r.c[b].m] : '') : f ? (b === 'four' ? 'envoyées' : b === 'attest' ? 'envoyées' : 'envoyée') : r.c[b].e === 'na' ? 'rien à envoyer' : ''}</small></button>`; }).join('');
   if (k === 'hotel' || k === 'vol') h += loInfos(r.s, k) + `<button type="button" class="lo-li" data-lee="${esc(r.s.id)}">📎 Joindre ${k === 'vol' ? 'le billet' : 'la réservation'}</button>`;
@@ -451,7 +451,7 @@ function loLigne(r){
 function loBloc(L){
   return `<div class="lo-tab"><table class="lo-tb n8"><thead><tr><th>Session</th>${LO_COL.map(k => (k === 'att' ? '<th class="lo-h">Observations</th>' : '') + `<th class="lo-h">${LO_K[k][1]}</th>`).join('')}</tr></thead><tbody>${L.map(loLigne).join('')}</tbody></table></div>`;
 }
-const loRep = c => c.endsWith('|trait') ? `<span class="lo-nb">${trX(c.split('|')[0]).rep ? '' : `<button type="button" class="lo-m fait" data-ltx="${esc(c)}">Pas de traiteur</button>`}<button type="button" class="lo-m cours" data-lonx="${esc(c)}">Ouvrir</button></span>` : !loMain(c.split('|')[1]) ? '<small class="lo-no">Ouarda vérifie</small>' : `<span class="lo-nb">${[['fait', 'Fait'], ['cours', 'En cours'], ['todo', 'Non fait']].map(([v, l]) => `<button type="button" class="lo-m ${v}" data-lor="${v}" data-loc="${esc(c)}"${LOA.peut() ? '' : ' disabled'}>${l}</button>`).join('')}</span>`;
+const loRep = c => c.endsWith('|trait') ? `<span class="lo-nb">${trX(c.split('|')[0]).rep ? '' : `<button type="button" class="lo-m fait" data-ltx="${esc(c)}">Pas de traiteur</button>`}<button type="button" class="lo-m cours" data-lonx="${esc(c)}">Ouvrir</button></span>` : !loMain(c.split('|')[1]) ? '<small class="lo-no">À vérifier</small>' : `<span class="lo-nb">${[['fait', 'Fait'], ['cours', 'En cours'], ['todo', 'Non fait']].map(([v, l]) => `<button type="button" class="lo-m ${v}" data-lor="${v}" data-loc="${esc(c)}"${LOA.peut() ? '' : ' disabled'}>${l}</button>`).join('')}</span>`;
 const loCloche = I => !LO.cl ? '' : `<section class="lo-cl" aria-label="En instance"><div class="lo-clt"><b>${I.length ? 'En instance : où en êtes-vous ?' : '✓ Rien en instance'}</b><button type="button" class="lo-x" data-locl aria-label="Fermer">✕</button></div>${I.slice(0, LO.nb).map(x => `<div class="lo-n"><span class="lo-ni" aria-hidden="true">${LO_A[x.k][0]}</span><span class="lo-nt"><b>${esc(x.titre)}</b><small>${esc(x.sous)}</small></span>${loRep(x.c)}</div>`).join('')}${I.length > LO.nb ? `<button type="button" class="lo-p" data-lonb>Voir la suite (${I.length - LO.nb})</button>` : ''}</section>`;
 const loFait = r => (r.fini ? LO_T : LO_AV).every(k => loOk(r.c[k].e));
 // Couleur d'une session, d'un jour ou d'une semaine : rouge s'il y a du retard, vert si tout est fait, bleu ciel si c'est en cours
@@ -474,7 +474,7 @@ function loAgenda(){
 }
 // Le mot d'accueil : ce qui est prêt, puis la prochaine chose à faire, ouverte d'un clic
 function loMot(R, sem){
-  const moi = LOA.prep(), n = sem(0).filter(loFait).length, av = R.av.find(r => loW(r.s.debut) <= 2 && loW(r.s.debut) >= 0) || R.ap.filter(r => loW(r.s.debut) >= -1 && LO_AP.some(k => !loOk(r.c[k].e) && loMain(k)))[0], k = av && (av.fini ? LO_AP : LO_AV).find(k => !loOk(av.c[k].e) && loMain(k)), ph = LOA.photo(), col = k && LO_COL.find(y => LO_K[y][2].includes(k));
+  const moi = LOA.ouarda(), n = sem(0).filter(loFait).length, av = R.av.find(r => loW(r.s.debut) <= 2 && loW(r.s.debut) >= 0) || R.ap.filter(r => loW(r.s.debut) >= -1 && LO_AP.some(k => !loOk(r.c[k].e) && loMain(k)))[0], k = av && (av.fini ? LO_AP : LO_AV).find(k => !loOk(av.c[k].e) && loMain(k)), ph = LOA.photo(), col = k && LO_COL.find(y => LO_K[y][2].includes(k));
   const fait = n > 1 ? `${n} formations sont prêtes cette semaine.` : n ? 'Une formation est prête cette semaine.' : '';
   return `<div class="lo-ou"><span class="lo-ph">${/^data:image\//.test(ph || '') ? `<img src="${ph}" alt="Ouarda">` : 'OR'}</span><div><h1>${LO.bons ? 'Traiteur' : 'Logistique'}</h1><p class="lo-mot"><b>${moi ? 'Bonjour Ouarda' : 'Le volet d\'Ouarda'}</b>${fait ? ' · ' + fait : ''}</p>${k ? `<button type="button" class="lo-nx" data-lonx="${esc(av.s.id + '|' + col)}">👉 ${n ? 'Ensuite' : 'Pour commencer'} : <b>${LO_A[k][2][0].toLowerCase() + LO_A[k][2].slice(1)}</b>, ${esc(av.s.client)}, ${loPer(av.s)}</button>` : '<p class="lo-mot">✓ Tout est prêt pour les trois semaines. Bravo !</p>'}</div></div>`;
 }
@@ -888,7 +888,7 @@ async function trEnregistrer(){
 }
 function trMot(){
   const ph = LOA.photo(), n = trSem(0).flatMap(trBons).filter(x => x.st !== 'ok' || x.err).length;
-  return `<div class="lo-ou"><span class="lo-ph">${/^data:image\//.test(ph || '') ? `<img src="${ph}" alt="Ouarda">` : 'OR'}</span><div><h1>Traiteur</h1><p class="lo-mot"><b>${LOA.prep() ? 'Bonjour Ouarda' : 'Les commandes d\'Ouarda'}</b>${n ? ` · ${n} bon${trS(n)} à envoyer cette semaine` : ''}</p></div>${TR.t && TR.t.env ? trNuBt() : ''}</div>`;
+  return `<div class="lo-ou"><span class="lo-ph">${/^data:image\//.test(ph || '') ? `<img src="${ph}" alt="Ouarda">` : 'OR'}</span><div><h1>Traiteur</h1><p class="lo-mot"><b>${LOA.ouarda() ? 'Bonjour Ouarda' : 'Les commandes d\'Ouarda'}</b>${n ? ` · ${n} bon${trS(n)} à envoyer cette semaine` : ''}</p></div>${TR.t && TR.t.env ? trNuBt() : ''}</div>`;
 }
 // Le choix de la semaine : jamais avant la semaine en cours
 function trSemaines(){
@@ -993,7 +993,7 @@ function trEcrire(D, o, bon){
   return {objet: `${an ? 'Annulation de commande' : D.nature === 'rectificatif' ? 'Rectificatif, annule et remplace' : 'Commande'} · ${an ? '' : D.total + ' box · '}${j} · ${D.num}`, texte: P.join('\n\n')};
 }
 /* ===== fin de la checklist logistique ===== */
-const loRac = () => racine, LOA = {peut: () => peutLogi(), prep: () => !!E.profil && E.profil.cle === 'ouarda', photo: () => ((E.annu && E.annu.get('ouarda')) || {}).photo, srv: (a, p) => api('rpc/p_logi_envoi', { method: 'POST', body: JSON.stringify({ p_action: a, p }) }),
+const loRac = () => racine, LOA = {peut: () => peutLogi(), prep: () => peutPrep(), ouarda: () => !!E.profil && E.profil.cle === 'ouarda', photo: () => ((E.annu && E.annu.get('ouarda')) || {}).photo, srv: (a, p) => api('rpc/p_logi_envoi', { method: 'POST', body: JSON.stringify({ p_action: a, p }) }),
   etape: (s, k, v) => envoyerRetour('etape', s.id, JSON.stringify({k, v})).then(lire),
   et: (s, k, v) => envoyerRetour('champ', s.id, JSON.stringify({at: {op: 'et', k, v}})).then(lire),
   logist: (s, v) => envoyerRetour('champ', s.id, JSON.stringify({m: {logist: v}})).then(lire), rub: b => aller(b ? 'traiteur' : 'logistique', !E.pile.length), nbapp: (s, v) => envoyerRetour('champ', s.id, JSON.stringify({m: {nbapp: v}})).then(lire),
@@ -2403,7 +2403,7 @@ function bindAttn(m){
   on('[data-atx]', 'click', e => { const id = e.currentTarget.dataset.atx; AT.open.has(id) ? AT.open.delete(id) : AT.open.add(id); rr(); });
   on('[data-atsel]', 'change', e => { const id = e.currentTarget.dataset.atsel; e.currentTarget.checked ? AT.sel.add(id) : AT.sel.delete(id); rr(); });
   const all = m.querySelector('#at-all'); if (all) all.addEventListener('click', e => e.stopPropagation()); if (all) all.onchange = () => { m.querySelectorAll('[data-atsel]').forEach(c => all.checked ? AT.sel.add(c.dataset.atsel) : AT.sel.delete(c.dataset.atsel)); rr(); };
-  on('[data-atk]', 'change', async e => { const c = e.currentTarget; if (c.dataset.atk === 'prep' && !estOuarda()){ const on = !c.checked, id = c.dataset.atid; render(); return prepAilleurs({ id }, on); } c.disabled = true; await atSetStep(c.dataset.atid, c.dataset.atk, c.checked); render(); });
+  on('[data-atk]', 'change', async e => { const c = e.currentTarget; if (c.dataset.atk === 'prep' && !peutPrep()){ const on = !c.checked, id = c.dataset.atid; render(); return prepAilleurs({ id }, on); } c.disabled = true; await atSetStep(c.dataset.atid, c.dataset.atk, c.checked); render(); });
   on('[data-atak]', 'change', async e => { const c = e.currentTarget; c.disabled = true; await atSetStep(c.dataset.atid, c.dataset.atak, c.checked, [c.dataset.ata]); render(); });
   on('[data-atf]', 'change', e => { const c = e.currentTarget; atSetField(c.dataset.atid, c.dataset.atf, c.value.trim().slice(0, c.dataset.atf === 'obs' ? 400 : 40)); });
   on('[data-atf]', 'keydown', e => { if (e.key === 'Enter') e.currentTarget.blur(); });
@@ -2419,7 +2419,7 @@ function bindAttn(m){
   on('[data-atpv]', 'click', e => { const [id, k] = e.currentTarget.dataset.atpv.split('|'); atPreview(id, k); });
   on('[data-at1]', 'click', async e => { const b = e.currentTarget, [id, k] = b.dataset.at1.split('|'); b.disabled = true; await atGenPdf(id, [k], 'un'); b.disabled = false; });
   const more = m.querySelector('#at-more'); if (more) more.onclick = () => { AT.lim += 60; rr(); };
-  const bk = v => async () => { const k = m.querySelector('#at-bk').value; if (!k){ toast('Choisissez une étape'); return; } if (k === 'prep' && !estOuarda()){ toast('C\'est Ouarda qui coche « Préparées », après vérification.'); return; } const ids = [...AT.sel].filter(id => m.querySelector(`[data-atsel="${CSS.escape(id)}"]`) || ATD[id] || atSess(id));
+  const bk = v => async () => { const k = m.querySelector('#at-bk').value; if (!k){ toast('Choisissez une étape'); return; } if (k === 'prep' && !peutPrep()){ toast('La case « Préparées » n\'est pas ouverte à votre compte.'); return; } const ids = [...AT.sel].filter(id => m.querySelector(`[data-atsel="${CSS.escape(id)}"]`) || ATD[id] || atSess(id));
     if (!confirm(`${v ? 'Cocher' : 'Décocher'} « ${AT_ET.find(x => x[0] === k)[1]} » pour ${ids.length} formation(s) ?`)) return;
     let n = 0; for (const id of ids){ if (await atSetStep(id, k, v)) n++; } AT.sel.clear(); toast(`${n} formation(s) mise(s) à jour`); render(); };
   const b1 = m.querySelector('#at-bk1'); if (b1) b1.onclick = bk(true); const b0 = m.querySelector('#at-bk0'); if (b0) b0.onclick = bk(false);
@@ -2562,7 +2562,7 @@ function dsInfo(s){
   if (s.pres === 'Oui') { if (ph === 'apres') fait('fp', 'Présence et évaluations récupérées (coché dans la session)'); fait('ev', 'Présence et évaluations récupérées (coché dans la session)'); }
   if (s.rapport === 'Oui') fait('rp', 'Rapport transmis au client');
   for (const [k] of DS_COLS) { const v = R[k]; if (v.st !== 'todo') continue; const lim = rgEchDoc(s, k, ph); v.afaire = k !== 'at' || rgOuarda();
-    if (!lim || ymd(today()) <= lim) { v.st = 'part'; v.lib = 'À faire'; v.txt += lim ? ' · dans les délais, jusqu\'au ' + rgJour(lim) : ''; } else if (!v.afaire) { v.st = 'wait'; v.lib = 'Suivi par Ouarda'; } }
+    if (!lim || ymd(today()) <= lim) { v.st = 'part'; v.lib = 'À faire'; v.txt += lim ? ' · dans les délais, jusqu\'au ' + rgJour(lim) : ''; } else if (!v.afaire) { v.st = 'wait'; v.lib = 'À suivre'; } }
   const vals = Object.values(R), app = vals.filter(x => x.st !== 'na');
   const next = DS_COLS.map(([k]) => [k, R[k]]).find(([, x]) => x.st === 'todo') || DS_COLS.map(([k]) => [k, R[k]]).find(([, x]) => x.afaire);
   return {s, ph, d, e, R, done: app.filter(x => x.st === 'ok').length, tot: app.length, todo: vals.filter(x => x.st === 'todo').length, reste: vals.filter(x => x.afaire).length, next: next ? (() => { const l = DS_COLS.find(c => c[0] === next[0])[1], t = next[1].st === 'todo' ? String(next[1].txt).split(' · ').pop() : String(next[1].txt).split(' · ')[0]; return nrm(t).startsWith(nrm(l).split(' ')[0]) ? t : l + ' : ' + t; })() : ''};
@@ -2627,7 +2627,7 @@ function tbInfo(s){
   C.docs = s.docs === 'N/A' ? na : d ? {st: 'ok', t: s.docs || 'Mail', p: le ? 'le ' + dsD(le) : ''} : aF('docs', 'À envoyer');
   C.rapport = s.rapport === 'N/A' ? na : s.rapport === 'Oui' ? {st: 'ok', t: 'Transmis', p: s.daterap ? 'le ' + dsD(s.daterap) : ''} : aF('rapport', 'À transmettre');
   const f = loAtt(s.id) || {}, N = (f.ap || []).filter(a => !a.ann && a.ref).map(a => a.ref), der = s.attfin || N[N.length - 1] || '', num = der ? 'dernier n° ' + der : '', env = loParti(s);
-  C.attest = s.attest === 'N/A' ? na : env ? {st: 'ok', t: 'Envoyées', p: [s.dateatt ? 'le ' + dsD(s.dateatt) : '', num].filter(Boolean).join(' · ')} : loPrep(s.id) ? {st: 'part', t: 'Préparées, à envoyer', p: num} : der ? {st: 'part', t: 'À vérifier par Ouarda', p: num} : aF('attest', 'À préparer');
+  C.attest = s.attest === 'N/A' ? na : env ? {st: 'ok', t: 'Envoyées', p: [s.dateatt ? 'le ' + dsD(s.dateatt) : '', num].filter(Boolean).join(' · ')} : loPrep(s.id) ? {st: 'part', t: 'Préparées, à envoyer', p: num} : der ? {st: 'part', t: 'À vérifier', p: num} : aF('attest', 'À préparer');
   const fd = typeof facFactDe === 'function' ? facFactDe(s.id) : null, no = s.facture || (fd && fd.num) || '', reg = s.regle === 'Oui' ? 'réglée' : '';
   C.factenv = s.factenv === 'N/A' ? na : s.factenv === 'Oui' ? {st: 'ok', t: 'Envoyée', p: [no, s.datefact ? 'le ' + dsD(s.datefact) : '', reg].filter(Boolean).join(' · ')} : no ? {st: 'part', t: 'Générée, à envoyer', p: no} : aF('factenv', 'À générer');
   if (isMBA(s)){ if (C.docs.st === 'todo') C.docs = {st: 'wait', t: 'À renseigner'}; C.rapport = C.attest = C.factenv = na; } // modules MBA : seulement la logistique des documents
