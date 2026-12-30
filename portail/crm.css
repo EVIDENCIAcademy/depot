@@ -191,3 +191,5 @@ td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top;font-
 /* Supprimer une offre : direction seulement (30/12/2026) */
 .cz-ow{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;align-content:start}.cz-ow .btn.crm-sup{display:inline-flex;align-items:center;justify-self:end;gap:6px;padding:7px 14px;font-size:13px}.cz-ow .crm-sup i{font-style:normal;font-size:15px;line-height:1}.crm-dr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding-right:14px}.crm-dr+.crm-dr,.crm-dr+.crl,.crl+.crm-dr{border-top:1px solid var(--line)}.btn.crm-sup{color:light-dark(#B3261E,#FF9A92)!important;border-color:currentColor!important;white-space:nowrap}@media(max-width:700px){.crm-dr{grid-template-columns:minmax(0,1fr)}.crm-dr .crm-sup{justify-self:start;margin:0 0 12px 20px}}
 .crm-supz{border:1px solid light-dark(#B3261E,#FF9A92)!important;margin-top:12px}.btn.crm-supo{background:#B3261E!important;border-color:#B3261E!important;color:#fff!important}
+
+.cz-pe .tav{margin-right:6px;flex:none}
