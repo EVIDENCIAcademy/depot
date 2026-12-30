@@ -554,10 +554,10 @@
   const VOL_CRM = ['crmacc', 'crm', 'crmj', 'crmrap', 'crmdoc', 'crmcamp', 'crmoff'], VOL_FAC = ['facfac', 'facav', 'facdev', 'facbc', 'faccli', 'facfour'];
   const VOLS = { mba: { nom: 'MBA Corporate', ico: 'promotions', eq: ['mohamed', 'akila', 'imene', 'radia', 'amine'], main: ['prospection', 'crm_mba', 'sessions', 'planning', 'repertoire'], plus: ['rapports', 'evaluations', 'attestations', 'envois', 'dossiers', 'logistique'] },
     fc: { nom: 'Formation continue', ico: 'sessions', eq: ['sabrina', 'rahim', 'ouarda', 'loudmila', 'lynda', 'mohamed', 'amine'], main: ['sessions', 'planning', 'rapports', 'evaluations', 'documents', 'crm_fc'], plus: ['logistique', 'traiteur', 'attestations', 'envois', 'dossiers', 'repertoire'] } };
-  const VOL_POSTE = { ouarda: ['logistique', 'traiteur', 'attestations'], loudmila: ['dossiers'] }; // les écrans du poste restent toujours visibles
+  const VOL_POSTE = { ouarda: ['logistique', 'traiteur', 'attestations'], loudmila: ['dossiers', 'attestations'], sabrina: ['attestations'], mohamed: ['attestations'] }; // les écrans du poste restent toujours visibles
   const VOL_COMMUN = ['journee', 'monplanning', 'taches', 'messages', 'equipe', 'monrapport'];
   const deux = () => !!E.profil && (E.profil.scope === 'tout' || double());
-  const volListe = e => { const V = VOLS[e] || VOLS.fc, pr = (e === 'fc' && VOL_POSTE[E.profil.cle]) || []; return { main: [...V.main, ...V.plus.filter(v => pr.includes(v))].filter(visible), plus: V.plus.filter(v => !pr.includes(v)).filter(visible) }; };
+  const volListe = e => { const V = VOLS[e] || VOLS.fc, pr = (VOL_POSTE[E.profil.cle] || []).filter(v => e === 'fc' || v === 'attestations'); return { main: [...V.main, ...V.plus.filter(v => pr.includes(v))].filter(visible), plus: V.plus.filter(v => !pr.includes(v)).filter(visible) }; };
   // v81 : direction seulement. Deux modules, CRM (produits et prospects) et Direction ; les écrans et les droits sont inchangés.
   const dirU = () => !!E.profil && ['direction', 'fethi'].includes(E.profil.cle);
   const grpDe = v => VOL_FAC.includes(v) || v === 'equipe' ? 'dir' : ['repertoire', 'choix'].includes(v) || VOL_COMMUN.includes(v) ? E.grp || 'crm' : 'crm';
@@ -628,6 +628,7 @@
   }
   const boutonRetour = () => E.vue === 'accueil' && !E.pile.length ? null : h('button', { type: 'button', class: 'btn btn-petit', 'data-retour': '1', title: 'Revenir à l\'écran précédent (Alt + ←)', onclick: reculer }, '← Retour');
   function aller(v, racine, empile) {
+    if (v === 'attestations' && double() && SC() === 'mba' && (VOL_POSTE[E.profil.cle] || []).includes(v)) choisirVolet('fc'); // v129 : les attestations se travaillent dans le volet Formation continue
     if (deux() && !visible(v)) { const e = SC() === 'fc' ? 'mba' : 'fc', av = E.volet; choisirVolet(e); if (!visible(v)) choisirVolet(av); } // un lien ouvre aussi son volet
     const meme = E.vue === v, y0 = scrollY; if (!meme && E.perime) { E.rep = null; E.perime = false; if (E.logi) relireLogi(); }
     if (!racine && !empile && E.vue && !meme) empiler();
