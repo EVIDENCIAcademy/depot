@@ -162,3 +162,11 @@ td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top;font-
 .cz-cb .cz-i{margin-left:auto}button.crl-t{all:unset;cursor:pointer;color:var(--ink);font-weight:800;border-radius:6px}button.crl-t:hover{text-decoration:underline}button.crl-t:focus-visible{outline:3px solid #38B6FF;outline-offset:2px}
 .crm-tabs button[data-crm=tab][data-k=dos]{background:light-dark(#D3F0F4,#0F3F47);color:light-dark(#0B5560,#A5E6EF)}.crm-tabs button[data-crm=tab][data-k=dos][aria-selected=true]{background:#0F7480;color:#fff}
 @media(max-width:700px){#panel .crmf>.acts{flex-wrap:wrap;gap:8px}#panel .crmf>.acts .btn{flex:1 1 auto;white-space:nowrap;font-size:13px;padding:10px 6px;margin:0!important}.crmf .crm-box .crm-li li{gap:10px}.crmf .crm-box .crm-li li>span:first-child:not(:only-child){min-width:0;flex:1 1 0}.crmf .crm-box .crm-li li>b{margin-left:0}}
+
+/* Choix du type d'offre (30/12/2026) */
+.crm-ot{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.crm-otb{display:flex;gap:12px;align-items:flex-start;text-align:left;width:100%;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:14px;padding:14px;cursor:pointer;font:inherit}
+.crm-otb:hover,.crm-otb:focus-visible{border-color:var(--sky);outline:none;box-shadow:0 0 0 2px color-mix(in srgb,var(--sky) 25%,transparent)}
+.crm-otb i{font-style:normal;font-size:24px;line-height:1.1}.crm-otb span{display:grid;gap:4px}.crm-otb b{font-size:15.5px}.crm-otb small{color:var(--mut);font-size:13px}
+.crm-otb em{font-style:normal;font-size:12.5px;font-weight:700;color:var(--ink)}.crm-otb em.ok{color:light-dark(#1B7A43,#7FD6A2)}
+@media(max-width:640px){.crm-ot{grid-template-columns:1fr}}

@@ -70,15 +70,17 @@ window.COURRIEL = (() => {
     }
 
     function champ(cle, lib) { // destinataires : étiquettes à cliquer, recherche dans le Répertoire, ou adresse saisie
-      const L = B()[cle], z = h('div', { class: 'ecml-et' }), inp = h('input', { type: 'text', id: 'ecml-' + cle, placeholder: 'Nom, entreprise ou adresse', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' }), pr = h('div', { class: 'ecml-pr' }), er = h('small', { class: 'ecml-er' });
+      const L = B()[cle], z = h('div', { class: 'ecml-et' }), inp = h('input', { type: 'text', id: 'ecml-' + cle, placeholder: cle === 'cc' ? 'N\'importe quelle adresse e-mail, ou un nom' : 'Nom, entreprise ou adresse', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' }), pr = h('div', { class: 'ecml-pr' }), er = h('small', { class: 'ecml-er' });
       const pris = p => [...B().a, ...B().cc].some(y => y.email === p.email);
       const ajouter = p => { if (!pris(p)) L.push(p); inp.value = ''; er.textContent = ''; maj(); inp.focus(); };
-      const saisi = () => { const t = inp.value.trim().replace(/[;,]+$/, ''); if (!t) return true; if (!OK.test(t)) return false; const e = t.toLowerCase(); ajouter(G.find(p => p.email === e) || { nom: '', email: e }); return true; };
+      const adr = () => { const l = inp.value.replace(/[^<>;,]*<([^<>]*)>/g, ' $1 ').split(/[;,\s]+/).filter(Boolean); return l.every(x => OK.test(x)) ? [...new Set(l.map(x => x.toLowerCase()))] : null; }; // une ou plusieurs adresses, même absentes du CRM ; null si l'une n'est pas valable
+      const saisi = () => { const l = adr(); if (!l) return false; l.forEach(e => ajouter(G.find(p => p.email === e) || { nom: '', email: e })); return true; };
       function maj() {
         z.replaceChildren(...L.map(p => h('span', { class: 'ecml-e' }, h('b', {}, p.nom || p.email), p.nom ? h('small', {}, p.email) : null, h('button', { type: 'button', 'aria-label': 'Retirer ' + (p.nom || p.email), onclick: () => { L.splice(L.indexOf(p), 1); maj(); } }, '✕'))), inp);
         const m = sans(inp.value.replace(/^@/, '')).split(/\s+/).filter(Boolean), l = m.length ? G.filter(p => m.every(k => p.q.includes(k)) && !pris(p)).slice(0, 8) : cle === 'a' ? G.filter(p => p.cat === 'equipe' && !pris(p)) : [];
         pr.className = 'ecml-pr' + (m.length ? ' liste' : ''); pr.replaceChildren(...l.map(p => m.length ? h('button', { type: 'button', onclick: () => ajouter(p) }, h('b', {}, p.nom), h('span', {}, [CAT[p.cat], p.entreprise].filter(Boolean).join(' · ')), h('small', {}, p.email)) : h('button', { type: 'button', class: 'ecml-tag', title: p.nom + ' · ' + p.email, onclick: () => ajouter(p) }, '@' + prenom(p.nom))));
-        if (m.length && !l.length) pr.append(h('p', { class: 'ecml-n' }, OK.test(inp.value.trim()) ? 'Appuyez sur Entrée pour ajouter cette adresse.' : 'Aucun contact avec une adresse e-mail à ce nom. Vous pouvez saisir l\'adresse complète.'));
+        const nv = m.length ? (adr() || []).filter(e => !l.some(p => p.email === e)) : []; if (nv.length) pr.prepend(h('button', { type: 'button', onclick: () => { saisi(); } }, h('b', {}, '+ Ajouter ' + nv.join(', ')), h('small', {}, 'ou touche Entrée')));
+        else if (m.length && !l.length) pr.append(h('p', { class: 'ecml-n' }, 'Aucun contact avec une adresse e-mail à ce nom. Vous pouvez saisir l\'adresse complète.'));
       }
       inp.addEventListener('input', () => { er.textContent = ''; /[;,]$/.test(inp.value) ? saisi() || maj() : maj(); });
       inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const p = pr.querySelector('.liste > button, button'); if (!saisi() && pr.classList.contains('liste') && p) p.click(); } else if (e.key === 'Backspace' && !inp.value && L.length) { L.pop(); maj(); } });
@@ -87,7 +89,7 @@ window.COURRIEL = (() => {
 
     function ecrire() {
       if (!moi.pret) return raccorder(); onglet(0); titre.textContent = '✉ Nouvel e-mail'; const b = B();
-      const A = champ('a', 'À'), K = champ('cc', 'Copie'), zc = h('details', { open: b.cc.length > 0 }, h('summary', {}, 'Ajouter une copie (Cc)'), K.n);
+      const A = champ('a', 'À'), K = champ('cc', 'Copie (Cc), facultatif');
       const ob = h('input', { type: 'text', id: 'ecml-ob', maxlength: '250' }), tx = h('textarea', { id: 'ecml-tx', rows: '9', maxlength: '20000', placeholder: 'Écrivez votre message, ou cliquez sur 🎤 Dicter et parlez.' }), er = h('p', { class: 'ecml-er', role: 'alert' });
       ob.value = b.objet; tx.value = b.texte; ob.oninput = () => { b.objet = ob.value; }; tx.addEventListener('input', () => { b.texte = tx.value; });
       const bd = h('button', { type: 'button', class: 'ecml-b' }), et = h('p', { class: 'ecml-dict', role: 'status' }); dic = dictee(tx, bd, et);
@@ -96,7 +98,7 @@ window.COURRIEL = (() => {
       const joindre = l => { er.textContent = ''; for (const f of l) { if (!f.size) { er.textContent = '« ' + f.name + ' » est vide.'; continue; } if (b.fich.length >= NB) { er.textContent = NB + ' pièces jointes au maximum.'; break; } if (b.fich.reduce((s, y) => s + y.size, f.size) > MAX) { er.textContent = '« ' + f.name + ' » non ajouté : 10 Mo au maximum au total.'; continue; } b.fich.push(f); } majF(); };
       fi.onchange = () => { joindre([...fi.files]); fi.value = ''; }; majF();
       const suite = () => { if (!A.valider() || !K.valider()) return; er.textContent = !b.a.length ? 'Choisissez au moins un destinataire.' : b.a.length + b.cc.length > 15 ? '15 destinataires au maximum.' : !b.objet.trim() ? 'Ajoutez un objet.' : !b.texte.trim() ? 'Écrivez ou dictez votre message.' : ''; if (er.textContent) return; relire(); };
-      const f = h('div', { class: 'ecml-w' }, h('p', { class: 'ecml-de' }, 'De : ', h('b', {}, moi.nom), ' · ' + moi.adresse), A.n, zc, h('div', { class: 'ecml-l' }, h('label', { for: 'ecml-ob' }, 'Objet'), ob), h('div', { class: 'ecml-l' }, h('label', { for: 'ecml-tx' }, 'Message'), tx), et, zf, fi, er,
+      const f = h('div', { class: 'ecml-w' }, h('p', { class: 'ecml-de' }, 'De : ', h('b', {}, moi.nom), ' · ' + moi.adresse), moi.cle === 'direction' ? null : h('p', { class: 'ecml-n' }, h('button', { type: 'button', class: 'ecml-b', onclick: () => raccorder() }, '🔑 Ressaisir le mot de passe de ma boîte')), A.n, K.n, h('div', { class: 'ecml-l' }, h('label', { for: 'ecml-ob' }, 'Objet'), ob), h('div', { class: 'ecml-l' }, h('label', { for: 'ecml-tx' }, 'Message'), tx), et, zf, fi, er,
         h('div', { class: 'ecml-ft' }, bd, h('button', { type: 'button', class: 'ecml-b', onclick: () => fi.click() }, '📎 Joindre'), h('button', { type: 'button', class: 'ecml-b plein', onclick: suite }, 'Relire avant l\'envoi →')));
       f.addEventListener('dragover', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); }); f.addEventListener('drop', e => { if (e.dataTransfer?.files.length) { e.preventDefault(); joindre([...e.dataTransfer.files]); } });
       tx.addEventListener('paste', e => { const l = [...(e.clipboardData?.files || [])]; if (l.length) { e.preventDefault(); joindre(l); } });
@@ -140,7 +142,7 @@ window.COURRIEL = (() => {
       if (!l.length) return corps.replaceChildren(h('p', { class: 'ecml-n' }, 'Aucun e-mail envoyé depuis la messagerie pour l\'instant.'));
       corps.replaceChildren(h('div', { class: 'ecml-w' }, l.map(m => { const s = E[m.statut] || ['', m.statut], er = h('small', { class: 'ecml-er' }), vieux = m.statut === 'attente' && Date.now() - Date.parse(m.cree) > 9e4;
         return h('details', { class: 'ecml-m' }, h('summary', {}, h('span', { class: 'ecml-s ' + s[0] }, s[1]), h('b', {}, m.objet), h('small', {}, 'À ' + m.a.join(', ') + ' · ' + quand(m.envoye || m.cree))), m.cc.length ? h('p', { class: 'ecml-n' }, 'Copie : ' + m.cc.join(', ')) : null, h('div', { class: 'ecml-ap' }, m.texte), m.pj.length ? h('p', { class: 'ecml-n' }, '📎 ' + m.pj.map(f => f.nom).join(', ')) : null,
-          m.statut === 'erreur' ? h('p', { class: 'ecml-er' }, m.erreur) : m.statut === 'incertain' ? h('p', { class: 'ecml-er' }, 'Le serveur n\'a pas confirmé. Regardez si la copie est arrivée dans votre boîte avant d\'écrire à nouveau.') : null,
+          m.statut === 'erreur' ? h('div', {}, h('p', { class: 'ecml-er' }, m.erreur), /mot de passe/.test(m.erreur || '') && moi.cle !== 'direction' ? h('button', { type: 'button', class: 'ecml-b', onclick: () => raccorder() }, '🔑 Ressaisir le mot de passe de ma boîte') : null) : m.statut === 'incertain' ? h('p', { class: 'ecml-er' }, 'Le serveur n\'a pas confirmé. Regardez si la copie est arrivée dans votre boîte avant d\'écrire à nouveau.') : null,
           m.statut === 'erreur' || vieux ? h('button', { type: 'button', class: 'ecml-b', 'data-dsrv': '1', onclick: async e => { e.target.disabled = true; try { await o.appel('relancer', { id: m.id }); suivre(m.id); } catch (z) { er.textContent = '⚠ ' + (z.message || z); e.target.disabled = false; } } }, '↻ Réessayer l\'envoi') : null, er); })));
     }
     bN.onclick = () => { if (!occupe) ecrire(); }; bL.onclick = () => { if (!occupe) liste(); }; ecrire();
