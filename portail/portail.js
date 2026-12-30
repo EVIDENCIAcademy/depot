@@ -3757,6 +3757,7 @@ function bindRi2(m){
       }
     } catch (e) {}
   }
+  { const v = (/portail\.js\?v=(\d+)/.exec([...document.scripts].map(x => x.src).join(' ')) || [])[1]; if (v) { document.querySelectorAll('.marque span,.bandeau-logo span').forEach(x => { x.textContent = 'EVIDENCIA App · version ' + v; }); const m = document.querySelector('.barre-mobile .esp'); if (m) { m.textContent = 'v' + v; m.style.cssText = 'font-size:.8rem;font-weight:700;color:#9FD8FF'; } } }
   setInterval(verifierVersion, 20000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { verifierVersion(); if (E.vue === 'messages' && E.wa) marquerVu(E.wa.k); } });
   demarrer();
