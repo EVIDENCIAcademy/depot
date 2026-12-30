@@ -354,7 +354,7 @@ function crmDocEdit(id, pid, fam){
   $('#cd-f').addEventListener('wheel', () => { const a = P2.querySelector('input[type=number]:focus'); if (a) a.blur(); }, {passive: true}); // la molette ne change jamais un montant
   $('#b-close').onclick = () => { if (o) crmDocOpen(o.id); else crmOpen(pid, 'off'); }; $('#cd-p').onclick = () => { $('#cd-l').insertAdjacentHTML('beforeend', ln({})); libre(); $('#cd-l').lastElementChild.querySelector('textarea').focus(); }; $('#cd-f').oninput = e => { if (e.target.matches('[data-l=q],[data-l=pu],#cd-v')) libre(); nomCol(); tot(); }; $('#cd-l').onclick = e => { if (e.target.closest('[data-lx]')){ e.target.closest('.crm-ln').remove(); if (!$('.crm-ln')){ $('#cd-l').innerHTML = FIX ? vide : ln({}); if (FIX && !o) $('#cd-o').value = fam ? CRM_OT[fam][1] + ' : ' : ''; } libre(); tot(); } };
   $('#cd-ttc').onchange = e => { const v = +e.target.value, L = [...P2.querySelectorAll('.crm-ln')], q = L.length === 1 ? +L[0].querySelector('[data-l=q]').value : 0; if (!v) return; if (!q || $('#cd-v').value === ''){ toast('Possible avec une seule ligne, un nombre et une TVA'); return; } L[0].querySelector('[data-l=pu]').value = Math.round(v / (1 + $('#cd-v').value / 100) / q * 1e4) / 1e4; tot(); const f = crmTot({lignes: lire(), tva: $('#cd-v').value}).ttc; toast(!lire().length ? 'Prix unitaire calculé' : f === crmR2(v) ? 'Prix unitaire calculé' : `Prix unitaire calculé. Total le plus proche : ${crmMt(f)}`); };
-  const of = $('#cd-of'); if (of) of.onchange = () => { const x = cat.find(y => y.id === of.value); if (!x) return; if (!lire().length) $('#cd-l').innerHTML = ''; $('#cd-l').insertAdjacentHTML('beforeend', ln({d: x.nom + (x.unite ? ' (' + x.unite + ')' : '') + (x.desc ? '\n' + x.desc : ''), q: 1, pu: x.prix || ''})); if (!$('#cd-o').value) $('#cd-o').value = x.nom; else if (fam && $('#cd-o').value.trim() === CRM_OT[fam][1] + ' :') $('#cd-o').value = CRM_OT[fam][1] + ' : ' + x.nom; if (x.bloc === 'mba' && !$('#cd-t').value.trim()) $('#cd-t').value = crmMbaTxt(/entreprise/i.test(x.nom) ? 'entreprise' : 'particulier'); of.value = ''; libre(); tot(); };
+  const of = $('#cd-of'); if (of) of.onchange = () => { const x = cat.find(y => y.id === of.value); if (!x) return; if (!lire().length) $('#cd-l').innerHTML = ''; $('#cd-l').insertAdjacentHTML('beforeend', ln({d: x.nom + (x.unite ? ' (' + x.unite + ')' : '') + (x.desc ? '\n' + x.desc : ''), q: 1, pu: x.prix || ''})); if (!$('#cd-o').value) $('#cd-o').value = x.nom; else if (fam && $('#cd-o').value.trim() === CRM_OT[fam][1] + ' :') $('#cd-o').value = CRM_OT[fam][1] + ' : ' + x.nom; of.value = ''; libre(); tot(); };
   $('#cd-f').onsubmit = async e => { e.preventDefault(); const L = lire(), dit = (m, l, k) => { toast(m); const z = [...P2.querySelectorAll('.crm-ln')].filter(x => x.querySelector('[data-l=d]').value.trim() || +x.querySelector('[data-l=pu]').value)[l]; if (z) z.querySelector(`[data-l=${k}]`).focus(); }; if (FIX && !L.length){ toast('Choisissez une offre standard'); $('#cd-of').focus(); return; } if (/:\s*$/.test($('#cd-o').value)){ toast('Complétez l\'objet : le nom du programme après les deux-points'); $('#cd-o').focus(); return; } if (!L.length){ toast('Ajoutez au moins une ligne'); return; }
     { const a = L.findIndex(l => !l.d), b = L.findIndex(l => !(l.q > 0)); if (a >= 0) return dit('Écrivez la désignation de chaque ligne', a, 'd'); if (b >= 0) return dit('Le nombre doit être supérieur à 0', b, 'q'); if (!(crmTot({lignes: L, tva: 0}).ht > 0)) return dit('Indiquez le prix unitaire HT', 0, 'pu'); } const bt = $('[type=submit]'); bt.disabled = true;
     const x = {objet: $('#cd-o').value.trim(), texte: $('#cd-t').value.trim(), lignes: L, tva: $('#cd-v').value, validite: +$('#cd-j').value || 30, colq: colq()};
@@ -374,28 +374,6 @@ const CRM_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAvsAAACfCAIAAADo
 const CRM_TY = {offre: 'Offre', devis: 'Devis', facture: 'Facture'};
 const CRM_MBA = {particulier: {lib: 'Particulier, avec la bourse', pu: 649500, d: 'MBA Corporate, 12 mois, formule hybride\nTarif de 849 500 DA HT, bourse EVIDENCIA de 200 000 DA déduite'}, entreprise: {lib: 'Entreprise', pu: 849500, d: 'MBA Corporate, 12 mois, formule hybride\nTarif par participant'}};
 const CRM_MBAL = {brochure: 'https://evidencia.dz/brochure-mba-corporate.pdf', video: 'https://www.youtube.com/watch?v=xpZ7Hls9W-A', eval: 'https://evidencia.dz/wp-content/uploads/2025/11/Rapport-Assessment-modele_compressed.pdf', rentree: 'prévue en mars 2027 à Alger et à Oran'};
-// Texte de présentation donné par la direction (30/12/2026) : le même pour tous, seul le tarif change
-const crmMbaTxt = k => `Nous serions ravis de vous compter parmi les participants de notre prochaine promotion, ${CRM_MBAL.rentree}.
-
-LE PROGRAMME
-- 12 mois, en format hybride
-- 10 modules, puis le projet de fin d'études
-- Pour chaque module : un vendredi et un samedi en présentiel, et 10 heures de formation en ligne
-
-${k === 'entreprise' ? `TARIF
-- 849 500 DA hors taxe par participant` : `VOTRE TARIF
-- Tarif du programme : 849 500 DA hors taxe
-- Bourse EVIDENCIA : 200 000 DA, pour les candidats qui financent eux-mêmes leur formation
-- Montant à régler : 649 500 DA hors taxe`}
-
-CONDITIONS D'ADMISSION
-- Étude du CV, avec au moins 5 ans d'expérience professionnelle
-- Évaluation de positionnement managérial (30 minutes), suivie d'un rapport détaillé sur le profil et les axes de développement
-
-POUR EN SAVOIR PLUS
-Brochure détaillée : ${CRM_MBAL.brochure}
-Présentation en vidéo : ${CRM_MBAL.video}
-Exemple d'évaluation : ${CRM_MBAL.eval}`;
 const crmOfFk = p => { const L = crmX(p).of || []; return L.length ? `<section class="crm-box crm-pi crm-ofk"><div class="crm-pt"><b>Offres envoyées depuis Fenekio (${L.length})</b></div><ul>${L.map((o, i) => `<li><button type="button" class="cz-of" data-cz="fk" data-pid="${esc(p.id)}" data-i="${i}"><span><b>${esc(o[0])}</b><span>${esc(o[1])}</span></span><span><b>${esc(czMtF(o[2]))}</b><span>${esc([o[4], o[3] ? fd(String(o[3]).slice(0, 10)) : ''].filter(Boolean).join(' · '))}</span></span></button></li>`).join('')}</ul></section>` : ''; };
 function crmPipe(ds){
   const bloc = (n, t, k, vide, bt) => { const L = ds.filter(d => d.type === k); return `<section class="crm-box crm-pi"><div class="crm-pt"><b><i>${n}</i>${t}</b>${bt}</div>${L.length ? `<div class="crm-ds">${crmDocs(L)}</div>` : `<p class="note">${vide}</p>`}</section>`; };
@@ -513,7 +491,7 @@ async function docMail(d, pdf, nom, objet, texte){ // le PDF est joint, l'objet 
   const c = crmCliD(d), a = String(c.email || c.pay?.email || '').trim(); if (!crmMailOk(a)){ toast('Ajoutez d\'abord l\'adresse e-mail dans la fiche'); crmOpen(d.pid, 'fic'); return; }
   let f; try { f = new File([await pdf()], nom, {type: 'application/pdf'}); } catch(e){ toast('PDF indisponible. Réessayez.'); return; }
   O.courriel({vers: {nom: c.nom || '', email: a}, cle: d.id, objet, texte, fichiers: [f], envoye: async m => { if (await agirDoc('crm_doc_statut', {p_id: d.id, p_statut: 'envoye', p_a: a})){ toast((d.type === 'offre' ? 'Offre envoyée' : 'Devis envoyé') + ' et noté dans la fiche'); render(); if (rac.querySelector('#drawer.on')) crmDocOpen(d.id); } }}); }
-const crmOffMail = d => { const c = crmCliD(d); return docMail(d, () => crmOffPdf(d), crmOffNom(d), 'Votre offre MBA Corporate, EVIDENCIA', `Bonjour${c.nom ? ' ' + c.nom : ''},\n\nMerci de l'intérêt que vous portez au MBA Corporate. Vous trouverez notre offre en pièce jointe.\n\n${crmMbaTxt(d.tarif)}\n\nPour poursuivre votre candidature, envoyez-nous votre CV en réponse à cet e-mail. Nous restons à votre disposition pour toute information.\n\nBien cordialement,`); };
+const crmOffMail = d => { const c = crmCliD(d); return docMail(d, () => crmOffPdf(d), crmOffNom(d), 'Votre offre MBA Corporate, EVIDENCIA', `Bonjour${c.nom ? ' ' + c.nom : ''},\n\nMerci de l'intérêt que vous portez au MBA Corporate.\n\nNous vous invitons à consulter notre offre en pièce jointe : vous y trouverez le programme, le tarif et les étapes d'admission.\n\nNous serions ravis de vous compter parmi nos participants et restons à votre disposition pour toute question.\n\nBien cordialement,`); };
 const crmDocMail = d => { const c = crmCliD(d); return docMail(d, () => devisPdf(d), pdfName('Devis', d.num) + '.pdf', CRM_OT[crmDocFam(d)] && !d.offreId ? `Votre offre ${CRM_OT[crmDocFam(d)][1]}, EVIDENCIA` : `EVIDENCIA : devis ${d.num}, ${d.objet}`, `Bonjour${c.nom ? ' ' + c.nom : ''},\n\nSuite à notre échange, veuillez trouver ci-joint notre proposition.${d.texte ? '\n\n' + d.texte : ''}\n\nNous restons à votre disposition pour toute précision.\n\nBien cordialement,`); };
 
 // ----- Un devis (les factures n'arrivent jamais ici)
