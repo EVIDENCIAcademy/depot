@@ -145,7 +145,7 @@
   addEventListener('keydown', () => { geste = Date.now(); }, true);
   const libre = () => appui ? new Promise(ok => { attenteAppui.push(ok); setTimeout(ok, 4000); }) : Promise.resolve();
   const enListe = () => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return !!a && (a.tagName === 'SELECT' || a.type === 'date') && Date.now() - geste < 15000; };
-  const CONTENU = ['brut', 'taches', 'retours', 'rf', 'rapports', 'evals', 'attest', 'mba', 'nouv', 'ouv'];
+  const CONTENU = ['brut', 'taches', 'retours', 'rf', 'rapfin', 'rapports', 'evals', 'attest', 'mba', 'nouv', 'ouv'];
   const empreinte = () => JSON.stringify(CONTENU.map(k => E[k]));
 
   // ---------- État ----------
@@ -184,6 +184,7 @@
     if (a('taches') || a('journee') || a('equipe')) att.push(api('p_taches?select=id,pour,data').then(r => E.taches = r));
     att.push(api('p_retours?select=id,type,cible,texte,cree,traite,resultat&order=id.desc&limit=300').then(r => E.retours = r));
     if (a('rapports')) att.push(api('p_rapfinal?select=*&order=maj.desc&limit=500').then(r => E.rf = r).catch(() => E.rf = E.rf || []));
+    if (a('rapports')) att.push(rxCharger().catch(() => {}));
     if (a('rapports')) att.push(Promise.all([api('rapports?select=*&order=created_at.desc&limit=200'), complements('rapport')]).then(([r, x]) => E.rapports = parDate(r, x)).catch(() => E.rapports = E.rapports || []));
     if (a('evaluations')) att.push(Promise.all([api('evaluations?select=*&order=created_at.desc&limit=2000'), complements('evaluation')]).then(([r, x]) => E.evals = parDate(r, x)).catch(() => E.evals = E.evals || []));
     if (a('attestations')) att.push(api('p_attestations?select=id,sid,data').then(r => E.attest = r).catch(() => E.attest = E.attest || []));
@@ -404,7 +405,8 @@
     { const parS = {};
       for (const r of E.evals || []) { const k = r.session + ':' + String(r.created_at || '').slice(0, 10); (parS[k] = parS[k] || []).push(r); }
       for (const [k, L] of Object.entries(parS)) N.push({ nid: 'ev:' + k, le: L[0].created_at, pic: '★', titre: L.length + ' évaluation(s) à chaud reçue(s)', sous: [L[0].client, L[0].formation].filter(Boolean).join(' · '), go: () => ficheEval(L[0].session) }); }
-    for (const f of rfFinaux()) N.push({ nid: 'rapf:' + f.sid + ':' + f.version, le: f.mail_le || f.maj, pic: '✎', titre: rfJuge() && rfEtat(f) === 'val' ? 'Rapport final à confirmer' : 'Rapport final disponible', sous: [f.meta.client, f.meta.titre, f.version > 1 ? 'version ' + f.version : ''].filter(Boolean).join(' · '), go: () => ficheFinal(f.sid) });
+    for (const e of rxPrets()) if (!estMoi('loudmila')) N.push({ nid: 'rapfin:' + e.sid + ':' + e.final_le, le: e.final_le, pic: '✓', titre: 'Rapport corrigé et final : prêt pour le client', sous: [(sessionDe(e.sid).data.client || ''), sessionDe(e.sid).data.titre, 'coché par ' + e.final_par].filter(Boolean).join(' · '), go: () => JM.ri2Go(e.sid, 'def') });
+    for (const f of rfFinaux()) if (!RX.etat(f.sid)) N.push({ nid: 'rapf:' + f.sid + ':' + f.version, le: f.mail_le || f.maj, pic: '✎', titre: rfJuge() && rfEtat(f) === 'val' ? 'Rapport post-formation IA à relire' : 'Rapport post-formation IA préparé, en relecture chez Loudmila', sous: [f.meta.client, f.meta.titre, f.version > 1 ? 'version ' + f.version : ''].filter(Boolean).join(' · '), go: () => ficheFinal(f.sid) });
     for (const r of E.rapports || []) N.push({ nid: 'rap:' + r.id, le: r.created_at, pic: '✎', titre: 'Nouveau rapport d\'intervenant', sous: [r.client, r.formation || r.session, r.formateur].filter(Boolean).join(' · '), go: () => ficheRapport(r) });
     for (const x of E.crmCloche || []) N.push({ ...x, go: () => { E.crmFiche = x.id; aller('crm'); } });
     const L = N.filter(n => n.le).sort((x, y) => String(y.le).localeCompare(String(x.le)));
@@ -1103,6 +1105,10 @@
     async jsPDF() { await cloPdf(); const P = window.CRM_POLICE, x = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape', compress: true }); x.addFileToVFS('N.ttf', P.r); x.addFont('N.ttf', 'N', 'normal'); x.addFileToVFS('B.ttf', P.b); x.addFont('B.ttf', 'N', 'bold'); return x; },
     rapport(s) {
       const f = rfDe(s.id), e = f ? rfEtat(f) : '', x = sessionDe(s.id);
+      { const z = RX.fini(s.id), v = RX.source(s.id), tr = !!x && valEtape(x, 'rapport').v === 'Oui'; // version finale de Loudmila
+        if (z) return { st: 'ok', lib: tr ? 'Transmis' : 'Prêt', txt: 'Rapport corrigé et final, par ' + z.final_par + (tr ? ' · déjà transmis au client' : ''), voir: () => RX.lireFinal(s.id), telecharger: () => RX.dlFinal(s.id) };
+        if (v && !tr) return { st: 'wait', lib: 'À cocher', txt: 'Version finale déposée : Loudmila doit cocher « Rapport corrigé et final ».', voir: () => JM.ri2Go(s.id, 'def') };
+        if (f && !tr && e === 'conf') return { st: 'wait', lib: 'En relecture', txt: 'Loudmila prépare la version finale. Attendez la coche « Rapport corrigé et final ».', voir: () => JM.ri2Go(s.id, 'def'), telecharger: () => rfPdf(f) }; }
       if (!f) return x && valEtape(x, 'rapport').v === 'Oui' ? { st: 'ok', lib: 'Transmis', txt: 'Transmis au partenaire, en dehors de l\'application.' } : { st: 'wait', lib: 'Attendu', txt: rapportsDe(s.id).length ? 'En préparation.' : 'Il sera conçu dès réception du rapport en ligne de l\'intervenant.' };
       const voir = () => ficheFinal(f.sid), telecharger = () => rfPdf(f);
       if (e === 'corr') return { st: 'bad', lib: 'À corriger', txt: 'Une nouvelle version est attendue : ne pas transmettre celle-ci.', voir };
@@ -2550,6 +2556,19 @@ function bilanCalc(ev, rets, a, b, jourDe){
     ouvrirPanneau();
   }
 
+  // ---------- Rapport final corrigé par Loudmila (30/12/2026) : rapport-final.js, même fichier que dans l'application de la direction ----------
+  const rxLien = async (f, dl) => { const j = await api('rpc/rapfin_lien', { method: 'POST', body: JSON.stringify({ p_id: f.id }) }); if (!j) throw new Error('fichier non accessible'); return C.url + '/functions/v1/fichiers?j=' + encodeURIComponent(j) + (dl ? '&dl=1' : ''); };
+  const rxData = async f => { const q = await fetch(await rxLien(f)); if (!q.ok) throw new Error('fichier non lu'); return lirePj(new Blob([await q.blob()], { type: 'application/pdf' })); };
+  const RX = window.EVIDENCIA_RAPFIN({ p: 'jf', btn: 'jbtn', vide: 'jvide', dlg: 'jm', max: 200e6, esc: s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), toast: t => toast(t),
+    juge: () => ['loudmila', 'direction', 'fethi'].includes(E.profil.cle), ia: sid => { const f = rfDe(sid); return f ? { ...f.meta, version: f.version, avis: f.avis || '' } : null; },
+    nom: sid => { const s = sessionDe(sid), f = rfDe(sid); return [s ? s.data.client : f && f.meta.client, s ? s.data.titre : f && f.meta.titre].filter(Boolean).join(' · ') || sid; },
+    rendre: () => JM.rafraichir(), ouvrir: sid => JM.ri2Go(sid, 'def'), lireIA: sid => JM.lire(sid), dlIA: sid => { const f = rfDe(sid); if (f) { toast('Préparation du téléchargement…'); return rfPdf(f); } },
+    lireFichier: (sid, f) => JM.lire(sid, f), dlFichier: async (sid, f) => { try { const l = h('a', { href: await rxLien(f, true), download: f.nom, rel: 'noopener' }); document.body.append(l); l.click(); l.remove(); toast('📥 « ' + f.nom + ' » arrive dans vos Téléchargements.'); } catch (e) { toast('Téléchargement impossible : ' + e.message); } },
+    deposer: (f, dire) => deposerPj(f, dire), transmis: () => '<div class="ev2-acts"><span data-trans="1"></span></div>',
+    agir: (sid, action, p) => api('rpc/rapfin_agir', { method: 'POST', body: JSON.stringify({ p_sid: sid, p_action: action, p }) }).then(r => { setTimeout(() => { rxCharger().catch(() => {}); lateral(); }, 0); return r; }) });
+  async function rxCharger() { const [e, f] = await Promise.all([api('p_rapfin?select=sid,garde_version,garde_par,garde_le,ia_retire_version,ia_retire_par,ia_retire_le,final_par,final_le,final_source,maj&limit=2000'), api('p_rapfin_fichiers?select=id,sid,genre,version,n,nom,type,poids,par,cree,retire,retire_par&order=id.asc&limit=5000')]); E.rapfin = [e, f]; RX.poser(e, f); }
+  // Coche de Loudmila : la personne chargée de compte est prévenue
+  const rxPrets = () => RX.tous().filter(e => { const s = sessionDe(e.sid); return s && dansPerim(s) && !exclue(s) && valEtape(s, 'rapport').v !== 'Oui'; });
   // ---------- v50 (23/12/2026) : rapport post-formation FINAL ----------
   // Conçu par la tâche de conception, déposé dans p_rapfinal (PDF dans p_rapfinal_pdf). mail_le n'est rempli que par l'envoi réel.
   // Seules Loudmila et Hafida confirment (contrôlé aussi par la base). Rien ne part au partenaire d'ici.
@@ -2602,7 +2621,8 @@ function bilanCalc(ev, rets, a, b, jourDe){
             R.map((r, i) => [h('button', { class: 'btn btn-petit', onclick: () => ficheRapport(r) }, '👁 Voir' + (R.length > 1 ? ' v' + (R.length - i) : '')), h('button', { class: 'btn btn-petit', onclick: () => pdfRapport(r) }, '⬇ PDF' + (R.length > 1 ? ' v' + (R.length - i) : ''))]), boutonTransmis(s))
           : ligne('○', finie ? 'todo' : 'wait', 'Rapport de l\'intervenant', [finie ? 'Pas encore reçu : le lien part le dernier jour de la session.' : 'Le lien part automatiquement le dernier jour de la session.'],
             finie ? boutonMarquer(s, 'rp') : null, finie && dansPerim(s) && s.esp !== 'mba' ? h('button', { class: 'btn btn-petit', onclick: () => renvoyer(s, 'rp') }, d.rpenv ? '↻ Relancer l\'intervenant' : '↻ Envoyer le lien') : null),
-        (f => f ? ligne('✓', 'ok', 'Rapport post-formation final', [RF_L[rfEtat(f)][0] + ' · ' + rfVirg(f.meta.taux) + ' % de satisfaction', f.mail_le ? '☑ Transmis à Loudmila et à Hafida le ' + dateFr(f.mail_le, true) : 'Envoi à Loudmila et à Hafida en cours'],
+        (z => z || RX.source(id) ? ligne(z ? '✓' : '○', z ? 'ok' : 'wait', 'Rapport final', [z ? 'Corrigé et final, par ' + z.final_par + ' ' + RX.le(z.final_le) + ' : prêt pour le client' : 'Déposé : Loudmila doit cocher « Rapport corrigé et final »'], h('button', { class: 'btn btn-petit', onclick: () => JM.ri2Go(id, 'def') }, '👁 Voir'), z ? h('button', { class: 'btn btn-petit', onclick: () => RX.dlFinal(id) }, '⬇ PDF') : null) : null)(RX.fini(id)),
+        (f => f && !RX.source(id) ? ligne('✓', 'ok', 'Rapport post-formation IA', [RF_L[rfEtat(f)][0] + ' · ' + rfVirg(f.meta.taux) + ' % de satisfaction', f.mail_le ? '☑ Transmis à Loudmila et à Hafida le ' + dateFr(f.mail_le, true) : 'Envoi à Loudmila et à Hafida en cours'],
             h('button', { class: 'btn btn-petit', onclick: () => ficheFinal(f.sid) }, '👁 Voir'), h('button', { class: 'btn btn-petit', onclick: e => rfPdf(f, e.currentTarget) }, '⬇ PDF')) : null)(rfDe(id)),
         ev.length ? ligne('✓', 'ok', 'Évaluations à chaud (questionnaire en ligne)', [st.n + (nbApp ? ' / ' + nbApp : '') + ' réponse' + (st.n > 1 ? 's' : '') + ' · satisfaction ' + st.taux + ' % (' + fr1(st.moy) + ' / 5)'],
             h('button', { class: 'btn btn-petit', onclick: () => ficheEval(id) }, '👁 Voir'), h('button', { class: 'btn btn-petit', onclick: () => pdfEval(id) }, '⬇ PDF'), h('button', { class: 'btn btn-petit', onclick: () => csvEval(id) }, '⬇ Excel'))
@@ -3281,56 +3301,61 @@ const riDh = x => { const d = new Date(x); return isNaN(d) ? '' : d.toLocaleStri
 const rfHex = x => /^[a-f0-9]{16,64}$/.test(String(x || '')) ? String(x) : '';
 const rfN = n => String(n ?? '').replace('.', ',');
 const rfDe = sid => RF[sid] && +RF[sid].version > 0 ? RF[sid] : null;
-const RF_L = {trans: 'Transmis au partenaire', conf: 'Conforme', corr: 'À corriger', val: 'À valider', bloc: "Rapport de l'intervenant à compléter", evals: 'Évaluations attendues', prep: 'En préparation'};
+const RF_L = {trans: 'Transmis au partenaire', conf: 'Conforme', corr: 'À corriger', val: 'À valider', bloc: "Rapport de l'intervenant à compléter", evals: 'Évaluations attendues', prep: 'En préparation', fini: 'Corrigé et final', depo: 'Version finale à cocher', prepa: 'Préparé', ret: 'Retiré'};
 function rfEtat(sid, s, r){
   const f = rfDe(sid);
   if (s && s.rapport === 'Oui') return 'trans';
+  { const z = RX.etat(sid); if (z) return z; } // version finale déposée par Loudmila, puis cochée
   if (f) return f.avis === 'conforme' ? 'conf' : f.avis === 'corriger' ? 'corr' : 'val';
   if (RF[sid]?.blocage) return 'bloc';
   if (!r) return '';
   return evStat(sid)?.n ? 'prep' : 'evals';
 }
 const rfAVal = () => Object.keys(RF).filter(k => { const s = S.find(x => x.id === k); return rfDe(k) && !ri2Test(k, s) && rfEtat(k, s, true) === 'val'; }).length;
+// rubrique 2 seule : l'état de la version préparée, une fois la version finale déposée
+const rfEtatIA = (sid, s, r) => { const e = rfEtat(sid, s, r), f = rfDe(sid); return f && ['fini', 'depo', 'trans'].includes(e) ? (RX.iaRetiree(sid) ? 'ret' : f.avis === 'conforme' ? 'conf' : f.avis === 'corriger' ? 'corr' : 'prepa') : e; };
+const rxDe = x => ({sid: x.sid, trans: !!(x.s && x.s.rapport === 'Oui'), avis: (rfDe(x.sid) || {}).avis || ''});
 function rfTuile(x){ // les deux rapports sur la tuile, chacun sa couleur
   const f = rfDe(x.sid), e = rfEtat(x.sid, x.s, x.r), a = x.r ? ri2Att(x.r.atteinte) : '';
   const int = x.r ? `<span class="jf-b int"><i>✓</i><span>Rapport de l'intervenant<small>reçu le ${esc(riDj(String(x.r.t).slice(0, 10)))}${a === 'oui' ? ' · objectifs atteints' : ''}</small></span></span>`
     : `<span class="jf-b jvide"><i>1</i><span>Rapport de l'intervenant<small>${x.etat === 'cours' ? 'attendu en fin de session' : 'pas encore reçu'}</small></span></span>`;
-  const fin = f ? `<span class="jf-b fin"><i>✓</i><span>Rapport final · ${esc(RF_L[e] || '')}<small>${rfN(f.taux)} % de satisfaction</small></span></span>`
-    : e ? `<span class="jf-b jvide"><i>2</i><span>Rapport final<small>${esc(RF_L[e])}</small></span></span>` : '';
+  const fin = f ? `<span class="jf-b fin"><i>✓</i><span>${['fini', 'depo', 'trans'].includes(e) ? 'Rapport final' : 'Rapport post-formation IA'} · ${esc(RF_L[e] || '')}<small>${rfN(f.taux)} % de satisfaction</small></span></span>`
+    : e ? `<span class="jf-b jvide"><i>2</i><span>Rapport post-formation IA<small>${esc(RF_L[e])}</small></span></span>` : '';
   const tr = f ? `<span class="jf-tr"><span class="jf-ck${f.mailLe ? ' on' : ''}" aria-hidden="true">${f.mailLe ? '✓' : ''}</span><span>${f.mailLe ? 'Transmis à Loudmila et à Hafida' : 'Envoi à Loudmila et à Hafida en cours'}</span></span>` : '';
   return `<span class="jf-duo">${int}${fin}${tr}</span>`;
 }
 function rfOnglets(x){
-  const f = rfDe(x.sid), e = rfEtat(x.sid, x.s, x.r), t = rfTab(x);
-  return `<div class="jf-tabs t3" role="group" aria-label="Choisir le rapport"><button type="button" class="jf-tab duo" data-rftab="duo" aria-pressed="${t === 'duo'}"><b>Les deux rapports</b><span>côte à côte</span></button><button type="button" class="jf-tab int" data-rftab="int" aria-pressed="${t === 'int'}"><b>1. Rapport en ligne de l'intervenant</b><span>${rfBloc(x.sid) ? 'À compléter' : x.r ? 'Reçu le ' + esc(riDj(String(x.r.t).slice(0, 10))) : 'Pas encore reçu'}</span></button>
-    <button type="button" class="jf-tab fin" data-rftab="fin" aria-pressed="${t === 'fin'}"><b>2. Rapport final EVIDENCIA</b><span>${esc(e ? rfLib(x.sid, e) : 'Après le rapport de l\'intervenant')}${f && f.version > 1 ? ' · version ' + esc(f.version) : ''}</span></button></div>`;
+  const f = rfDe(x.sid), e = rfEtatIA(x.sid, x.s, x.r), t = rfTab(x), z = RX.etat(x.sid);
+  return `<div class="jf-tabs t3" role="group" aria-label="Choisir le rapport"><button type="button" class="jf-tab duo" data-rftab="duo" aria-pressed="${t === 'duo'}"><b>Les trois rubriques</b><span>ensemble</span></button><button type="button" class="jf-tab int" data-rftab="int" aria-pressed="${t === 'int'}"><b>1. Rapport en ligne de l'intervenant</b><span>${rfBloc(x.sid) ? 'À compléter' : x.r ? 'Reçu le ' + esc(riDj(String(x.r.t).slice(0, 10))) : 'Pas encore reçu'}</span></button>
+    <button type="button" class="jf-tab fin" data-rftab="fin" aria-pressed="${t === 'fin'}"><b>2. Rapport post-formation IA</b><span>${RX.iaRetiree(x.sid) ? 'Retiré' : esc(e ? rfLib(x.sid, e) : 'Après le rapport de l\'intervenant')}${f && f.version > 1 ? ' · version ' + esc(f.version) : ''}</span></button>
+    <button type="button" class="jf-tab def" data-rftab="def" aria-pressed="${t === 'def'}"><b>3. Rapport final</b><span>${z === 'fini' ? '✓ Corrigé et final' : z ? 'À cocher' : 'Version de Loudmila attendue'}</span></button></div>`;
 }
 const rfTab = x => RFV.tab || 'duo';
 function rfPanneau(x){
-  const f = rfDe(x.sid), s = x.s, e = rfEtat(x.sid, s, x.r), own = rfJuge();
+  const f = rfDe(x.sid), s = x.s, e = rfEtatIA(x.sid, s, x.r), z = RX.etat(x.sid), own = rfJuge();
   if (!f){
     const m = e === 'bloc' ? esc(RF[x.sid].blocage) : e === 'trans' ? 'Ce dossier est déjà marqué « transmis au partenaire ». Aucun rapport final n\'est enregistré dans l\'application pour cette session.'
-      : e === 'evals' ? 'Le rapport de l\'intervenant est bien reçu. Il manque les évaluations à chaud des participants : sans elles, le taux de satisfaction ne peut pas être calculé. Le rapport final sera conçu dès leur arrivée.'
-      : e === 'prep' ? 'Tout est reçu. Le rapport final est conçu et contrôlé automatiquement, puis déposé ici et envoyé à Loudmila et à Hafida.'
-      : 'Le rapport final est conçu dès que l\'intervenant a rempli son rapport et que les participants ont répondu aux évaluations.';
-    return `<div class="jf-pan"><h3>${esc(e ? RF_L[e] : 'Rapport final à venir')}</h3><p>${m}</p></div>`;
+      : e === 'evals' ? 'Le rapport de l\'intervenant est bien reçu. Il manque les évaluations à chaud des participants : sans elles, le taux de satisfaction ne peut pas être calculé. Le rapport sera préparé dès leur arrivée.'
+      : e === 'prep' ? 'Tout est reçu. Le rapport est préparé et contrôlé automatiquement, puis déposé ici et envoyé à Loudmila et à Hafida.'
+      : 'Le rapport est préparé dès que l\'intervenant a rempli son rapport et que les participants ont répondu aux évaluations.';
+    return `<div class="jf-pan"><h3>${esc(e ? RF_L[e] : 'Rapport à venir')}</h3><p>${m}</p></div>`;
   }
+  if (RX.iaRetiree(x.sid)) return `<div class="jf-pan"><h3>Version retirée</h3>${RX.sousIA(rxDe(x))}</div>`;
   const li = (ok, t, d, c) => `<li class="${c || ''}"><span class="jf-ck${ok ? ' on' : ''}" aria-hidden="true">${ok ? '✓' : ''}</span><span>${t}${d ? `<small>${d}</small>` : ''}</span></li>`;
   const conf = f.avis === 'conforme', trans = s && s.rapport === 'Oui', cov = f.sid, pts = Array.isArray(f.points) ? f.points : [];
-  const etapes = `<ul class="jf-st">${li(!!x.r, "Rapport de l'intervenant reçu", x.r ? 'le ' + esc(riDh(x.r.t)) : '')}${li(true, 'Rapport final conçu et contrôlé', `le ${esc(riDh(f.faitLe))}${f.version > 1 ? ' · version ' + esc(f.version) : ''}`)}
+  const etapes = `<ul class="jf-st">${li(!!x.r, "Rapport de l'intervenant reçu", x.r ? 'le ' + esc(riDh(x.r.t)) : '')}${li(true, 'Rapport préparé et contrôlé', `le ${esc(riDh(f.faitLe))}${f.version > 1 ? ' · version ' + esc(f.version) : ''}`)}
     ${li(!!f.mailLe, f.mailLe ? 'Transmis à Loudmila et à Hafida' : 'Envoi à Loudmila et à Hafida en cours', f.mailLe ? 'par e-mail le ' + esc(riDh(f.mailLe)) : 'la case se coche dès que l\'e-mail est réellement parti', 'env')}
-    ${li(conf || trans, conf ? 'Confirmé conforme' : f.avis === 'corriger' ? (rfAttRap(x.sid) ? "En attente d'un nouveau rapport" : 'Correction demandée') : trans ? 'Validé' : 'À confirmer par Loudmila ou Hafida', f.avisLe ? `${rfAttRap(x.sid) ? '' : 'par ' + esc(f.avisPar) + ' '}le ${esc(riDh(f.avisLe))}` : '')}
-    ${li(trans, trans ? 'Transmis au partenaire' : 'À transmettre au partenaire', trans && s.daterap ? 'le ' + esc(tnD(s.daterap)) : 'par vos soins, après confirmation')}</ul>`;
+    ${li(conf || trans || !!z, conf ? 'Confirmé conforme' : f.avis === 'corriger' ? (rfAttRap(x.sid) ? "En attente d'un nouveau rapport" : 'Correction demandée') : trans || z ? 'Relu' : 'À confirmer par Loudmila ou Hafida', f.avisLe ? `${rfAttRap(x.sid) ? '' : 'par ' + esc(f.avisPar) + ' '}le ${esc(riDh(f.avisLe))}` : '')}</ul>`;
   let av = '';
-  if (trans) av = '';
+  if (trans || z) av = '';
   else if (f.avis === 'corriger') av = `<div class="jf-av"><h4>${rfAttRap(x.sid) ? "En attente d'un nouveau rapport" : 'Correction demandée'}</h4><p>${ri2Txt(f.avisNote)}</p>${rfAttRap(x.sid) ? '' : '<p class="note">Une nouvelle version est préparée, contrôlée, puis envoyée à Loudmila et à Hafida.</p>'}${own ? '<button type="button" class="jbtn sm alt" data-rfavis="">Annuler la demande</button>' : ''}</div>`;
-  else if (conf) av = `<div class="jf-av"><h4>Le rapport est conforme</h4><p>Téléchargez-le et transmettez-le au partenaire, puis cochez l'étape.</p><div class="ev2-acts"><span data-trans="1"></span>${own ? '<button type="button" class="jbtn sm alt" data-rfavis="">Revenir sur ma décision</button>' : ''}</div></div>`;
-  else if (own) av = `<div class="jf-av"><h4>Ce rapport est-il bon à transmettre au partenaire ?</h4>${RFV.corr ? `<label for="jf-note">Que faut-il corriger ?</label><textarea id="jf-note" maxlength="2000">${esc(RFV.note)}</textarea><div class="ev2-acts"><button type="button" class="jbtn sm" id="jf-corr-ok">Demander la correction</button><button type="button" class="jbtn sm alt" id="jf-corr-x">Annuler</button></div>`
+  else if (conf) av = `<div class="jf-av"><h4>Relecture faite : conforme</h4><p>Il reste à déposer la version finale : importer le PDF corrigé, ou garder cette version telle quelle.</p>${own ? `<div class="ev2-acts"><button type="button" class="jbtn sm" data-rfx="ouvrir" data-sid="${esc(x.sid)}" data-dsrv="1">Déposer le rapport final</button><button type="button" class="jbtn sm alt" data-rfavis="">Revenir sur ma décision</button></div>` : ''}</div>`;
+  else if (own) av = `<div class="jf-av"><h4>Ce rapport convient-il ?</h4>${RFV.corr ? `<label for="jf-note">Que faut-il corriger ?</label><textarea id="jf-note" maxlength="2000">${esc(RFV.note)}</textarea><div class="ev2-acts"><button type="button" class="jbtn sm" id="jf-corr-ok">Demander la correction</button><button type="button" class="jbtn sm alt" id="jf-corr-x">Annuler</button></div>`
     : '<div class="ev2-acts"><button type="button" class="jbtn" data-rfavis="conforme">✓ Conforme</button><button type="button" class="jbtn alt" id="jf-corr">✎ À corriger</button></div>'}</div>`;
   return `<div class="jf-pan"><div class="jf-g"><div>${cov ? `<button type="button" class="jf-cov" data-rflire="${esc(x.sid)}" aria-label="Lire le rapport final"><img data-cov="${esc(cov)}" alt="Couverture du rapport final"></button>` : ''}
       <div class="ev2-acts"><button type="button" class="jbtn" data-rflire="${esc(x.sid)}">👁 Lire le rapport</button><button type="button" class="jbtn alt" data-rfdl="${esc(x.sid)}">⇩ Télécharger le PDF</button></div>
       ${pts.length ? `<h4 style="margin:12px 0 0">À vérifier en priorité</h4><ul class="jf-pts">${pts.map(p => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}</div>
-    <div><h3>Rapport post-${f.type === 'conference' ? 'conférence' : 'formation'} final</h3><p class="note">${rfN(f.taux)} % de satisfaction · ${rfN(f.moy)} / 5 · ${esc(f.evals)} évaluations · ${esc(f.pages)} pages</p>${etapes}${av}</div></div></div>`;
+    <div><h3>Rapport post-${f.type === 'conference' ? 'conférence' : 'formation'}</h3><p class="note">${rfN(f.taux)} % de satisfaction · ${rfN(f.moy)} / 5 · ${esc(f.evals)} évaluations · ${esc(f.pages)} pages</p>${etapes}${av}${RX.sousIA(rxDe(x))}</div></div></div>`;
 }
 function bindRf(on, x){
   on('[data-rftab]', b => { RFV.tab = b.dataset.rftab; render(); });
@@ -3357,14 +3382,15 @@ function rfDocInt(x){
     <div class="jf-da"><button type="button" class="jbtn sm sky" data-rilire="${sid}">👁 Lire</button><button type="button" class="jbtn sm alt" data-ridl="${sid}">⇩ PDF</button></div></section>`;
 }
 function rfDocFin(x){
-  const f = rfDe(x.sid), e = rfEtat(x.sid, x.s, x.r), sid = esc(x.sid), l = esc(rfLib(x.sid, e));
-  const tete = (p, c) => `<div class="jf-dh"><i>2</i><b>Rapport final EVIDENCIA</b><span class="jf-pl ${c || ''}">${p}</span></div>`;
+  const f = rfDe(x.sid), e = rfEtatIA(x.sid, x.s, x.r), sid = esc(x.sid), l = esc(rfLib(x.sid, e));
+  const tete = (p, c) => `<div class="jf-dh"><i>2</i><b>Rapport post-formation IA</b><span class="jf-pl ${c || ''}">${p}</span></div>`;
   if (!f){
     const m = e === 'trans' ? "Dossier déjà transmis au partenaire. Aucun rapport final n'est enregistré ici pour cette session."
-      : e === 'evals' ? "Il manque les évaluations à chaud des participants. Le rapport final sera conçu dès leur arrivée."
-      : e === 'prep' ? 'Tout est reçu : le rapport final est en cours de conception.' : "Il sera conçu dès que l'intervenant aura rempli son propre rapport.";
+      : e === 'evals' ? "Il manque les évaluations à chaud des participants. Le rapport sera préparé dès leur arrivée."
+      : e === 'prep' ? 'Tout est reçu : le rapport est en préparation.' : "Il sera conçu dès que l'intervenant aura rempli son propre rapport.";
     return `<section class="jf-doc fin jvide">${tete(l || 'À venir', 'att')}<div class="jf-db"><p>${m}</p></div></section>`;
   }
+  if (RX.iaRetiree(x.sid)) return `<section class="jf-doc fin jvide">${tete('Retiré', 'att')}<div class="jf-db">${RX.sousIA(rxDe(x))}</div></section>`;
   const cov = f.sid;
   return `<section class="jf-doc fin">${tete(l, e === 'val' ? 'val' : e === 'corr' ? 'att' : '')}<div class="jf-db jf-dbf">${cov ? `<button type="button" class="jf-cov" data-rflire="${sid}" aria-label="Lire le rapport final ${esc(x.client || '')}"><img data-cov="${esc(cov)}" alt="" loading="lazy"></button>` : ''}
     <div><ul class="jf-fx"><li><b>${rfN(f.taux)} %</b><span>de satisfaction</span></li><li><b>${esc(f.pages)}</b><span>pages</span></li></ul><span class="jf-tr"><span class="jf-ck${f.mailLe ? ' on' : ''}" aria-hidden="true">${f.mailLe ? '✓' : ''}</span><span>${f.mailLe ? 'Transmis à Loudmila et à Hafida' : 'Envoi à Loudmila et à Hafida en cours'}</span></span></div></div>
@@ -3372,14 +3398,16 @@ function rfDocFin(x){
     <div class="jf-da"><button type="button" class="jbtn sm" data-rflire="${sid}">👁 Lire</button><button type="button" class="jbtn sm alt" data-rfdl="${sid}">⇩ PDF</button>${e === 'val' && rfJuge() ? `<button type="button" class="jbtn sm alt" data-rfvoir="${sid}">Donner mon avis</button>` : ''}</div></section>`;
 }
 function rfDossier(x){
-  return `<article class="jf-dos${x.nw ? ' nw' : ''}" aria-label="${esc((x.client || '') + ' · ' + (x.titre || ''))}"><header><span class="jf-dl">${evLg(x.client)}</span><div><h3>${esc(x.titre || 'Session')}</h3><p class="note">${esc(x.client || '')} · ${esc(x.dates || '')} · ${esc(x.form || 'intervenant à préciser')}${x.test ? ' · session de test' : ''}${x.nw ? ' · <b>nouveau</b>' : ''}</p></div><button type="button" class="jbtn sm alt" data-ri2sel="${esc(x.sid)}">Ouvrir le dossier ›</button></header><div class="jf-d2">${rfDocInt(x)}${rfDocFin(x)}</div></article>`;
+  return `<article class="jf-dos${x.nw ? ' nw' : ''}" aria-label="${esc((x.client || '') + ' · ' + (x.titre || ''))}"><header><span class="jf-dl">${evLg(x.client)}</span><div><h3>${esc(x.titre || 'Session')}</h3><p class="note">${esc(x.client || '')} · ${esc(x.dates || '')} · ${esc(x.form || 'intervenant à préciser')}${x.test ? ' · session de test' : ''}${x.nw ? ' · <b>nouveau</b>' : ''}</p></div><button type="button" class="jbtn sm alt" data-ri2sel="${esc(x.sid)}">Ouvrir le dossier ›</button></header><div class="jf-d2">${rfDocInt(x)}${rfDocFin(x)}${RX.carte(rxDe(x))}</div></article>`;
 }
 function rfCorps(x, corps){ // fiche d'une session : les deux rapports côte à côte, ou un seul en pleine largeur
   const bl = rfBloc(x.sid), int = (bl ? `<p class="jf-al">${esc(bl)}</p>` : '') + corps;
-  return rfTab(x) === 'int' ? int : `<div class="jf-cote"><section aria-label="Rapport en ligne de l'intervenant"><h3 class="jf-ct int">1. Rapport en ligne de l'intervenant</h3>${int}</section><section aria-label="Rapport final EVIDENCIA"><h3 class="jf-ct fin">2. Rapport final EVIDENCIA</h3>${rfPanneau(x)}</section></div>`;
+  const t = rfTab(x);
+  if (t === 'int') return int; if (t === 'fin') return rfPanneau(x); if (t === 'def') return RX.panneau(rxDe(x));
+  return `<div class="jf-cote"><section aria-label="Rapport en ligne de l'intervenant"><h3 class="jf-ct int">1. Rapport en ligne de l'intervenant</h3>${int}</section><div class="rx-pile"><section aria-label="Rapport post-formation IA"><h3 class="jf-ct fin">2. Rapport post-formation IA</h3>${rfPanneau(x)}</section><section aria-label="Rapport final"><h3 class="jf-ct def">3. Rapport final</h3>${RX.panneau(rxDe(x))}</section></div></div>`;
 }
 const RI2 = {sel: '', cli: '', etat: '', tests: false};
-const RI2_ETATS = {recu: ['Dossiers des sessions terminées', 'À gauche le rapport en ligne de l\'intervenant, à droite le rapport final EVIDENCIA'], cours: ['Sessions en cours', 'Le rapport est attendu à la fin de la session'],
+const RI2_ETATS = {recu: ['Dossiers des sessions terminées', '1. Rapport en ligne de l\'intervenant · 2. Rapport post-formation IA · 3. Rapport final corrigé par Loudmila'], cours: ['Sessions en cours', 'Le rapport est attendu à la fin de la session'],
   attente: ['En attente', 'Lien du rapport envoyé, session terminée depuis moins de 30 jours, rapport pas encore reçu']};
 const RI2_LAB = {recu: 'Reçu', cours: 'En cours', attente: 'En attente'};
 const RI2_VU = 'ev-rapports-vu', evVuKey = 'ev-evals-vu';
@@ -3415,16 +3443,16 @@ function ri2Tile(x){
 function ri2Grid(L){
   const V = ri2Vis(L), R = V.filter(x => x.etat === 'recu'), nT = L.filter(x => x.test).length;
   const clis = [...new Map(V.map(x => [evCliKey(x), x])).values()].sort((a, b) => String(a.client).localeCompare(String(b.client)));
-  const F = V.filter(x => (!RI2.cli || evCliKey(x) === RI2.cli) && (!RI2.etat || (RI2.etat === 'val' ? !!rfDe(x.sid) && rfEtat(x.sid, x.s, x.r) === 'val' : x.etat === RI2.etat)));
+  const F = V.filter(x => (!RI2.cli || evCliKey(x) === RI2.cli) && (!RI2.etat || (RI2.etat === 'val' ? !!rfDe(x.sid) && rfEtat(x.sid, x.s, x.r) === 'val' : RI2.etat === 'fini' ? rfEtat(x.sid, x.s, x.r) === 'fini' : x.etat === RI2.etat)));
   const groups = Object.keys(RI2_ETATS).map(k => [k, F.filter(x => x.etat === k)]).filter(g => g[1].length);
   const nAtt = V.filter(x => x.etat === 'attente').length, nNew = R.filter(x => x.nw).length, nVal = V.filter(x => rfDe(x.sid) && rfEtat(x.sid, x.s, x.r) === 'val').length;
-  const RI = R.filter(x => !rfBloc(x.sid)), nFin = R.filter(x => rfDe(x.sid)).length, nInc = R.filter(x => rfEtat(x.sid, x.s, x.r) !== 'trans' && (!rfDe(x.sid) || rfAttRap(x.sid))).length;
+  const RI = R.filter(x => !rfBloc(x.sid)), nFin = R.filter(x => rfDe(x.sid)).length, nDef = R.filter(x => rfEtat(x.sid, x.s, x.r) === 'fini').length, nInc = R.filter(x => rfEtat(x.sid, x.s, x.r) !== 'trans' && (!rfDe(x.sid) || rfAttRap(x.sid))).length;
   return `<div class="ev2-kpi"><div><b>${RI.length}</b><span>rapport${RI.length > 1 ? 's' : ''} d'intervenants reçu${RI.length > 1 ? 's' : ''}</span></div>
-    <div><b>${nFin}</b><span>rapport${nFin > 1 ? 's finaux prêts' : ' final prêt'}</span></div><div class="${nVal ? 'new' : ''}"><b>${nVal}</b><span>à valider</span></div><div class="${nInc ? 'hot' : ''}"><b>${nInc}</b><span>dossier${nInc > 1 ? 's' : ''} à compléter</span></div>
+    <div><b>${nFin}</b><span>rapport${nFin > 1 ? 's' : ''} IA préparé${nFin > 1 ? 's' : ''}</span></div><div><b>${nDef}</b><span>prêt${nDef > 1 ? 's' : ''} pour le client</span></div><div class="${nVal ? 'new' : ''}"><b>${nVal}</b><span>à valider</span></div><div class="${nInc ? 'hot' : ''}"><b>${nInc}</b><span>dossier${nInc > 1 ? 's' : ''} à compléter</span></div>
     ${nAtt ? `<div class="hot"><b>${nAtt}</b><span>rapport${nAtt > 1 ? 's' : ''} attendu${nAtt > 1 ? 's' : ''}</span></div>` : ''}${nNew ? `<div class="new"><b>${nNew}</b><span>nouveau${nNew > 1 ? 'x' : ''}</span></div>` : ''}</div>
   <div class="ev2-chips" role="group" aria-label="Filtrer par client"><button type="button" class="ev2-chip" data-ri2cli="" aria-pressed="${!RI2.cli}">Tous les clients <small>${V.length}</small></button>
     ${clis.map(x => { const k = evCliKey(x); return `<button type="button" class="ev2-chip" data-ri2cli="${esc(k)}" aria-pressed="${RI2.cli === k}">${evLg(x.client, 's')}${esc(String(x.client || '').slice(0, 26))} <small>${V.filter(y => evCliKey(y) === k).length}</small></button>`; }).join('')}</div>
-  <div class="ev2-seg" role="group" aria-label="Filtrer par état"><button type="button" data-ri2etat="" aria-pressed="${!RI2.etat}">Tous</button>${Object.keys(RI2_ETATS).map(k => `<button type="button" data-ri2etat="${k}" aria-pressed="${RI2.etat === k}">${RI2_ETATS[k][0]} (${V.filter(x => x.etat === k).length})</button>`).join('')}<button type="button" data-ri2etat="val" aria-pressed="${RI2.etat === 'val'}">Rapports finaux à valider (${nVal})</button>
+  <div class="ev2-seg" role="group" aria-label="Filtrer par état"><button type="button" data-ri2etat="" aria-pressed="${!RI2.etat}">Tous</button>${Object.keys(RI2_ETATS).map(k => `<button type="button" data-ri2etat="${k}" aria-pressed="${RI2.etat === k}">${RI2_ETATS[k][0]} (${V.filter(x => x.etat === k).length})</button>`).join('')}<button type="button" data-ri2etat="val" aria-pressed="${RI2.etat === 'val'}">Rapports IA à valider (${nVal})</button><button type="button" data-ri2etat="fini" aria-pressed="${RI2.etat === 'fini'}">Prêts pour le client (${nDef})</button>
     ${nT ? `<button type="button" class="ev2-tg" data-ri2tests="1" aria-pressed="${RI2.tests}">${RI2.tests ? 'Masquer' : 'Afficher'} les tests (${nT})</button>` : ''}</div>
   ${groups.length ? groups.map(([k, l]) => `<div class="ev2-grp"><h3>${RI2_ETATS[k][0]}</h3><span class="note">${RI2_ETATS[k][1]}</span></div>${k === 'recu' ? `<div class="jf-list">${l.map(rfDossier).join('')}</div>` : `<div class="ev2-grid">${l.map(ri2Tile).join('')}</div>`}`).join('')
     : '<div class="card ev2-box"><p>Aucune session pour ce filtre.</p></div>'}`;
@@ -3464,7 +3492,7 @@ function ri2Detail(L, x){
 function vRapi(){
   const L = ri2List(), x = RI2.sel ? L.find(y => y.sid === RI2.sel) : null; if (RI2.sel && !x) RI2.sel = '';
   const body = x ? ri2Detail(L, x) : ri2Grid(L), nNew = ri2New();
-  return `<div class="ev2 ri2"><div class="hd"><h1>Rapport post-formation</h1><p class="note">Un dossier par session : en bleu ciel, le rapport en ligne rempli par l'intervenant ; en bleu nuit, le rapport final conçu par EVIDENCIA. ${ROLE?.own ? 'Les rapports remplis en ligne arrivent ici automatiquement.' : 'Mise à jour automatique depuis le compte de la direction.'}</p>
+  return `<div class="ev2 ri2"><div class="hd"><h1>Rapport post-formation</h1><p class="note">Un dossier par session : en bleu ciel, le rapport en ligne rempli par l'intervenant ; en bleu nuit, la version préparée automatiquement ; en bleu gauloise, le rapport final corrigé par Loudmila. ${ROLE?.own ? 'Les rapports remplis en ligne arrivent ici automatiquement.' : 'Mise à jour automatique depuis le compte de la direction.'}</p>
     ${x ? '' : `<div class="ev2-acts">${ROLE?.own ? '<button type="button" class="jbtn sm alt" id="ri2-sync">↻ Vérifier maintenant</button>' : ''}${nNew ? `<button type="button" class="jbtn sm alt" id="ri2-vu">✓ Marquer les ${nNew} nouveau${nNew > 1 ? 'x' : ''} comme lu${nNew > 1 ? 's' : ''}</button>` : ''}</div>`}</div>${body}</div>`;
 }
 function bindRi2(m){
@@ -3497,13 +3525,13 @@ function bindRi2(m){
       if (x && /^data:image\/jpeg;base64,/.test(x.data.img || '')) return couv[k] = x.data.img;
       const p = await rfOctets(f), P = await APD.pages('data:application/pdf;base64,' + p.data, 'application/pdf', p.nom, 1, 620); return couv[k] = [].concat(P.pages || P)[0]; }
     async function rfTelecharger(sid) { const f = (E.rf || []).find(x => x.sid === sid && x.version > 0); if (f) { toast('Préparation du téléchargement…'); await rfPdf(f); } }
-    async function rfLire(sid) {
-      const f = rfDe(sid); if (!f) return; const av = document.getElementById('jf-lec'); if (av) av.remove();
+    async function rfLire(sid, fich) { // fich : version finale importée par Loudmila
+      const f = fich ? { ...(rfDe(sid) || {}), client: '', titre: fich.nom } : rfDe(sid); if (!f) return; const av = document.getElementById('jf-lec'); if (av) av.remove();
       const z = h('div', { class: 'pg', tabindex: '0' }, h('p', {}, 'Ouverture du rapport…')), ferme = () => { o.remove(); document.removeEventListener('keydown', echap, true); }, echap = e => { if (e.key === 'Escape') { e.stopPropagation(); ferme(); } };
       const bf = h('button', { type: 'button', class: 'jbtn sm alt', id: 'jf-fermer', onclick: ferme }, '← Retour');
-      const o = h('div', { id: 'jf-lec', class: 'jm', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Rapport final' }, h('header', {}, bf, h('b', {}, (f.client || '') + ' · ' + (f.titre || '')), h('button', { type: 'button', class: 'jbtn sm sky', onclick: () => rfTelecharger(sid) }, '⇩ Télécharger')), z);
+      const o = h('div', { id: 'jf-lec', class: 'jm', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Rapport final' }, h('header', {}, bf, h('b', {}, [f.client, f.titre].filter(Boolean).join(' · ')), h('button', { type: 'button', class: 'jbtn sm sky', onclick: () => fich ? RX.dlFinal(sid) : rfTelecharger(sid) }, '⇩ Télécharger')), z);
       document.body.append(o); document.addEventListener('keydown', echap, true); bf.focus();
-      try { const p = await rfOctets(f), P = await APD.pages('data:application/pdf;base64,' + p.data, 'application/pdf', p.nom, 80, 1500), L = [].concat(P.pages || P); vider(z); L.forEach((u, i) => z.append(h('img', { src: u, alt: 'Page ' + (i + 1) + ' sur ' + L.length }))); if (!L.length) throw new Error('vide'); }
+      try { const p = fich ? { nom: fich.nom } : await rfOctets(f), P = await APD.pages(fich ? await rxData(fich) : 'data:application/pdf;base64,' + p.data, 'application/pdf', p.nom, 80, 1500), L = [].concat(P.pages || P); vider(z); L.forEach((u, i) => z.append(h('img', { src: u, alt: 'Page ' + (i + 1) + ' sur ' + L.length }))); if (!L.length) throw new Error('vide'); }
       catch (e) { vider(z).append(h('p', {}, 'La lecture à l\'écran n\'est pas possible pour le moment. Utilisez « Télécharger ».')); }
     }
     async function rfAvis(sid, avis, note) {
@@ -3536,7 +3564,7 @@ function bindRi2(m){
       z.addEventListener('click', e => { if (e.target.closest('#ev-vu')) toutVu(['ev:']); if (e.target.closest('#ri2-vu')) toutVu(['rap:', 'rapf:']); }, true);
       if (v === 'evaluations') bindEvals(z); else bindRi2(z);
     }
-    return { vue, etat, remettre, evGo, ri2Go, donnees: () => { lire(); return { EVAL, RI }; }, sel: () => EVQ.sel || RI2.sel || EVQ.show, dernier: sid => { lire(); return riLast(sid); }, _t: () => ({ S, EVAL, RI, RF }) };
+    return { rafraichir: render, lire: rfLire, vue, etat, remettre, evGo, ri2Go, donnees: () => { lire(); return { EVAL, RI }; }, sel: () => EVQ.sel || RI2.sel || EVQ.show, dernier: sid => { lire(); return riLast(sid); }, _t: () => ({ S, EVAL, RI, RF }) };
   })();
 
   // ---------- v57 : Sessions, Planning, Suivi des documents, Dossiers et Envois, repris tels quels de l'application (ecrans.js) ----------
@@ -3734,7 +3762,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 134;
+  const VERSION_PORTAIL = 135;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.LX && LX.occupe()) || (window.EVR && EVR.occupe()) || document.documentElement.dataset.loOuvert || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé
