@@ -2322,7 +2322,76 @@ function atFilter(rows){
 const atCol = r => r.an.length || r.dup ? 'rouge' : AT_ST[r.st][1];
 function atStPill(r){ const [l] = AT_ST[r.st]; return `<span class="at-pill ${atCol(r)}">${r.an.length || r.dup ? '⚠ ' : ''}${esc(l)}</span>`; }
 const rgOnglets = () => `<div class="rg-ong" role="tablist"><button type="button" role="tab" data-rgv="ses" aria-selected="${AT.vue !== 'reg'}">Attestations des sessions</button><button type="button" role="tab" data-rgv="reg" aria-selected="${AT.vue === 'reg'}">Registre des attestations</button></div>`;
-function vAttn(){ return AT.vue === 'reg' ? `<h1>Attestations</h1><p class="sub">Toutes les attestations et tous les certificats, numéro par numéro, comme dans le fichier Drive. Chacun le remplit ici.</p>${rgOnglets()}<div id="rg-hote"></div>` : vAttnS().replace('</p>', '</p>' + rgOnglets()); }
+// ----- Attestations simples (31/12/2026) : une liste « à faire », les numéros donnés en un clic, reliés au registre. Même texte dans l'application et les portails.
+const atnReg = () => P0.registreAtt().donnees(), atnDernier = an => P0.registreAtt().dernier(an), atnPeut = r => { const x = rangAttest(r.id); return !!x && attModifiable(x); };
+async function atPoserNums(id, m, a){ const r = atRowById(id); try { await envoyerRetour('champ', r.s.id, JSON.stringify({m, a})); await P0.registreAtt().charger(); lire(); return ''; } catch(e){ await P0.registreAtt().charger(); return String(e && e.message || 'Non enregistré, réessayez.'); } }
+const ATN = {ph: '', cli: '', nb: {}, mod: '', err: {}, sv: {}, det: (() => { try { return localStorage.getItem('ev-att-detail') === '1'; } catch(e){ return false; } })()};
+const ATN_PH = [['num', 'À numéroter', 'Formations commencées, sans numéro'], ['prep', 'À préparer', 'Numérotées, pas encore imprimées'], ['env', 'À envoyer', 'Imprimées, pas encore parties'], ['rec', 'Réception à confirmer', 'Envoyées au client'], ['fin', 'Terminées', 'Reçues par le client'], ['', 'Toutes', 'Toutes les formations']];
+function atPhase(r){ if (r.na || r.fut || /mba corporate/i.test(r.client)) return ''; if (r.st === 'recu') return 'fin'; if ((r.fin || r.debut || '') < '2026-11-01') return ''; if (r.st === 'env') return 'rec'; if (r.et.imp) return 'env'; return r.refs && !(r.ap.length && r.ap.some(a => !a.ref)) ? 'prep' : 'num'; }
+const atnAn = r => +String(r.fin || r.debut || atToday()).slice(0, 4), atnTxt = (an, a, b) => an + '|' + a + (b > a ? ' à ' + b : '');
+const atnNb = r => { const v = ATN.nb[r.id] ?? String(r.ap.length ? r.ap.filter(a => !a.ref).length : r.nb || ''); return /^\d{1,3}$/.test(v) && +v ? +v : 0; };
+const atnSuite = r => { const an = atnAn(r); return ATN.sv[an] || (atnReg() ? atnDernier(an) + 1 : 0); };
+const atnMots = c => atNrm(c).split(' ').filter(w => w.length > 2);
+function atnLignes(r){ const x = atnReg(), m = atnMots(r.client), an = atnAn(r); return x ? x.lignes.filter(l => 'ses' in l && !l.ses && !l.retire && l.an === an && l.pl.length === 1 && l.d.type !== 'bonne' && atnMots(l.d.client).some(w => m.includes(w))).slice(0, 4) : []; }
+function atnNumeros(r){
+  const err = ATN.err[r.id] ? `<p class="atn-er" role="alert">${esc(ATN.err[r.id])}</p>` : '', id = esc(r.id);
+  if (r.na) return '<p class="note">Session sans attestation</p>';
+  if (r.refs && ATN.mod === r.id){ const an = (String(r.refs).match(/20\d\d/) || [atnAn(r)])[0]; return `<div class="atn-f"><label>Du n°<span class="atn-an">${an}|</span><input id="atn-a" inputmode="numeric" maxlength="6" value="${esc(ATN.va ? ATN.va[0] : r.rmin)}"></label><label>au n°<span class="atn-an">${an}|</span><input id="atn-b" inputmode="numeric" maxlength="6" value="${esc(ATN.va ? ATN.va[1] : r.rmax)}"></label><button class="btn s" data-atnok="${id}">Enregistrer</button><button class="btn alt s" data-atnno="1">Annuler</button></div>${err}`; }
+  if (r.refs) return `<div class="atn-n"><b>${esc(String(r.refs).replace(/ à 20\d\d\|/g, ' à '))}</b><span>${r.nb || '?'} attestation${r.nb > 1 ? 's' : ''}</span>${r.s && (r.s.attdeb || r.s.attfin) && !r.ap.some(a => a.ref) && r.d.liees.length < 2 && r.rmin != null && atnPeut(r) ? `<button class="btn alt s" data-atnmod="${id}">Modifier les numéros</button>` : ''}</div>${err}`;
+  if (r.fut) return '<p class="note">Les numéros se donnent à partir du premier jour de la formation.</p>';
+  if (!r.s || !atnPeut(r)) return '<p class="note">Numéros non renseignés</p>';
+  const n = atnNb(r), a = atnSuite(r), L = r.ap.length ? [] : atnLignes(r);
+  return `<div class="atn-f"><label>Nombre<input class="atn-nb" data-atnnb="${id}" id="atn-nb-${id}" inputmode="numeric" maxlength="3" value="${esc(ATN.nb[r.id] ?? (r.ap.length ? n : r.nb || ''))}" ${r.ap.length ? 'readonly' : ''} placeholder="?"></label><span class="atn-s" data-atnsv="${id}">${n && a ? atnTxt(atnAn(r), a, a + n - 1) : n ? 'à la suite du registre' : 'Indiquez le nombre'}</span><button class="btn s" data-atnauto="${id}">Donner ces numéros</button></div>
+    ${L.length ? `<div class="atn-l">Déjà au registre pour ce client : ${L.map(l => `<button class="btn alt s" data-atnreg="${id}" data-l="${esc(l.id)}" title="${esc(l.d.objet || '')}">Reprendre ${atnTxt(l.an, l.pl[0][0], l.pl[0][1])}${l.d.objet ? ' · ' + esc(String(l.d.objet).slice(0, 34)) : ''}</button>`).join('')}</div>` : ''}${err}`;
+}
+function vAttnSimple(){
+  if (!AT_OK) return `<h1>Attestations</h1><p class="sub">Chargement des attestations…</p>`;
+  const all = atRows(), dup = atDup(all), q = atNrm(AT.q), P = {}; all.forEach(r => { r.dup = dup.has(r.id); r.ph = atPhase(r); });
+  const vis0 = all.filter(r => (!ATN.cli || r.client === ATN.cli) && (!q || atNrm([r.titre, r.client, r.refs, r.d.fedex, r.d.obs, r.id, ...r.ap.map(a => a.nom + ' ' + a.pre), ...Object.values(r.d.noms || {}).map(a => a.nom + ' ' + a.pre)].join(' ')).includes(q) || (/^\d{1,6}$/.test(q) && r.rmin != null && +q >= r.rmin && +q <= r.rmax)));
+  for (const r of vis0) P[r.ph] = (P[r.ph] || 0) + 1; P[''] = vis0.length;
+  if (!ATN.vu){ ATN.vu = 1; ATN.ph = (ATN_PH.find(([k]) => k && P[k]) || ['num'])[0]; }
+  const rows = vis0.filter(r => !ATN.ph || r.ph === ATN.ph).sort((a, b) => (ATN.ph && ATN.ph !== 'fin' && ATN.ph !== 'rec' ? 1 : -1) * String(a.fin || a.debut || '0').localeCompare(String(b.fin || b.debut || '0'))), L = rows.slice(0, AT.lim), clis = [...new Set(all.filter(r => r.client).map(r => r.client))].sort((a, b) => a.localeCompare(b, 'fr')), an = +atToday().slice(0, 4), der = atnDernier(an);
+  const carte = r => { const o = AT.open.has(r.id), id = esc(r.id), pas = AT_ET.find(([k]) => r.et[k] !== 'oui' && !(k === 'fedex' && r.et.envcli === 'oui') && !(['prep', 'envimp'].includes(k) && r.et.imp === 'oui')), peut = !r.na && atnPeut(r);
+    return `<article class="atn-c ${atCol(r)}" data-atr="${id}"><div class="atn-t"><span class="who">${logo(r.client, 's')}${esc(r.client)}</span><h3>${esc(r.titre)}</h3><p class="note">${r.debut ? (r.fin && r.fin !== r.debut ? 'Du ' + fd(r.debut) + ' au ' + fd(r.fin) : 'Le ' + fd(r.debut)) : 'Date non renseignée'}</p>${r.an.length || r.dup ? `<p class="atn-al">⚠ ${esc(r.an[0] || 'Numéros en double avec un autre lot')}</p>` : ''}</div>
+      <div class="atn-g">${atnNumeros(r)}
+      ${r.refs || r.st !== 'non' ? `<div class="atn-et" role="group" aria-label="Étapes">${AT_ET.map(([k, l]) => `<label class="${r.et[k] === 'oui' ? 'oui' : r.et[k] === 'part' ? 'part' : ''}${pas && pas[0] === k ? ' suite' : ''}"><input type="checkbox" data-atk="${k}" data-atid="${id}" ${r.et[k] === 'oui' ? 'checked' : ''} ${peut ? '' : 'disabled'}>${esc(ATN_ET[k] || l)}</label>`).join('')}</div>` : ''}</div>
+      <div class="atn-b">${r.refs ? `<button class="btn s" data-atgen="${id}">Préparer les PDF</button>` : ''}<button class="btn alt s" data-atx="${id}" aria-expanded="${o}">${o ? 'Fermer' : 'Noms et suivi'}</button></div>
+      ${o ? `<div class="atn-p"><div class="atn-f"><label>N° de suivi FedEx<input class="at-in w" data-atf="fedex" data-atid="${id}" value="${esc(r.d.fedex || '')}" maxlength="40"></label><label class="atn-o">Observations<input class="at-in w" data-atf="obs" data-atid="${id}" value="${esc(r.d.obs || '')}" maxlength="400"></label><button class="btn alt s" data-atap="${id}">Liste des apprenants</button><button class="btn alt s" data-atv="${id}">Fiche complète</button></div>${atSubHtml(r)}</div>` : ''}</article>`; };
+  return `<h1>Attestations</h1><p class="sub">Choisissez une étape, faites l'action proposée : la session et le registre se mettent à jour ensemble.</p>
+  <div class="atn-h"><div class="atn-pr"><span>Prochain numéro</span><b>${der ? an + '|' + (der + 1) : '…'}</b></div><input id="at-q" type="search" placeholder="Rechercher un client, une formation, un nom, un numéro…" value="${esc(AT.q)}" aria-label="Rechercher"><select id="atn-cli" aria-label="Client"><option value="">Tous les clients</option>${clis.map(c => `<option ${c === ATN.cli ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+  <div class="atn-on" role="tablist">${ATN_PH.map(([k, t, d]) => `<button type="button" role="tab" data-atnph="${k}" aria-selected="${ATN.ph === k}" title="${d}"><b>${P[k] || 0}</b>${t}</button>`).join('')}</div>
+  <div class="atn-ls">${L.map(carte).join('') || `<p class="atn-v">${q || ATN.cli ? 'Aucune formation ne correspond à cette recherche.' : 'Rien à faire ici, tout est à jour.'}</p>`}</div>
+  ${rows.length > L.length ? `<p style="text-align:center"><button class="btn alt" id="at-more">Afficher ${Math.min(60, rows.length - L.length)} de plus (${rows.length - L.length} restantes)</button></p>` : ''}
+  <p class="atn-pd"><button class="btn alt s" data-atndet="1">Tableau détaillé, exports Excel et PDF</button></p>`;
+}
+async function atnPoser(id, b, m, a, dit){ b.disabled = true; delete ATN.err[id]; const e = await atPoserNums(id, m, a); if (e){ ATN.err[id] = e; const x = /prochain numéro est maintenant le (20\d\d)\|(\d+)/.exec(e); if (x) ATN.sv[x[1]] = +x[2]; } else { ATN.sv = {}; ATN.va = null; delete ATN.nb[id]; ATN.mod = ''; toast(dit); } render(); }
+function bindAttnSimple(m){
+  const on = (s, ev, f) => m.querySelectorAll(s).forEach(e => e.addEventListener(ev, f)), R = id => atRowById(id), nom = r => `« ${[r.client, r.titre].filter(Boolean).join(' · ').slice(0, 120)} »`;
+  on('[data-atndet]', 'click', e => { ATN.det = e.currentTarget.dataset.atndet === '1'; try { localStorage.setItem('ev-att-detail', ATN.det ? '1' : '0'); } catch(x){} AT.lim = 60; render(); });
+  if (ATN.det) return;
+  on('[data-atnph]', 'click', e => { ATN.ph = e.currentTarget.dataset.atnph; ATN.mod = ''; AT.lim = 60; render(); });
+  const c = m.querySelector('#atn-cli'); if (c) c.onchange = () => { ATN.cli = c.value; AT.lim = 60; render(); };
+  on('.atn-et input', 'click', e => { if (!e.currentTarget.checked && !confirm('Annuler cette étape ?')) e.preventDefault(); });
+  on('[data-atnnb]', 'input', e => { const i = e.currentTarget, r = R(i.dataset.atnnb); ATN.nb[r.id] = i.value.replace(/\D/g, ''); if (i.value !== ATN.nb[r.id]) i.value = ATN.nb[r.id]; const n = atnNb(r), a = atnSuite(r), s = m.querySelector(`[data-atnsv="${CSS.escape(r.id)}"]`); if (s) s.textContent = n && a ? atnTxt(atnAn(r), a, a + n - 1) : n ? 'à la suite du registre' : 'Indiquez le nombre'; });
+  on('[data-atnnb]', 'keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); m.querySelector(`[data-atnauto="${CSS.escape(e.currentTarget.dataset.atnnb)}"]`)?.click(); } });
+  on('[data-atnauto]', 'click', async e => { const b = e.currentTarget, r = R(b.dataset.atnauto), n = atnNb(r), a = atnSuite(r), an = atnAn(r);
+    if (r.ap.length) return atApOpen(r.id); if (!n){ toast('Indiquez le nombre d\'attestations'); m.querySelector(`[data-atnnb="${CSS.escape(r.id)}"]`)?.focus(); return; }
+    if (!confirm(`Donner ${n > 1 ? 'les numéros' : 'le numéro'} ${a ? atnTxt(an, a, a + n - 1) : 'à la suite du registre'} à ${nom(r)} ?\n\nIls seront inscrits dans la session et dans le registre.`)) return;
+    await atnPoser(r.id, b, {attdeb: 'auto', attfin: 'auto', nbapp: String(n), ...(a ? {suite: String(a)} : {})}, {attdeb: '', attfin: '', nbapp: String((r.s && r.s.nbapp) || '')}, 'Numéros enregistrés dans la session et le registre'); });
+  on('[data-atnreg]', 'click', async e => { const b = e.currentTarget, r = R(b.dataset.atnreg), l = atnLignes(r).find(x => x.id === b.dataset.l); if (!l) return; const [x, y] = l.pl[0];
+    if (!confirm(`Relier ${nom(r)} à la ligne ${atnTxt(l.an, x, y)} du registre ${l.d.objet ? '(« ' + String(l.d.objet).slice(0, 90) + ' ») ' : ''}?`)) return;
+    await atnPoser(r.id, b, {attdeb: l.an + '|' + x, attfin: l.an + '|' + y, ...(r.s && !r.s.nbapp ? {nbapp: String(y - x + 1)} : {})}, {attdeb: '', attfin: '', nbapp: ''}, 'Session reliée au registre'); });
+  on('[data-atnmod]', 'click', e => { ATN.mod = e.currentTarget.dataset.atnmod; ATN.va = null; delete ATN.err[ATN.mod]; render(); });
+  on('#atn-a,#atn-b', 'input', () => { ATN.va = ['#atn-a', '#atn-b'].map(i => m.querySelector(i).value); });
+  on('#atn-a,#atn-b', 'keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); m.querySelector('[data-atnok]')?.click(); } });
+  on('[data-atnno]', 'click', () => { delete ATN.err[ATN.mod]; ATN.mod = ''; render(); });
+  on('[data-atnok]', 'click', async e => { const b = e.currentTarget, r = R(b.dataset.atnok), v = i => +(/^\d{1,6}$/.exec(m.querySelector(i).value.trim()) || [0])[0], x = v('#atn-a'), y = v('#atn-b'), an = (String(r.refs).match(/20\d\d/) || [atnAn(r)])[0];
+    if (!x || !y || y < x){ toast('Le dernier numéro doit suivre le premier'); return; } if (x === r.rmin && y === r.rmax){ ATN.mod = ''; return render(); }
+    if (!confirm(`Changer les numéros de ${nom(r)} ?\n\n${atnTxt(an, r.rmin, r.rmax)} devient ${atnTxt(an, x, y)}, dans la session et dans le registre.`)) return;
+    await atnPoser(r.id, b, {attdeb: an + '|' + x, attfin: an + '|' + y}, {attdeb: String(r.s.attdeb || ''), attfin: String(r.s.attfin || '')}, 'Numéros modifiés dans la session et le registre'); });
+}
+const ATN_ET = {prep: 'Préparées', envimp: "À l'impression", imp: 'Imprimées', fedex: 'FedEx', envcli: 'Envoyées', recu: 'Reçues'};
+function vAttn(){ return AT.vue === 'reg' ? `<h1>Attestations</h1><p class="sub">Toutes les attestations et tous les certificats, numéro par numéro, comme dans le fichier Drive. Chacun le remplit ici.</p>${rgOnglets()}<div id="rg-hote"></div>` : (ATN.det ? vAttnS() : vAttnSimple()).replace('</p>', '</p>' + rgOnglets() + (ATN.det ? '<p class="atn-pd" style="margin:0 0 12px"><button class="btn s" data-atndet="0">← Écran simple</button></p>' : '')); }
 function vAttnS(){
   if (!AT_OK) return `<h1>Attestations</h1><p class="sub">Chargement des attestations…</p>`;
   const all = atRows(), dup = atDup(all); all.forEach(r => { r.dup = dup.has(r.id); });
@@ -2387,9 +2456,10 @@ function atSubHtml(r){
 }
 function bindAttn(m){
   if (view !== 'attn') return;
-  m.querySelectorAll('[data-rgv]').forEach(b => b.onclick = () => { AT.vue = b.dataset.rgv; ATC.dernier = Math.max(ATC.dernier, E.rgDer || 0); render(); });
+  m.querySelectorAll('[data-rgv]').forEach(b => b.onclick = () => { AT.vue = b.dataset.rgv; lire(); ATC.dernier = Math.max(ATC.dernier, E.rgDer || 0); render(); });
   const rgh = m.querySelector('#rg-hote'); if (rgh) return P0.poserRegistre(rgh);
-  if (!E.rgDer) { const M = P0.registreAtt(); if (!M.donnees()) M.charger().then(x => { if (x && view === 'attn' && AT.vue !== 'reg' && x.dernier > ATC.dernier) { ATC.dernier = x.dernier; render(); } }); }
+  { const M = P0.registreAtt(), av = M.donnees(), sg = x => x ? x.dernier + '|' + x.lignes.length : ''; if (!av || Date.now() - (ATN.lu || 0) > 45e3) { ATN.lu = Date.now(); const s0 = sg(av); M.charger().then(x => { if (x && view === 'attn' && AT.vue !== 'reg' && sg(x) !== s0) { ATN.sv = {}; ATC.dernier = Math.max(ATC.dernier, x.dernier); render(); } }); } }
+  bindAttnSimple(m);
   const rr = () => render();
   const on = (sel, ev, fn) => m.querySelectorAll(sel).forEach(e => e.addEventListener(ev, fn));
   const q = m.querySelector('#at-q'); if (q){ q.oninput = () => { AT.q = q.value; AT.lim = 60; AT.focus = {id: 'at-q', pos: q.selectionStart}; clearTimeout(AT.qt); AT.qt = setTimeout(rr, 250); }; }

@@ -1046,6 +1046,7 @@
       if (!b.dataset.ok) { b.dataset.ok = '1'; b.textContent = 'Confirmer et enregistrer';
         const connu = !f.formateur || (E.rep || []).some(x => x.cat === 'intervenant' && nrm(x.data.nom) === nrm(f.formateur));
         ajout(recap, h('div', { class: 'recap' }, h('b', {}, K.length + (K.length > 1 ? ' modifications à confirmer' : ' modification à confirmer')), h('ul', {}, K.map(k => h('li', {}, LIB_CHAMP[k] + ' : ' + lib(k, avant(k)).slice(0, 160) + ' → ', h('b', {}, lib(k, f[k]).slice(0, 160))))),
+          K.includes('attdeb') || K.includes('attfin') ? h('p', { class: 'chapo' }, 'Les numéros seront mis à jour dans la session et dans le registre des attestations.') : null,
           K.includes('formateur') && !connu ? h('p', { class: 'chapo' }, '⚠ Cet intervenant n\'est pas au Répertoire : les envois seront bloqués tant que sa fiche n\'existe pas.') : null,
           K.some(k => ['debut', 'fin', 'formateur', 'lieu'].includes(k)) && dejaEnvoye(s, 'j7') ? h('p', { class: 'chapo' }, '⚠ Le dossier J-7 est déjà parti le ' + dateFr(dejaEnvoye(s, 'j7'), true) + ' : après l\'enregistrement, renvoyez-le depuis la fiche.') : null,
           !neuve && K.some(k => ['debut', 'fin'].includes(k)) ? h('p', { class: 'chapo' }, E.direct && /^EQ-/.test(s.id) ? 'L\'événement Google Agenda sera corrigé tout seul.' : 'Pensez aussi à corriger l\'événement dans Google Agenda.') : null)); recap.scrollIntoView({ block: 'nearest' }); return; }
@@ -2922,7 +2923,10 @@ function bilanCalc(ev, rets, a, b, jourDe){
   // v87 : registre des attestations, repris du fichier Drive ; toute l'équipe le remplit, la base refuse un numéro déjà pris
   let RGM = null;
   function registreAtt() { if (RGM) return RGM; const rpc = (f, x) => api('rpc/' + f, { method: 'POST', body: JSON.stringify(x) });
-    RGM = window.EVIDENCIA_REGISTRE({ direct: false, lire: async () => { const x = await rpc('p_registre_lire', {}); E.rgDer = x.dernier; return x; }, ecrire: p => rpc('p_registre_ecrire', { p }), confirmer: async t => confirm(t), toast, prep: peutPrep });
+    RGM = window.EVIDENCIA_REGISTRE({ direct: false, lire: async () => { const x = await rpc('p_registre_lire', {}); E.rgDer = x.dernier; return x; }, ecrire: p => rpc('p_registre_ecrire', { p }), confirmer: async t => confirm(t), toast, prep: peutPrep,
+      sessions: () => { const j = new Date().toLocaleDateString('fr-CA', { timeZone: 'Africa/Algiers' }); return E.sessions.filter(s => s.esp === 'fc' && dansPerim(s) && s.debut && s.debut <= j && (s.fin || s.debut) >= '2026-11-01' && !s.data.attdeb && !s.data.attfin && s.data.attest !== 'N/A' && !['Annulée', 'Reportée'].includes(s.data.statut) && !(rangAttest(s.id) || {}).refs).sort((a, b) => String(b.debut).localeCompare(String(a.debut))).map(s => ({ id: s.id, client: s.data.client, titre: s.data.titre, debut: s.debut, fin: s.fin, nb: s.data.nbapp })); },
+      nomSes: id => { const s = (E.brut || E.sessions).find(x => x.id === id); return s ? [s.data.client, s.data.titre].filter(Boolean).join(' · ') : id; },
+      apres: async (r, p) => { if (!r.ses && !p.lier && !(p.c && ('prep' in p.c || 'env' in p.c))) return; const b = await api('p_sessions?select=id,esp,pf,debut,fin,data&order=debut.asc'); E.brut = b; E.tout = b.filter(dansEcole); E.sessions = E.tout; E.attest = await api('p_attestations?select=id,sid,data'); } });
     setInterval(() => { if (RGM.el.isConnected && !document.hidden) RGM.charger(); }, 30000); return RGM; }
   function poserRegistre(z) { const M = registreAtt(); M.theme(document.documentElement.classList.contains('sombre') ? 'dark' : 'light'); M.attacher(z); M.charger(); }
   function vAttestations(c) {
@@ -3763,7 +3767,7 @@ function bindRi2(m){
   setInterval(veillerMsg, 15000);
   // Mise à jour automatique (20/12) : nouvelle version du portail → rechargement seul (la connexion est conservée) ;
   // nouvelle synchronisation de l'appli → données rechargées sans intervention.
-  const VERSION_PORTAIL = 138;
+  const VERSION_PORTAIL = 139;
   const occupe = () => { const a = document.activeElement; if (enListe()) return true; if ((a && a.id === 'rp-d') || document.querySelector('.ecml') || (window.LX && LX.occupe()) || (window.EVR && EVR.occupe()) || document.documentElement.dataset.loOuvert || (window.CRM && CRM.occupe()) || (window.FACT && FACT.occupe())) return true; return !!(window.EVA && EVA.enAppel()) || !!(a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.value && a.type !== 'checkbox' && a.type !== 'search')
     || [...document.querySelectorAll('textarea')].some(t => t.value.trim()); };
   // v62 : rien n'a changé, l'écran reste en place ; sinon il se redessine, une fois le clic terminé
