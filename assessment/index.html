@@ -59,7 +59,7 @@ footer{flex-wrap:wrap}#etat{flex:1 1 0;min-width:0}footer .go,footer .r{flex:non
 <div id="vi" hidden></div><header><img src="logo_blanc.png" alt="EVIDENCIA"><span id="titre">Assessment MBA Corporate</span></header>
 <div class="barre" id="barre" hidden><i><b></b></i><i><b></b></i></div>
 <main id="m" aria-live="polite"><div class="seul"><p>Chargement…</p></div></main><footer id="f" hidden></footer>
-<script src="commun.js?v=13"></script><script src="langues.js?v=13"></script>
+<script src="commun.js?v=14"></script><script src="langues.js?v=14"></script>
 <script>
 (function(){
 var esc0=window.esc,esc=function(s){return esc0(s).replace(/ ([:;?!»])/g,'\u00a0$1')};
@@ -69,8 +69,8 @@ var T=LG.fr;
 function tx(k,o){return T[k].replace(/\{(\w)\}/g,function(_,x){return o[x]})}
 function monter(){var d=D.contenu;E=[{t:'accueil'},{t:'intro1'},{t:'autos',p:1,sec:70}];d.modules.forEach(function(m,i){m.items.forEach(function(q,k){E.push({t:'qcm',m:m,n:i,k:k,q:q,p:1,sec:k?42:25})})});E.push({t:'intro2'},{t:'exemple'});d.situations.forEach(function(q,i){E.push({t:'pm',q:q,n:i,nb:d.situations.length,s:1,p:2,sec:36})});d.styles.forEach(function(q,i){E.push({t:'pm',q:q,n:i,nb:d.styles.length,p:2,sec:18})});E.push({t:'envoi'})}
 function msg(h){B.hidden=F.hidden=true;document.body.className='acc';M.innerHTML='<div class="seul">'+h+'</div>'}
-var IV={org:['Dr Mokrane NAIT BAHLOUL','Ex-doyen de faculté'],lead:['Mme Hakima DERAMCHI','Experte coach'],ia:['Dr Amina BELKHIR','Coach formatrice'],strat:['Dr Fethi FERHANE','Directeur EVIDENCIA Algérie'],fin:['Dr Nabil BELOUTI','Ex-DG · Expert formateur'],mkt:['M. Abderrahman GUELLIL','MBA · Country Manager'],rh:['Mme Amina AGLI','Ex-directrice exécutive RH'],proj:['Dr Abdelkrim LADOUANI','Certifié IPMA'],inno:['Dr Djalal ADNAN','Coach entrepreneur'],perf:['Dr Djamel Eddine BOUABDALLAH','PDG · Expert international']};
-function bande(k,c){return '<div class="bd'+(c||'')+'"><img src="w/'+k+'.webp" alt="" style="object-position:50% '+({strat:88,fin:62,mkt:66,rh:78,inno:62,perf:42,proj:22,lead:22,org:42,ia:45}[k]||40)+'%">'+(IV[k]?'<div class="iv"><img src="p/'+k+'.webp" alt=""><p><span>Intervenant'+(/^Mme|Amina/.test(IV[k][0])?'e':'')+' du module</span><b>'+IV[k][0]+'</b><span>'+IV[k][1]+'</span></p></div>':'')+'</div>'}
+var IV={org:['Dr Mokrane NAIT BAHLOUL','Ex-doyen de faculté'],lead:['Mme Hakima DERAMCHI','Experte coach'],ia:['Dr Amina BELKHIR','Coach formatrice'],strat:['Dr Fethi FERHANE','Directeur EVIDENCIA Algérie'],fin:['M. Chakib ISSAD','Ex-CFO · Expert formateur',2],mkt:['M. Abderrahman GUELLIL','MBA · Country Manager'],rh:['Mme Amina AGLI','Ex-directrice exécutive RH'],proj:['M. Amine SENOUCI','Certifié Prince2',2],inno:['Dr Djalal ADNAN','Coach entrepreneur'],perf:['Dr Djamel Eddine BOUABDALLAH','PDG · Expert international']};
+function bande(k,c){return '<div class="bd'+(c||'')+'"><img src="w/'+k+'.webp" alt="" style="object-position:50% '+({strat:88,fin:62,mkt:66,rh:78,inno:62,perf:42,proj:22,lead:22,org:42,ia:45}[k]||40)+'%">'+(IV[k]?'<div class="iv"><img src="p/'+k+(IV[k][2]||'')+'.webp" alt=""><p><span>Intervenant'+(/^Mme|Amina/.test(IV[k][0])?'e':'')+' du module</span><b>'+IV[k][0]+'</b><span>'+IV[k][1]+'</span></p></div>':'')+'</div>'}
 var Z={decision:'27% 42%',delegation:'46% 22%',communication:'42% 62%',conflit:'76% 58%',changement:'70% 28%'};
 function cerv(k,c){var z=Z[k]||'50% 50%',i='<img src="v/cerveau_zone.webp" alt="">',n=E.filter(function(x){return x.p==2}),f=n.filter(function(x){return VIS?E.indexOf(x)<pos:fait(x)}).length;return '<div class="zone z'+(c||'')+'" style="--x:'+z.split(' ')[0]+';--y:'+z.split(' ')[1]+';--p:'+(k=='tout'?1:(f/n.length).toFixed(2))+'">'+i+(Z[k]?i:'')+'</div>'}
 function reste(){var t=0;for(var i=pos;i<E.length;i++)t+=E[i].sec||0;return Math.max(1,Math.round(t/60))}
