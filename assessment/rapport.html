@@ -50,7 +50,7 @@ function faire(d){
  var co=function(m){return T[m.id].c},tri=M.slice().sort(function(a,b){return b.score-a.score||b.cas-a.cas||b.auto-a.auto}),haut=tri.filter(function(m){return m.score>=60}).slice(0,3),bas=tri.slice().reverse().filter(function(m){return m.score<100}).slice(0,3),forts=haut.length?haut:tri.slice(0,2);
  bas=bas.filter(function(m){return forts.indexOf(m)<0});
  var ct=C.slice().sort(function(a,b){return b.score-a.score}),st=r.styles.slice().sort(function(a,b){return b.score-a.score}),p1=TX.poles[st[0].id],p2=TX.poles[st[1].id],p4=TX.poles[st[3].id];
- var pf=TX.profils.map(function(p){return{p:p,s:p.m.reduce(function(s,k){return s+by[k].score},0)}}).sort(function(a,b){return b.s-a.s})[0].p;
+ var pf=TX.profils.map(function(p){return{p:p,s:p.m.reduce(function(s,k){return s+by[k].score+by[k].auto/100},0)}}).sort(function(a,b){return b.s-a.s})[0].p;
  var nivo=TX.niveaux.filter(function(n){return r.global>=n[0]})[0],mad=d.civilite=='Madame',nom=d.civilite+' '+d.nom,cher=(mad?'Chère ':'Cher ')+nom;
  var date=new Date(d.date).toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'}),pn=1,out='';
  function pg(t,h,cl){pn++;out+='<section class="pg'+(t=='Votre façon de diriger'?' p2':t=='Vos connaissances managériales'?' p1':'')+'"><div class="no">'+pn+'</div><div class="tp">'+t+'</div><div class="co'+(cl?' '+cl:'')+'">'+h+'</div><div class="pd"><span>www.evidencia.dz</span><img src="logo_blanc.png" alt="EVIDENCIA"></div></section>'}
