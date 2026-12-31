@@ -114,8 +114,8 @@ header,.barre,body{transition:background-color .45s ease}
 <div class="barre" id="barre" hidden><i><b></b></i><i><b></b></i></div>
 <main id="m" aria-live="polite"><div class="seul"><p>Chargement…</p></div></main><footer id="f" hidden></footer>
 <script>/* une copie ancienne gardée par le navigateur se remplace toute seule */
-var VER='24';function versionNeuve(){fetch('version.json?'+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():VER}).then(function(t){t=t.trim();if(!/^\d+$/.test(t)||+t<=+VER)return;var k='assess-v'+t;try{if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,1)}catch(e){return}location.replace(location.pathname+'?v='+t+location.hash)}).catch(function(){})}versionNeuve();addEventListener('pageshow',function(e){if(e.persisted)versionNeuve()})</script>
-<script src="commun.js?v=24"></script><script src="langues.js?v=24"></script>
+var VER='25';function versionNeuve(){fetch('version.json?'+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():VER}).then(function(t){t=t.trim();if(!/^\d+$/.test(t)||+t<=+VER)return;var k='assess-v'+t;try{if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,1)}catch(e){return}location.replace(location.pathname+'?v='+t+location.hash)}).catch(function(){})}versionNeuve();addEventListener('pageshow',function(e){if(e.persisted)versionNeuve()})</script>
+<script src="commun.js?v=25"></script><script src="langues.js?v=25"></script>
 <script>
 (function(){
 var esc0=window.esc,esc=function(s){return esc0(s).replace(/ ([:;?!»])/g,'\u00a0$1')};
