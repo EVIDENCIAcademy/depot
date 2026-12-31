@@ -4,7 +4,7 @@ window.CRM = (() => {
 
 let O = null; // outils prêtés par portail.js : {api, toast, nomDe, couleur, photoDe, cle, equipe, courriel, montrer}
 const hote = window.document.createElement('div'), rac = hote.attachShadow({mode: 'open'});
-hote.id = 'crm-hote'; rac.innerHTML = '<link rel="stylesheet" href="crm.css?v=148"><link rel="stylesheet" href="volets-ecrans.css?v=1"><div id="main"></div><div id="drawer" class="drawer"><div id="panel" class="panel" role="dialog" aria-modal="true"></div></div>';
+hote.id = 'crm-hote'; rac.innerHTML = '<link rel="stylesheet" href="crm.css?v=149"><link rel="stylesheet" href="volets-ecrans.css?v=1"><div id="main"></div><div id="drawer" class="drawer"><div id="panel" class="panel" role="dialog" aria-modal="true"></div></div>';
 // Le CRM croit parler à une page entière : on lui donne la sienne, isolée du reste de l'application.
 const document = {getElementById: id => rac.getElementById(id), querySelector: s => rac.querySelector(s), querySelectorAll: s => rac.querySelectorAll(s), createElement: t => window.document.createElement(t), addEventListener: (t, f, o) => rac.addEventListener(t, f, o), get activeElement(){ return rac.activeElement; }, body: rac};
 // La sécurité du site refuse les styles écrits dans le HTML : ils sont posés un par un, avant l'affichage.
@@ -217,6 +217,23 @@ function crmNotesH(p){
   `; }
 // patch274 : la fiche suivante, dans l'ordre de la liste au moment où l'on a ouvert la première (une note ne change pas cet ordre)
 const crmSuiv = id => { const i = CRM_SUITE.indexOf(id); if (!id || i < 0) return null; for (const x of CRM_SUITE.slice(i + 1)){ const p = CRMP.find(y => y.id === x); if (p && crmSt(p) !== 'perdu') return p; } return null; };
+// patch281 : messages WhatsApp standard. Le tag du prospect choisit le type (MBA d'abord) ; le conseiller peut en prendre un autre et modifier le texte. Rien n'est envoyé par l'application.
+const WA_L = {mba: 'MBA', fc: 'Formation continue', as: 'Assessment', el: 'E-learning', cert: 'Certificat'};
+const WA_T = {
+  mba: ['de notre MBA Corporate, conçu pour les managers, les dirigeants et les entrepreneurs', 'Je vous présenterai le programme et je répondrai à vos questions.'],
+  fc: ['de nos formations continues pour les entreprises et leurs équipes', 'Nous ferons le point sur vos besoins, puis je vous proposerai la formation adaptée.'],
+  as: ['de nos assessments, qui évaluent les compétences des managers et des équipes', 'Je vous expliquerai le déroulement et ce que contient le rapport.'],
+  el: ['de notre solution e-learning, pour se former à distance et à son rythme', 'Je vous présenterai la solution et je répondrai à vos questions.'],
+  cert: ['de nos certificats corporate, des parcours courts pour les professionnels', 'Je vous présenterai les parcours et je répondrai à vos questions.']};
+const waType = p => { const F = [...crmTags(p), ...crmTagO(p)].map(crmFam).filter(Boolean), B = crmBl(p); return F.includes('mba') ? 'mba' : F[0] || (B.includes('mba') ? 'mba' : B[0]) || 'mba'; };
+const waTexte = (p, k) => { const q = String(crmQui(typeof crmMoi === 'function' ? crmMoi() : ME_M?.id) || ''), m = /^\p{L}[\p{L}\-']*$/u.test(q) ? q : '', n = String(p.nom || '').replace(/\s+/g, ' ').trim(), ok = /^[\p{L} .'’\-]{2,60}$/u.test(n);
+  return `Bonjour${ok ? ' ' + n : ''},\n\n${m ? `Je suis ${m}, d'EVIDENCIA Business Academy.` : 'EVIDENCIA Business Academy vous contacte.'} Je vous écris au sujet ${WA_T[k][0]}.\n\nQuand seriez-vous disponible pour un court échange ? ${WA_T[k][1]}\n\nBien cordialement,\n${m ? m + '\n' : ''}EVIDENCIA Business Academy`; };
+function waInit(P2, p, n){ const b = P2.querySelector('#cf-wab'), z = P2.querySelector('#cf-wa'); if (!b || !z) return; const T = {}; let k = waType(p);
+  const lien = () => { z.querySelector('#wa-go').href = 'https://wa.me/' + n + '?text=' + encodeURIComponent(T[k]); };
+  const choix = x => { k = x; T[k] ??= waTexte(p, k); z.querySelector('#wa-t').value = T[k]; z.querySelectorAll('[data-wa]').forEach(e => e.setAttribute('aria-pressed', String(e.dataset.wa === k))); lien(); };
+  b.onclick = ev => { ev.stopPropagation(); z.hidden = !z.hidden; b.setAttribute('aria-expanded', String(!z.hidden)); if (z.hidden || z.firstChild) return;
+    z.innerHTML = `<b class="crm-tt">Quel message envoyer ?</b><div class="crm-tl">${Object.entries(WA_L).map(([i, l]) => `<button type="button" class="btn alt sm" data-wa="${i}">${l}</button>`).join('')}</div><label>Message, modifiable avant l'envoi<textarea id="wa-t" rows="11" maxlength="1500"></textarea></label><a class="btn" id="wa-go" href="#" target="_blank" rel="noopener">Ouvrir dans WhatsApp</a>`;
+    z.querySelectorAll('[data-wa]').forEach(e => { e.onclick = v => { v.stopPropagation(); choix(e.dataset.wa); }; }); z.querySelector('#wa-t').oninput = e => { T[k] = e.target.value; lien(); }; choix(k); }; }
 // patch279 : créer une fiche, l'essentiel d'abord ; les autres champs restent, sous « Plus d'informations »
 function czCourt(P2){ const f = P2.querySelector('#cf-form'), L = k => f.querySelector('#cf-' + k)?.closest('label'); if (!f || !L('nom')) return; const d = document.createElement('details'); d.className = 'w cf-plus'; d.innerHTML = '<summary>Plus d\'informations (facultatif)</summary><div class="f"></div>'; const z = d.querySelector('div');
   for (const e of [L('ville'), L('source'), L('promo'), L('effectif'), L('type'), f.querySelector('#cf-ent')]) if (e) z.append(e);
@@ -227,8 +244,8 @@ function crmOpen(id, tab, b){
   const st = crmSt(p), n = crmTels(p)[0] || '', r = crmRap(p), ds = CRM_D.filter(d => d.pid === p.id);
   let h = `<div class="crmf"><h2>${neuf ? 'Nouveau prospect' : (crmRef(p) ? `#${esc(crmRef(p))} - ` : '') + esc(p.nom)}</h2>`;
   if (!neuf) h += `<p class="note crm-sous">${esc([p.fonction, p.entreprise, p.ville].filter(Boolean).join(' · ') || 'Fiche à compléter')}</p>
-  ${crmTelH(crmTels(p))}<div class="crm-lk">${n ? `<a class="btn sm alt" href="https://wa.me/${esc(n)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}<button type="button" class="btn sm alt" data-crm="mail">E-mail</button>${czBtDos(p)}<span class="crm-att">Suivi par ${COMPLET ? `<select id="cf-att" aria-label="Suivi par"><option value="">À attribuer</option>${consOpt(p.cons)}</select>` : `<b>${esc(mName(p.cons))}</b>`}</span></div>
-  <div class="crm-rep"><button type="button" id="cz-der" aria-expanded="false">${crmDernF(p)}<em>Voir les derniers échanges</em></button><div><small>Inscrit</small><b>${crmInsc(p) ? esc(crmIlya(crmInsc(p))) : '—'}</b>${crmInsc(p) ? `<span>${esc(crmJH(crmInsc(p)))}</span>` : ''}${crmX(p).insc && Math.abs(crmMs(crmX(p).cre) - crmInsc(p)) > 1728e5 ? `<span>Fiche Fenekio créée le ${esc(fd(crmX(p).cre.slice(0, 10)))}</span>` : ''}</div></div>
+  ${crmTelH(crmTels(p))}<div class="crm-lk">${n ? `<button type="button" class="btn sm alt" id="cf-wab" aria-expanded="false" aria-controls="cf-wa">WhatsApp</button>` : ''}<button type="button" class="btn sm alt" data-crm="mail">E-mail</button>${czBtDos(p)}<span class="crm-att">Suivi par ${COMPLET ? `<select id="cf-att" aria-label="Suivi par"><option value="">À attribuer</option>${consOpt(p.cons)}</select>` : `<b>${esc(mName(p.cons))}</b>`}</span></div>
+  <div id="cf-wa" class="crm-wa" hidden></div><div class="crm-rep"><button type="button" id="cz-der" aria-expanded="false">${crmDernF(p)}<em>Voir les derniers échanges</em></button><div><small>Inscrit</small><b>${crmInsc(p) ? esc(crmIlya(crmInsc(p))) : '—'}</b>${crmInsc(p) ? `<span>${esc(crmJH(crmInsc(p)))}</span>` : ''}${crmX(p).insc && Math.abs(crmMs(crmX(p).cre) - crmInsc(p)) > 1728e5 ? `<span>Fiche Fenekio créée le ${esc(fd(crmX(p).cre.slice(0, 10)))}</span>` : ''}</div></div>
   <label class="crm-sl">Statut<select id="cf-sts" class="crm-s ${st}">${[...CRM_ST.map(x => x[0]), 'perdu', ...(st === 'reporte' ? ['reporte'] : [])].map(k => `<option value="${k}" ${st === k ? 'selected' : ''}>${esc(CRM_STL[k])}</option>`).join('')}</select></label>
   ${st === 'perdu' ? `<p class="crm-perdu"><b>Perdu</b>${p.motif ? ' · ' + esc(p.motif) : ''}${p.motifNote ? ' · ' + esc(p.motifNote) : ''}. Choisissez un autre statut pour le réactiver.</p>` : st === 'reporte' ? '<p class="crm-perdu">Reporté à une prochaine promotion.</p>' : ''}
   <div id="cf-st"></div><div class="crm-tgs"><div class="crm-tl"><b class="crm-tt">Tags</b>${crmTags(p).map(t => `<span class="crm-b ${crmTgC(t)}">${esc(crmTgL(t))}${crmTagsS(p).includes(t) ? `<button type="button" data-tx="${esc(t)}" aria-label="Retirer le tag ${esc(crmTgL(t))}">×</button>` : ''}</span>`).join('') || (crmTagO(p).length ? '' : '<em class="note">Aucun tag</em>')}${crmTagO(p).length ? `<small class="crm-tgo">Ancienne promotion : ${esc(crmTagO(p).map(crmTgL).join(', '))}</small>` : ''}<button type="button" class="btn alt sm" id="cf-tp" aria-expanded="false">+ Ajouter un tag</button></div>
@@ -281,6 +298,7 @@ function crmOpen(id, tab, b){
   P2.querySelectorAll('[data-crm=tab]').forEach(e => e.onclick = ev => { ev.stopPropagation(); crmOpen(p.id, e.dataset.k); });
   { const e = $('#cf-sts'); if (e) e.onchange = () => { document.getElementById('cf-st').innerHTML = ''; if (e.value !== st) crmStatut(p, e.value, tab); }; }
   const tgFait = async (tags, q) => { if (await crmTagSet(p, tags, q)) re(); };
+  waInit(P2, p, n);
   { const e = $('#cf-tp'); if (e) e.onclick = ev => { ev.stopPropagation(); const z = $('#cf-tz'); z.hidden = !z.hidden; e.setAttribute('aria-expanded', String(!z.hidden)); if (z.hidden) $('#cf-tm').hidden = true; }; }
   P2.querySelectorAll('[data-ta]').forEach(e => e.onclick = ev => { ev.stopPropagation(); if (e.dataset.ta === 'mba'){ const z = $('#cf-tm'); z.hidden = !z.hidden; if (!z.hidden) $('#cf-tn').focus(); return; } const t = CRM_TG[e.dataset.ta]; tgFait([...crmTagsS(p), t], 'Tag ajouté : ' + t); });
   P2.querySelectorAll('[data-tx]').forEach(e => e.onclick = ev => { ev.stopPropagation(); const t = e.dataset.tx; tgFait(crmTagsS(p).filter(x => x !== t), 'Tag retiré : ' + crmTgL(t)); });

@@ -236,3 +236,6 @@ td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top;font-
 
 /* patch280 : quatre tags MBA, une couleur par ville */
 :is(.crm-b,.crm-dt).tg-mba.alger.alger{background:#1F5FA8!important;color:#fff!important}:is(.crm-b,.crm-dt).tg-mba.oran.oran{background:#12805C!important;color:#fff!important;box-shadow:none}.crm-b.oran.oran{padding-left:10px!important}:is(.crm-b,.crm-dt).tg-mba.anc.anc{background:#FFE27A!important;color:#4A3600!important}:is(.crm-b,.crm-dt).tg-mba.pri.pri{background:#D9DFE8!important;color:#34435A!important}.crm-tgo{color:var(--mut);font-size:13px}
+
+/* patch281 : messages WhatsApp standard */
+.crm-wa{display:grid;gap:12px;margin:0 0 14px;padding:14px;border-radius:14px;background:var(--fil)}.crm-wa[hidden]{display:none}.crm-wa label{display:grid;gap:6px;font-weight:700;font-size:14px;min-width:0}.crm-wa textarea{width:100%;box-sizing:border-box;font:inherit;font-weight:400;font-size:16px;line-height:1.45;resize:vertical;padding:12px;border:1px solid light-dark(#C9DCEE,#2F5480);border-radius:12px;background:light-dark(#fff,#0B2342);color:inherit}.crm-wa .btn[data-wa][aria-pressed=true]{background:light-dark(#072F61,#38B6FF);border-color:light-dark(#072F61,#38B6FF);color:light-dark(#fff,#04203F)}.crm-wa #wa-go{justify-self:start;text-decoration:none}
