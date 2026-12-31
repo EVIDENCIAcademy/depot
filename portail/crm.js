@@ -4,7 +4,7 @@ window.CRM = (() => {
 
 let O = null; // outils prêtés par portail.js : {api, toast, nomDe, couleur, photoDe, cle, equipe, courriel, montrer}
 const hote = window.document.createElement('div'), rac = hote.attachShadow({mode: 'open'});
-hote.id = 'crm-hote'; rac.innerHTML = '<link rel="stylesheet" href="crm.css?v=142"><link rel="stylesheet" href="volets-ecrans.css?v=1"><div id="main"></div><div id="drawer" class="drawer"><div id="panel" class="panel" role="dialog" aria-modal="true"></div></div>';
+hote.id = 'crm-hote'; rac.innerHTML = '<link rel="stylesheet" href="crm.css?v=143"><link rel="stylesheet" href="volets-ecrans.css?v=1"><div id="main"></div><div id="drawer" class="drawer"><div id="panel" class="panel" role="dialog" aria-modal="true"></div></div>';
 // Le CRM croit parler à une page entière : on lui donne la sienne, isolée du reste de l'application.
 const document = {getElementById: id => rac.getElementById(id), querySelector: s => rac.querySelector(s), querySelectorAll: s => rac.querySelectorAll(s), createElement: t => window.document.createElement(t), addEventListener: (t, f, o) => rac.addEventListener(t, f, o), get activeElement(){ return rac.activeElement; }, body: rac};
 // La sécurité du site refuse les styles écrits dans le HTML : ils sont posés un par un, avant l'affichage.
@@ -400,7 +400,7 @@ async function crmSignE(){
   return CRM_SGE || {nom: 'EVIDENCIA Business Academy', fon: '', mel: 'contact@evidencia.dz', tel: '+213 552 30 39 95'};
 }
 async function crmOffPdf(d){ // remplit le modèle à longueur égale : la structure du PDF ne bouge pas
-  const r = await fetch('offre/mba-' + (d.tarif === 'entreprise' ? 'entreprise' : 'particulier') + '.pdf' + '?v=121'); if (!r.ok) throw new Error('modèle'); const b = new Uint8Array(await r.arrayBuffer()), t = new TextDecoder('latin1').decode(b);
+  const r = await fetch('offre/mba-' + (d.tarif === 'entreprise' ? 'entreprise' : 'particulier') + '.pdf' + '?v=143'); if (!r.ok) throw new Error('modèle'); const b = new Uint8Array(await r.arrayBuffer()), t = new TextDecoder('latin1').decode(b);
   const net = x => String(x || '').normalize('NFC').replace(/[’‘]/g, "'").replace(/[^\x20-\x7e\xa0-\xff]/g, '').replace(/\s+/g, ' ').trim(), c = crmCliD(d), nom = net(c.nom).slice(0, 70), g = await crmSignE();
   const V = {SNOM: g.nom, SFON: g.fon, SMEL: g.mel, STEL: g.tel, NUM: 'Offre ' + d.num, DATE: 'Le ' + new Date(d.date + 'T12:00').toLocaleDateString('fr-FR', {day: 'numeric', month: 'long', year: 'numeric'}), NOM: nom ? `Bonjour ${nom},` : 'Bonjour,'};
   for (const [k, v] of Object.entries(V)){ const m = t.match(new RegExp('@@' + k + '~+')); if (!m) throw new Error('modèle'); const x = net(v).replace(/[\\()]/g, z => '\\' + z).padEnd(m[0].length); if (x.length !== m[0].length) throw new Error('longueur'); for (let i = 0; i < x.length; i++) b[m.index + i] = x.charCodeAt(i); }
