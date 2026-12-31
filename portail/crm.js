@@ -4,7 +4,7 @@ window.CRM = (() => {
 
 let O = null; // outils prêtés par portail.js : {api, toast, nomDe, couleur, photoDe, cle, equipe, courriel, montrer}
 const hote = window.document.createElement('div'), rac = hote.attachShadow({mode: 'open'});
-hote.id = 'crm-hote'; rac.innerHTML = '<link rel="stylesheet" href="crm.css?v=151"><link rel="stylesheet" href="volets-ecrans.css?v=1"><div id="main"></div><div id="drawer" class="drawer"><div id="panel" class="panel" role="dialog" aria-modal="true"></div></div>';
+hote.id = 'crm-hote'; rac.innerHTML = '<link rel="stylesheet" href="crm.css?v=152"><link rel="stylesheet" href="volets-ecrans.css?v=1"><div id="main"></div><div id="drawer" class="drawer"><div id="panel" class="panel" role="dialog" aria-modal="true"></div></div>';
 // Le CRM croit parler à une page entière : on lui donne la sienne, isolée du reste de l'application.
 const document = {getElementById: id => rac.getElementById(id), querySelector: s => rac.querySelector(s), querySelectorAll: s => rac.querySelectorAll(s), createElement: t => window.document.createElement(t), addEventListener: (t, f, o) => rac.addEventListener(t, f, o), get activeElement(){ return rac.activeElement; }, body: rac};
 // La sécurité du site refuse les styles écrits dans le HTML : ils sont posés un par un, avant l'affichage.
@@ -222,18 +222,20 @@ const WA_L = {mba: 'MBA', fc: 'Formation continue', as: 'Assessment', el: 'E-lea
 // patch282 : textes tirés du message de la direction, un par pilier, avec ses liens (entiers : WhatsApp ne cache pas un lien sous un mot ; *gras*)
 const WA_U = 'https://evidencia.dz/wp-content/uploads/2025/';
 const WA_T = {
-  mba: `Voici notre *MBA Corporate*, un programme diplômant sous accréditation de l'Académie EVIDENCIA Canada.\n\nProgramme détaillé :\n${WA_U}12/DEC-2025_compressed-2.pdf\n\nVidéo de présentation :\nhttps://www.youtube.com/watch?v=xpZ7Hls9W-A`,
+  mba: `Voici notre *MBA Corporate*, un programme diplômant sous accréditation de l'Académie EVIDENCIA Canada.\n\nBrochure du programme :\nhttps://evidencia.dz/brochure-mba-corporate.pdf\n\nVidéo de présentation :\nhttps://www.youtube.com/watch?v=xpZ7Hls9W-A`,
   fc: `Voici nos *formations à la carte* : des parcours sur mesure, ancrés dans la réalité de votre métier.\n\nCatalogue des formations :\n${WA_U}09/Catalogue-2023-Juillet_compressed-1.pdf\n\nExemples de plans de formation :\nhttps://drive.google.com/drive/folders/1ClC3jS8vianZMN6R5JE3svhLKA6nfb9o`,
   as: `Voici notre *Assessment Center* : une gamme complète d'évaluations (MBTI, DISC, RIASEC), avec un rapport généré automatiquement. Nous en concevons aussi sur mesure.\n\nExemple de rapport :\n${WA_U}11/Rapport-Assessment-modele_compressed.pdf`,
   el: `Voici notre *plateforme e-learning* : des programmes sur mesure et à votre marque, par exemple pour l'accueil de vos nouveaux collaborateurs.\n\nAccès test :\nhttps://evidencia.dz/courses/fondement-du-management/50157/`,
   cert: `Voici notre *Certificat Corporate* : un module de 25 heures en présentiel, en sessions en ligne et en e-learning.`};
 const waType = p => { const F = [...crmTags(p), ...crmTagO(p)].map(crmFam).filter(Boolean), B = crmBl(p); return F.includes('mba') ? 'mba' : F[0] || (B.includes('mba') ? 'mba' : B[0]) || 'mba'; };
-const waTexte = (p, k) => { const q = String(crmQui(typeof crmMoi === 'function' ? crmMoi() : ME_M?.id) || ''), m = /^\p{L}[\p{L}\-']*$/u.test(q) ? q : '', n = String(p.nom || '').replace(/\s+/g, ' ').trim(), ok = /^[\p{L} .'’\-]{2,60}$/u.test(n);
-  return `Bonjour${ok ? ' ' + n : ''},\n\n${m ? `Je suis ${m}, d'EVIDENCIA Business Academy` : 'EVIDENCIA Business Academy vous contacte'}. Notre école agréée accompagne depuis 2020 des entreprises comme Hamoud Boualem, Ovitale et Palmary.\n\n${WA_T[k]}\n\nQuel jour vous conviendrait pour un court rendez-vous ?\n\nBien cordialement,\n${m ? m + '\n' : ''}EVIDENCIA Business Academy`; };
-function waInit(P2, p, n){ const b = P2.querySelector('#cf-wab'), z = P2.querySelector('#cf-wa'); if (!b || !z) return; const T = {}; let k = waType(p);
+// patch286 : nom complet et poste de la personne connectée
+const waTexte = (p, k, g) => { const B = 'EVIDENCIA Business Academy', m = g && g.nom && g.nom !== B ? String(g.nom).replace(/^Dr\.?\s+/i, '').trim() : '', fo = m && g.fon && g.fon !== B ? g.fon : '', n = String(p.nom || '').replace(/\s+/g, ' ').trim(), ok = /^[\p{L} .'’\-]{2,60}$/u.test(n);
+  return `Bonjour${ok ? ' ' + n : ''},\n\n${m ? `Je suis ${m}, d'EVIDENCIA Business Academy` : 'EVIDENCIA Business Academy vous contacte'}. Notre école agréée accompagne depuis 2020 des entreprises comme Hamoud Boualem, Ovitale et Palmary.\n\n${WA_T[k]}\n\nÀ quel moment je pourrais vous appeler ?\n\nBien cordialement,\n${m ? m + '\n' : ''}${fo ? fo + '\n' : ''}EVIDENCIA Business Academy`; };
+function waInit(P2, p, n){ const b = P2.querySelector('#cf-wab'), z = P2.querySelector('#cf-wa'); if (!b || !z) return; const T = {}; let k = waType(p), G = null;
   const lien = () => { z.querySelector('#wa-go').href = 'https://wa.me/' + n + '?text=' + encodeURIComponent(T[k]); };
-  const choix = x => { k = x; T[k] ??= waTexte(p, k); z.querySelector('#wa-t').value = T[k]; z.querySelectorAll('[data-wa]').forEach(e => e.setAttribute('aria-pressed', String(e.dataset.wa === k))); lien(); };
-  b.onclick = ev => { ev.stopPropagation(); z.hidden = !z.hidden; b.setAttribute('aria-expanded', String(!z.hidden)); if (z.hidden || z.firstChild) return;
+  const choix = x => { k = x; T[k] ??= waTexte(p, k, G); z.querySelector('#wa-t').value = T[k]; z.querySelectorAll('[data-wa]').forEach(e => e.setAttribute('aria-pressed', String(e.dataset.wa === k))); lien(); };
+  b.onclick = async ev => { ev.stopPropagation(); z.hidden = !z.hidden; b.setAttribute('aria-expanded', String(!z.hidden)); if (z.hidden || z.firstChild) return;
+    z.innerHTML = '<p class="note" role="status">Préparation du message…</p>'; try { G = await (typeof crmSignE === 'function' ? crmSignE() : crmSign({})); } catch(e){}
     z.innerHTML = `<b class="crm-tt">Quel message envoyer ?</b><div class="crm-tl">${Object.entries(WA_L).map(([i, l]) => `<button type="button" class="btn alt sm" data-wa="${i}">${l}</button>`).join('')}</div><label>Message, modifiable avant l'envoi<textarea id="wa-t" rows="11" maxlength="1500"></textarea></label><a class="btn" id="wa-go" href="#" target="_blank" rel="noopener">Ouvrir dans WhatsApp</a>`;
     z.querySelectorAll('[data-wa]').forEach(e => { e.onclick = v => { v.stopPropagation(); choix(e.dataset.wa); }; }); z.querySelector('#wa-t').oninput = e => { T[k] = e.target.value; lien(); }; choix(k); }; }
 // patch279 : créer une fiche, l'essentiel d'abord ; les autres champs restent, sous « Plus d'informations »
